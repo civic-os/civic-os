@@ -532,7 +532,11 @@ jobs:
           jq -j '[.content[]? | select(.type == "text") | .text] | join("")' \
             llm-response.json > ai-release-notes.md
 
+          # -j keeps an empty answer empty for the -s check; end the text with
+          # a newline once it is known to be there, so what follows it starts
+          # its own paragraph.
           if [ -s ai-release-notes.md ]; then
+            echo >> ai-release-notes.md
             echo "llm_success=true" >> $GITHUB_OUTPUT
             echo "LLM release notes generated ($(jq -c .usage llm-response.json))"
           else
