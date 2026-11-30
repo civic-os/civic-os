@@ -375,7 +375,6 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
-      id-token: write  # Required for AWS OIDC federation
 
     steps:
       - name: Checkout repository
@@ -392,16 +391,21 @@ jobs:
 
       # --- LLM Release Notes Pipeline ---
 
-      - name: Configure AWS credentials (OIDC)
-        id: aws_creds
-        uses: aws-actions/configure-aws-credentials@v4
-        continue-on-error: true
-        with:
-          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/civic-os-release-notes
-          aws-region: us-east-1
+      # Secrets cannot appear in `if:`, so a step reports whether the key is set.
+      - name: Check DigitalOcean inference key
+        id: llm_key
+        env:
+          DO_INFERENCE_KEY: ${{ secrets.DO_INFERENCE_KEY }}
+        run: |
+          if [ -n "$DO_INFERENCE_KEY" ]; then
+            echo "enabled=true" >> $GITHUB_OUTPUT
+          else
+            echo "enabled=false" >> $GITHUB_OUTPUT
+            echo "::warning::DO_INFERENCE_KEY is not set; release notes fall back to the commit list"
+          fi
 
       - name: Collect release context
-        if: steps.aws_creds.outcome == 'success'
+        if: steps.llm_key.outputs.enabled == 'true'
         id: context
         run: |
           TAG=${{ steps.version.outputs.tag }}
@@ -459,13 +463,19 @@ jobs:
           echo "Context size: ${CONTEXT_SIZE} bytes"
 
       - name: Generate LLM release notes
-        if: steps.aws_creds.outcome == 'success'
+        if: steps.llm_key.outputs.enabled == 'true'
         id: llm
         continue-on-error: true
+        env:
+          DO_INFERENCE_KEY: ${{ secrets.DO_INFERENCE_KEY }}
         run: |
           VERSION=${{ steps.version.outputs.version }}
+          echo "llm_success=false" >> $GITHUB_OUTPUT
 
-          # Build the Bedrock request payload
+          # Build the request in the Anthropic Messages format, which the
+          # DigitalOcean serverless inference /v1/messages endpoint accepts.
+          # The model access key only allows the models listed on it: add a new
+          # model to the key before changing "model" below.
           # Uses --rawfile to safely handle large diffs with special characters
           jq -n \
             --arg system 'You are a release notes writer for Civic OS, an open-source meta-application framework that auto-generates CRUD interfaces from PostgreSQL schemas. The audience is integrators and operators who deploy Civic OS instances.
@@ -488,34 +498,49 @@ jobs:
             --arg version "$VERSION" \
             --rawfile context release-context.txt \
             '{
-              "anthropic_version": "bedrock-2023-05-31",
-              "max_tokens": 2048,
-              "temperature": 0.3,
+              "model": "anthropic-claude-sonnet-5.5",
+              "max_tokens": 8192,
+              "output_config": {"effort": "low"},
               "system": $system,
               "messages": [{"role": "user", "content": ("Generate release notes for Civic OS v" + $version + ".\n\n" + $context)}]
-            }' > bedrock-request.json
+            }' > llm-request.json
 
-          # Call Bedrock
-          aws bedrock-runtime invoke-model \
-            --model-id us.anthropic.claude-sonnet-4-6 \
-            --content-type application/json \
-            --accept application/json \
-            --body fileb://bedrock-request.json \
-            bedrock-response.json
+          # Call Claude Sonnet 5.5 through DigitalOcean serverless inference.
+          # Sonnet 5.5 rejects temperature/top_p/top_k and thinks by default
+          # (thinking tokens count toward max_tokens). curl, not doctl: doctl
+          # re-encodes the body and drops fields it does not know, such as
+          # output_config.
+          HTTP_CODE=$(curl -sS --max-time 300 --retry 2 \
+            -o llm-response.json -w '%{http_code}' \
+            https://inference.do-ai.run/v1/messages \
+            -H "Authorization: Bearer $DO_INFERENCE_KEY" \
+            -H 'Content-Type: application/json' \
+            --data-binary @llm-request.json) || HTTP_CODE=000
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::warning::LLM release notes failed (HTTP $HTTP_CODE): $(head -c 500 llm-response.json 2>/dev/null)"
+            exit 0
+          fi
 
-          # Extract the text response
-          jq -r '.content[0].text' bedrock-response.json > ai-release-notes.md
+          STOP_REASON=$(jq -r '.stop_reason // "missing"' llm-response.json 2>/dev/null) || STOP_REASON=invalid-json
+          if [ "$STOP_REASON" != "end_turn" ]; then
+            echo "::warning::LLM release notes stopped with stop_reason=$STOP_REASON; using the fallback"
+            exit 0
+          fi
+
+          # Extract the text blocks by type: the response can start with a
+          # thinking block.
+          jq -j '[.content[]? | select(.type == "text") | .text] | join("")' \
+            llm-response.json > ai-release-notes.md
 
           if [ -s ai-release-notes.md ]; then
             echo "llm_success=true" >> $GITHUB_OUTPUT
-            echo "LLM release notes generated successfully"
+            echo "LLM release notes generated ($(jq -c .usage llm-response.json))"
           else
-            echo "llm_success=false" >> $GITHUB_OUTPUT
-            echo "LLM returned empty response"
+            echo "::warning::LLM returned no text; using the fallback"
           fi
 
       - name: Generate fallback release notes
-        if: steps.aws_creds.outcome != 'success' || steps.llm.outcome != 'success' || steps.llm.outputs.llm_success != 'true'
+        if: steps.llm_key.outputs.enabled != 'true' || steps.llm.outcome != 'success' || steps.llm.outputs.llm_success != 'true'
         run: |
           TAG=${{ steps.version.outputs.tag }}
           PREV_TAG=$(git tag --sort=-v:refname | grep -v '-' | grep -v "^${TAG}$" | head -1)
