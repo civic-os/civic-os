@@ -549,7 +549,7 @@ export class FkSearchModalComponent implements OnDestroy {
   }
 
   onPageSizeChange(size: number) {
-    this.pageSize.set(size);
+    this.pageSize.set(clampPageSize(size, 10));
     this.currentPage.set(1);
     this.saveState();
     this.reload$.next();
