@@ -690,8 +690,28 @@ $$;
 ```
 
 This trigger is created dynamically per workflow parent table when `lock_on_submit = TRUE`.
-Step tables inherit the lock indirectly: since their parent FK uses `ON DELETE CASCADE`,
-updates to step records are allowed only if the parent is not submitted.
+
+**Step tables** (v0.88.2, issue #178). The trigger covers the parent table only. Step tables are
+locked through their row-level security instead: when the form has `lock_on_submit = TRUE`, the
+owner write policies `add_guided_form_step()` creates (`gf_child_insert`, `gf_child_update`,
+`gf_child_delete`) also require the parent's `submitted_at` to be NULL, so the owner of a submitted
+form can read its step rows but can no longer insert, change or delete them. Before v0.88.2 these
+policies checked only that the caller owned the parent, and this section wrongly said the step
+tables inherited the lock; the owner could change a submitted form's step rows through the API
+(the UI hid the Edit buttons).
+
+- Policies, not a trigger, because the RBAC policies (`gf_child_rbac_*`) must stay as they are: a
+  role with `update` or `delete` on the parent can still correct a submitted form, as it can on the
+  parent itself. A trigger would block staff too.
+- `metadata._guided_form_step_owner_policies()` builds the three policies in one place. It is called
+  by `add_guided_form_step()` and by the v0.88.2 migration, which rebuilds them on every existing
+  step table of a locked form that still carries all three generated policies. A table whose
+  generated policies an instance replaced is left alone, with a NOTICE.
+- Like the parent trigger, the lock is fixed when the step is added. Changing
+  `metadata.guided_forms.lock_on_submit` afterwards does not rebuild the policies.
+- Junction tables that hang off a step table get no generated policies. The integrator writes
+  them, and repeats the `submitted_at IS NULL` condition there
+  (`docs/INTEGRATOR_GUIDE.md`, Guided Forms, What the submission lock covers).
 
 ---
 
