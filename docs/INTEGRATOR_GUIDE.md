@@ -2279,7 +2279,7 @@ Multi-step data collection system for complex intake flows - permit applications
 - **Draft auto-save**: Incomplete steps auto-save while typing; completed steps require explicit manual save.
 - **Server-side validation**: `metadata.validations` drives both frontend validators and auto-generated PostgreSQL CHECK constraints.
 - **Explicit submission**: Users review all steps in a collapsible summary, then click Submit. Only then does `on_submit_rpc` fire and `submitted_at` get set.
-- **Submission locking**: Optional `lock_on_submit = TRUE` prevents further edits after submission.
+- **Submission locking**: Optional `lock_on_submit = TRUE` prevents further edits after submission, on the parent and on every step table (see What the submission lock covers, below).
 - **Auto-submit on all skipped**: Optional `auto_submit_on_all_skipped = TRUE` auto-submits when all non-parent data steps are condition-skipped (e.g., Private Event skips all steps → ineligibility decision fires immediately without requiring manual review/submit).
 - **Step navigation overlay**: Standard Detail/Edit pages show a progress bar when the entity is part of a guided form.
 
@@ -2376,6 +2376,28 @@ When enabled and all non-parent data steps are condition-skipped (via `skip_if`)
 - "Save & Continue" completes the current step and advances to the next
 - Detail page shows the review section when all steps are complete but not yet submitted
 - Submitted records show a "Submitted" badge and are read-only when `lock_on_submit = TRUE`
+
+**What the submission lock covers** (`lock_on_submit = TRUE`):
+
+- **The parent record**: a trigger refuses every update once `submitted_at` is set.
+- **Step tables** (v0.88.2): the owner policies `add_guided_form_step()` creates let the form's owner insert, update and delete step rows only while the parent's `submitted_at` is NULL. After submit the owner can still read them. Before v0.88.2 the owner could change a submitted form's step rows through the API; the upgrade migration rebuilds the policies on existing step tables.
+- **Staff are not locked out**: a role with `update` on the parent table can still edit a submitted form's parent and step rows, and a role with `delete` can delete step rows.
+- **Not covered: junction tables on a step table** (a many-to-many on a step). Core creates no policies there, so write the lock into yours, checking the parent through the step:
+
+```sql
+CREATE POLICY guest_needs_owner_write ON public.guest_needs
+  FOR ALL TO authenticated
+  USING (EXISTS (
+    SELECT 1
+    FROM public.guest_details d
+    JOIN public.applications a ON a.id = d.application_id
+    WHERE d.id = guest_needs.guest_detail_id
+      AND a.created_by = public.current_user_id()
+      AND a.submitted_at IS NULL
+  ));
+```
+
+The lock is set up when the form is registered and when each step is added. Changing `lock_on_submit` on an existing form does not rebuild the trigger or the policies.
 
 **Complete example:** See `examples/neighborhood-hub/init-scripts/07_neh_building_use_workflow_prod.sql` for a comprehensive dogfood that exercises every feature: `skip_if`, `require_if`, `lock_on_submit`, `auto_submit_on_all_skipped`, `precondition_rpc`, `on_submit_rpc`, `metadata.validations`, and RPC-driven category dropdowns with `depends_on_columns`.
 
