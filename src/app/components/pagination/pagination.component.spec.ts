@@ -455,6 +455,33 @@ describe('PaginationComponent', () => {
         });
     });
 
+    describe('page size select (issue #189)', () => {
+        it('emits a number, not the option string, when the user picks a size', async () => {
+            component.currentPage = 1;
+            component.pageSize = 10;
+            component.totalCount = 30;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const emitted: unknown[] = [];
+            component.pageSizeChange.subscribe(v => emitted.push(v));
+
+            const select: HTMLSelectElement = fixture.nativeElement.querySelector('select');
+            const option = Array.from(select.options).find(o => o.textContent?.trim() === '25')!;
+            select.value = option.value;
+            select.dispatchEvent(new Event('change'));
+
+            expect(emitted).toEqual([25]);
+            expect(typeof emitted[0]).toBe('number');
+        });
+
+        it('ignores a string equal to the current size', () => {
+            vi.spyOn(component.pageSizeChange, 'emit').mockReturnValue(undefined);
+            component.pageSize = 25;
+            component.onPageSizeChange('25' as any);
+            expect(component.pageSizeChange.emit).not.toHaveBeenCalled();
+        });
+    });
+
     describe('Loading State', () => {
         it('should have loading input default to false', () => {
             expect(component.loading).toBe(false);
