@@ -8,45 +8,54 @@
     </div>
   }
 
-  <!-- Error State -->
+  <!-- Error State. EmptyStateComponent adds Log In for a logged-out caller (issue #194). -->
   @if (!loading() && error()) {
     <div class="error-container">
-      <div class="alert alert-error max-w-md">
-        <span class="material-symbols-outlined" aria-hidden="true">error</span>
-        <div>
-          <h3 class="font-bold">{{ 'dashboard.error.title' | translate }}</h3>
-          <p class="text-sm">{{ error()! | translate }}</p>
+      @if (signInForDashboard()) {
+        <div class="max-w-md" data-testid="dashboard-sign-in">
+          <app-empty-state
+            icon="lock"
+            [title]="'dashboard.unavailable.title' | translate"
+            [message]="'list.sign_in_page_message' | translate"
+            alertType="info"
+            [showLoginButton]="true">
+          </app-empty-state>
         </div>
-      </div>
-      <button type="button" class="btn btn-primary mt-4" (click)="retry()">
-        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-        {{ 'a11y.retry' | translate }}
-      </button>
+      } @else {
+        <div class="max-w-md">
+          <app-empty-state
+            icon="error"
+            [title]="'dashboard.error.title' | translate"
+            [message]="error()! | translate"
+            alertType="error"
+            [showLoginButton]="true">
+          </app-empty-state>
+        </div>
+        <button type="button" class="btn btn-primary mt-4" (click)="retry()">
+          <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+          {{ 'a11y.retry' | translate }}
+        </button>
+      }
     </div>
   }
 
   <!-- Not available: missing, or hidden from this caller (indistinguishable on purpose; no Retry) -->
   @if (!loading() && unavailable()) {
     <div class="error-container" data-testid="dashboard-unavailable">
-      <div class="alert max-w-md" role="status">
-        <span class="material-symbols-outlined" aria-hidden="true">visibility_off</span>
-        <div>
-          <h2 class="font-bold text-base m-0">{{ 'dashboard.unavailable.title' | translate }}</h2>
-          <p class="text-sm m-0">{{ (auth.authenticated() ? 'dashboard.unavailable.message' : 'dashboard.unavailable.sign_in_message') | translate }}</p>
-        </div>
+      <div class="max-w-md">
+        <app-empty-state
+          icon="visibility_off"
+          [title]="'dashboard.unavailable.title' | translate"
+          [message]="(auth.authenticated() ? 'dashboard.unavailable.message' : 'dashboard.unavailable.sign_in_message') | translate"
+          alertType="info"
+          [showLoginButton]="true">
+        </app-empty-state>
       </div>
-      <div class="flex flex-wrap gap-2 mt-4">
-        @if (!auth.authenticated()) {
-          <button type="button" class="btn btn-primary" data-testid="dashboard-unavailable-sign-in" (click)="auth.login()">
-            {{ 'action.login' | translate }}
-          </button>
-        }
-        @if (onDashboardRoute()) {
-          <a routerLink="/" class="btn" [class.btn-primary]="auth.authenticated()">
-            {{ 'dashboard.unavailable.go_home' | translate }}
-          </a>
-        }
-      </div>
+      @if (onDashboardRoute()) {
+        <a routerLink="/" class="btn mt-4" [class.btn-primary]="auth.authenticated()">
+          {{ 'dashboard.unavailable.go_home' | translate }}
+        </a>
+      }
     </div>
   }
 
