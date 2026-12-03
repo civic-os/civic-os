@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Component, inject, signal, ChangeDetectionStrategy, DestroyRef, effect, untracked } from '@angular/core';
+import { Component, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, effect, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
@@ -25,6 +25,7 @@ import { DashboardService } from '../../services/dashboard.service';
 import { AuthService } from '../../services/auth.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { WidgetContainerComponent } from '../../components/widget-container/widget-container.component';
+import { EmptyStateComponent } from '../../components/empty-state/empty-state.component';
 
 /**
  * Dashboard Page Component
@@ -42,7 +43,7 @@ import { WidgetContainerComponent } from '../../components/widget-container/widg
  */
 @Component({
   selector: 'app-dashboard-page',
-  imports: [WidgetContainerComponent, TranslatePipe, RouterLink],
+  imports: [WidgetContainerComponent, EmptyStateComponent, TranslatePipe, RouterLink],
   templateUrl: './dashboard.page.html',
   styleUrl: './dashboard.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -64,6 +65,12 @@ export class DashboardPage {
    * (issue #129).
    */
   unavailable = signal(false);
+  /**
+   * No dashboard is visible to a logged-out visitor: show the sign-in prompt instead of the error
+   * and Retry, which cannot succeed for them, while signing in may give them one (issue #194).
+   */
+  protected readonly signInForDashboard = computed(() =>
+    this.error() === 'dashboard.error.no_default' && !this.auth.authenticated());
   /** The dashboard id in the route, for the template (no "home" link when already on /). */
   protected readonly onDashboardRoute = signal(false);
 

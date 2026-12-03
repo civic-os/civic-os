@@ -516,13 +516,13 @@ describe('DashboardPage', () => {
                 const home = el.querySelector('[data-testid="dashboard-unavailable"] a') as HTMLAnchorElement;
                 expect(home.getAttribute('href')).toBe('/');
                 expect(home.textContent).toContain('[dashboard.unavailable.go_home]');
-                expect(el.querySelector('[data-testid="dashboard-unavailable-sign-in"]')).toBeNull();
+                expect(el.querySelector('[data-testid="empty-state-sign-in"]')).toBeNull();
             });
 
             it('offers anonymous visitors a sign-in, since signing in may make it visible', async () => {
                 const el = await openUnavailable(false);
                 expect(el.textContent).toContain('[dashboard.unavailable.sign_in_message]');
-                const signIn = el.querySelector('[data-testid="dashboard-unavailable-sign-in"]') as HTMLButtonElement;
+                const signIn = el.querySelector('[data-testid="dashboard-unavailable"] [data-testid="empty-state-sign-in"]') as HTMLButtonElement;
                 expect(signIn.textContent).toContain('[action.login]');
                 signIn.click();
                 expect(mockAuth.login).toHaveBeenCalled();
@@ -535,6 +535,54 @@ describe('DashboardPage', () => {
                 await advanceTime(10);
                 expect(component.unavailable()).toBe(false);
                 expect(component.dashboard()).toEqual(MOCK_DASHBOARDS.welcome);
+            });
+        });
+
+        // Issue #194: a logged-out visitor with no visible dashboard was told to contact an administrator
+        // and offered only Retry, which cannot succeed; signing in may give them a dashboard.
+        describe('logged-out visitors (issue #194)', () => {
+            async function openRoot(authenticated: boolean, defaultDashboard: Observable<number | undefined>) {
+                mockAuth.authenticated.set(authenticated);
+                const translation = TestBed.inject(TranslationService);
+                vi.spyOn(translation, 'get').mockImplementation((key: string) => `[${key}]`);
+                mockDashboardService.getDefaultDashboard.mockReturnValue(defaultDashboard);
+                fixture = TestBed.createComponent(DashboardPage);
+                component = fixture.componentInstance;
+                await advanceTime(10);
+                fixture.detectChanges();
+                return fixture.nativeElement as HTMLElement;
+            }
+
+            it('shows the sign-in prompt instead of "contact an administrator" and Retry when no dashboard is visible', async () => {
+                const el = await openRoot(false, of(undefined));
+                const text = el.textContent!;
+                expect(el.querySelector('[data-testid="dashboard-sign-in"]')).toBeTruthy();
+                expect(text).toContain('[list.sign_in_page_message]');
+                expect(text).not.toContain('[dashboard.error.no_default]');
+                expect(text).not.toContain('[dashboard.error.title]');
+                expect(text).not.toContain('[a11y.retry]');
+                const signIn = el.querySelector('[data-testid="empty-state-sign-in"]') as HTMLButtonElement;
+                expect(signIn.textContent).toContain('[action.login]');
+                signIn.click();
+                expect(mockAuth.login).toHaveBeenCalled();
+            });
+
+            it('keeps the error and Retry for a real load failure, and adds Log In', async () => {
+                const el = await openRoot(false, throwError(() => new Error('network')));
+                const text = el.textContent!;
+                expect(text).toContain('[dashboard.error.title]');
+                expect(text).toContain('[dashboard.error.load_default_failed]');
+                expect(text).toContain('[a11y.retry]');
+                expect(el.querySelector('[data-testid="empty-state-sign-in"]')).toBeTruthy();
+            });
+
+            it('keeps "contact an administrator" and Retry for a signed-in caller with no dashboard', async () => {
+                const el = await openRoot(true, of(undefined));
+                const text = el.textContent!;
+                expect(text).toContain('[dashboard.error.no_default]');
+                expect(text).toContain('[a11y.retry]');
+                expect(el.querySelector('[data-testid="dashboard-sign-in"]')).toBeNull();
+                expect(el.querySelector('[data-testid="empty-state-sign-in"]')).toBeNull();
             });
         });
 

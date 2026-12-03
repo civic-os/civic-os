@@ -19,6 +19,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { EmptyStateComponent } from './empty-state.component';
 import { AuthService } from '../../services/auth.service';
+import { TranslationService } from '../../services/translation.service';
 
 describe('EmptyStateComponent', () => {
     let component: EmptyStateComponent;
@@ -173,6 +174,23 @@ describe('EmptyStateComponent', () => {
             clearButton.click();
 
             expect(component.clearFilters.emit).toHaveBeenCalled();
+        });
+    });
+
+    // Issue #194: the button labels were hard-coded English on every page that uses this component.
+    describe('Translated Labels', () => {
+        it('renders the Log In and Clear Filters labels through the translation service', async () => {
+            const translation = TestBed.inject(TranslationService);
+            vi.spyOn(translation, 'get').mockImplementation((key: string) => `[${key}]`);
+            fixture.componentRef.setInput('showLoginButton', true);
+            fixture.componentRef.setInput('showClearFiltersButton', true);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const login = fixture.nativeElement.querySelector('[data-testid="empty-state-sign-in"]');
+            expect(login.textContent).toContain('[action.login]');
+            const clear = fixture.nativeElement.querySelector('button.btn-outline');
+            expect(clear.textContent).toContain('[list.clear_filters]');
         });
     });
 
