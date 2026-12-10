@@ -1,7 +1,11 @@
 # =============================================================================
 # Build Stage
 # =============================================================================
-FROM golang:1.26-alpine AS builder
+# Builder pinned to the runtime stage's Alpine release, so the CGO binary is
+# built against the same libvips headers and musl it runs with. The floating
+# golang:1.26-alpine tag moved to Alpine 3.25 (libvips 8.19) on 2026-12-08,
+# which dropped vips/vips7compat.h that bimg includes (issue #199).
+FROM golang:1.26-alpine3.22 AS builder
 
 # Install build dependencies
 # - vips-dev: libvips headers and development files for bimg (ThumbnailWorker)
