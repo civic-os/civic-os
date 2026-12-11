@@ -86,7 +86,10 @@ func main() {
 	keycloakServiceClientID := getEnv("KEYCLOAK_SERVICE_CLIENT_ID", "civic-os-service-account")
 	keycloakServiceClientSecret := getEnv("KEYCLOAK_SERVICE_CLIENT_SECRET", "")
 	// Recurring Series Configuration
-	recurringSeriesHorizonDays := getEnvInt("RECURRING_SERIES_HORIZON_DAYS", 90)
+	// Open-ended series are kept this many days ahead; bounded series (COUNT or
+	// UNTIL) are expanded to their end, at most RECURRING_SERIES_MAX_DAYS ahead.
+	recurringSeriesHorizonDays := getEnvInt("RECURRING_SERIES_HORIZON_DAYS", defaultRecurringSeriesHorizonDays)
+	recurringSeriesMaxDays := getEnvInt("RECURRING_SERIES_MAX_DAYS", defaultRecurringSeriesMaxDays)
 
 	// Tracking Server Configuration
 	trackingURL := getEnv("TRACKING_URL", "http://localhost:8090")
@@ -139,7 +142,7 @@ func main() {
 	}
 	log.Printf("[Init]   DB Max Connections: %d", dbMaxConns)
 	log.Printf("[Init]   DB Min Connections: %d", dbMinConns)
-	log.Printf("[Init]   Recurring Series Horizon Days: %d", recurringSeriesHorizonDays)
+	log.Printf("[Init]   Recurring Series Horizon Days: %d (bounded series: their end, at most %d)", recurringSeriesHorizonDays, recurringSeriesMaxDays)
 	if trackingEnabled {
 		log.Printf("[Init]   Tracking Server: %s (port %s)", trackingURL, trackingPort)
 	} else {
@@ -342,6 +345,7 @@ func main() {
 	river.AddWorker(workers, &ExpandRecurringSeriesWorker{
 		dbPool:                     dbPool,
 		recurringSeriesHorizonDays: recurringSeriesHorizonDays,
+		recurringSeriesMaxDays:     recurringSeriesMaxDays,
 	})
 	log.Println("[Init] ✓ ExpandRecurringSeriesWorker registered (queue: recurring)")
 
