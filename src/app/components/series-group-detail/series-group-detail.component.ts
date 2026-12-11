@@ -240,6 +240,11 @@ type EditTab = 'info' | 'schedule' | 'template';
                             {{ resolved.display }}
                           </span>
                         }
+                        @if (prop.type === EntityPropertyType.Status) {
+                          <p class="text-xs text-base-content/60 mt-1 mb-0" data-testid="template-status-note">
+                            {{ 'series.template_status_note' | translate }}
+                          </p>
+                        }
                       </td>
                     </tr>
                   }
@@ -692,20 +697,23 @@ export class SeriesGroupDetailComponent implements OnChanges {
       const template = this.currentVersion()?.entity_template || {};
       const templateKeys = new Set(Object.keys(template));
 
-      // All editable properties for this entity (for edit modal)
+      // Properties a template can hold
       // Include show_on_edit OR show_on_create since templates define initial values
-      const allEditable = properties.filter((p: SchemaEntityProperty) =>
+      const templatable = properties.filter((p: SchemaEntityProperty) =>
         p.table_name === entityTable &&
         p.column_name !== timeSlotProp &&  // Time slot managed by recurrence system
         (p.show_on_edit !== false || p.show_on_create !== false)
       );
+      // The edit modal leaves out Status: template updates never change it
+      // (update_series_template and split_series_from_date keep the stored value)
+      const allEditable = templatable.filter(p => p.type !== EntityPropertyType.Status);
       this.allEditableProperties.set(allEditable);
 
       // Track which properties are currently in the template
       this.includedInTemplate.set(templateKeys);
 
-      // For read-only display, only show properties that ARE in the template
-      const inTemplate = allEditable.filter(p => templateKeys.has(p.column_name));
+      // For read-only display, only show properties that ARE in the template (Status included)
+      const inTemplate = templatable.filter(p => templateKeys.has(p.column_name));
       this.templateProperties.set(inTemplate);
 
       // Resolve embedded types (FK, User, Status)
