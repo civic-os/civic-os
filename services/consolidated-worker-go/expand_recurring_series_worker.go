@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/teambition/rrule-go"
 )
 
@@ -20,10 +21,18 @@ import (
 // Job Definition: Expand Recurring Series
 // ============================================================================
 
-// ExpandRecurringSeriesArgs defines the arguments for expanding a recurring series
+// ExpandRecurringSeriesArgs defines the arguments for expanding a recurring series.
+//
+// ExpandUntil and From are dates in the series time zone, carried as midnight UTC
+// (the SQL functions write to_char(date::timestamptz, ...Z) with the database in
+// UTC); only their date part is read. The worker expands at least to the end of
+// ExpandUntil, and further when expansionTarget says so. From, set by the sweep,
+// starts the expansion on that date so it never reaches into the past; without it
+// the expansion starts at dtstart.
 type ExpandRecurringSeriesArgs struct {
-	SeriesID    int64     `json:"series_id"`
-	ExpandUntil time.Time `json:"expand_until"`
+	SeriesID    int64      `json:"series_id" river:"unique"`
+	ExpandUntil time.Time  `json:"expand_until"`
+	From        *time.Time `json:"from,omitempty"`
 }
 
 // Kind returns the job type identifier for River routing
@@ -31,12 +40,29 @@ func (ExpandRecurringSeriesArgs) Kind() string {
 	return "expand_recurring_series"
 }
 
-// InsertOpts specifies River job insertion options
+// InsertOpts specifies River job insertion options.
+//
+// One waiting or running expansion per series: a job inserted from Go while another
+// for the same series has not finished is skipped as a duplicate (SeriesID is the
+// only river:"unique" field). Finished jobs do not count, so the next sweep can queue
+// again. Jobs the SQL functions insert directly carry no unique key and are not
+// de-duplicated; expanding twice is safe because planOccurrences skips dates that
+// already have an instance row.
 func (ExpandRecurringSeriesArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		Queue:       "recurring",
 		MaxAttempts: 10,
 		Priority:    2,
+		UniqueOpts: river.UniqueOpts{
+			ByArgs: true,
+			ByState: []rivertype.JobState{
+				rivertype.JobStateAvailable,
+				rivertype.JobStatePending,
+				rivertype.JobStateRetryable,
+				rivertype.JobStateRunning,
+				rivertype.JobStateScheduled,
+			},
+		},
 	}
 }
 
@@ -75,6 +101,24 @@ type ExpandRecurringSeriesWorker struct {
 	river.WorkerDefaults[ExpandRecurringSeriesArgs]
 	dbPool                     *pgxpool.Pool
 	recurringSeriesHorizonDays int
+	recurringSeriesMaxDays     int
+}
+
+// Defaults for RECURRING_SERIES_HORIZON_DAYS and RECURRING_SERIES_MAX_DAYS.
+const (
+	defaultRecurringSeriesHorizonDays = 180
+	defaultRecurringSeriesMaxDays     = 730
+)
+
+// expansionConfig says how far ahead series are expanded, in days from today in
+// the series time zone.
+type expansionConfig struct {
+	HorizonDays int // open-ended rules (no COUNT or UNTIL)
+	MaxDays     int // bounded rules (COUNT or UNTIL): their end, but no further than this
+}
+
+func (w *ExpandRecurringSeriesWorker) expansionConfig() expansionConfig {
+	return expansionConfig{HorizonDays: w.recurringSeriesHorizonDays, MaxDays: w.recurringSeriesMaxDays}
 }
 
 // Work executes the series expansion job
@@ -136,14 +180,27 @@ func (w *ExpandRecurringSeriesWorker) Work(ctx context.Context, job *river.Job[E
 		return fmt.Errorf("failed to check table columns: %w", err)
 	}
 
-	// 3. Parse RRULE and generate occurrences
-	occurrences, err := w.generateOccurrences(series, job.Args.ExpandUntil)
+	// 3. Parse RRULE and generate occurrences, from the lower bound (or dtstart) to
+	// the later of the requested date and the series' expansion target
+	target := expansionTarget(series, time.Now(), w.expansionConfig())
+	until := calendarDate(job.Args.ExpandUntil)
+	if target.After(until) {
+		until = target
+	}
+	var from *time.Time
+	if job.Args.From != nil {
+		f := calendarDate(*job.Args.From)
+		from = &f
+	}
+	expansion, err := w.expandWindow(series, from, until)
 	if err != nil {
 		log.Printf("[Job %d] Error generating occurrences: %v", job.ID, err)
 		return fmt.Errorf("failed to generate occurrences: %w", err)
 	}
+	occurrences := expansion.Occurrences
 
-	log.Printf("[Job %d] Generated %d potential occurrences", job.ID, len(occurrences))
+	log.Printf("[Job %d] Generated %d potential occurrences through %s (rule exhausted: %t)",
+		job.ID, len(occurrences), until.Format("2006-01-02"), expansion.Exhausted)
 
 	// 4. Get existing instance dates to skip
 	existingDates, err := w.getExistingInstanceDates(ctx, series.ID)
@@ -201,8 +258,8 @@ func (w *ExpandRecurringSeriesWorker) Work(ctx context.Context, job *river.Job[E
 		created++
 	}
 
-	// 6. Update expanded_until
-	err = w.updateExpandedUntil(ctx, series.ID, job.Args.ExpandUntil)
+	// 6. Update expanded_until: the window end, or the rule's last date when it ran out
+	err = w.updateExpandedUntil(ctx, series.ID, expansion.ExpandedThrough)
 	if err != nil {
 		log.Printf("[Job %d] Error updating expanded_until: %v", job.ID, err)
 		return fmt.Errorf("failed to update expanded_until: %w", err)
@@ -253,48 +310,120 @@ func (w *ExpandRecurringSeriesWorker) fetchSeries(ctx context.Context, seriesID 
 	return &series, nil
 }
 
-// generateOccurrences parses RRULE and returns occurrence times in UTC.
-// Handles timezone-aware expansion for wall-clock DST handling.
+// seriesExpansion is the result of expanding a series over a window of local dates.
+type seriesExpansion struct {
+	// Occurrences are UTC start instants inside the window, in rule order.
+	Occurrences []time.Time
+	// Exhausted is true when the rule has no occurrence after the window.
+	Exhausted bool
+	// ExpandedThrough is the local date the series is expanded through: the
+	// window's last date, or the rule's last occurrence date when it is exhausted
+	// (the window's last date if the rule never produced one).
+	ExpandedThrough time.Time
+}
+
+// ruleIterator is the part of rrule.RRule and rrule.Set the expansion uses.
+type ruleIterator interface {
+	Between(after, before time.Time, inc bool) []time.Time
+	Before(dt time.Time, inc bool) time.Time
+	After(dt time.Time, inc bool) time.Time
+}
+
+// parseSeriesRule parses the series rule with its wall-clock dtstart.
 //
-// dtstart is stored as TIMESTAMP (wall-clock local time) in the database.
-// pgx reads it as time.Time tagged with UTC, but the numeric values represent
-// local wall-clock time. We use these values directly for RRULE expansion,
-// then convertToUTC() handles per-occurrence DST conversion for storage.
-func (w *ExpandRecurringSeriesWorker) generateOccurrences(series *SeriesRecord, until time.Time) ([]time.Time, error) {
-	// Determine the timezone for expansion
-	// When a timezone is specified, we expand in that local time to respect DST transitions
-	// (e.g., "2 PM every Monday" stays 2 PM local year-round)
-	loc := seriesLocation(series)
-
-	// dtstart is already wall-clock local time (stored as TIMESTAMP in DB).
-	// pgx tags it as UTC but the numeric values ARE the local time.
-	// Use directly — no In(loc) conversion needed.
-	localDtstart := series.Dtstart
-
-	// expand_until comes from River job args as UTC, convert to local for comparison
-	localUntil := until.In(loc)
-
-	// Parse RRULE string with wall-clock dtstart
+// dtstart is stored as TIMESTAMP (wall-clock local time) in the database. pgx reads
+// it as time.Time tagged with UTC, but the numeric values represent local wall-clock
+// time, and the rule repeats those numbers (a "floating" expansion). UNTIL is read
+// the same way whether or not it ends in Z (rrule-go parses both in UTC), so it is
+// compared as wall-clock numbers too. convertToUTC() then resolves each result in
+// the series time zone.
+func parseSeriesRule(series *SeriesRecord) (ruleIterator, error) {
 	ruleStr := fmt.Sprintf("DTSTART:%s\nRRULE:%s",
-		localDtstart.Format("20060102T150405"),
+		series.Dtstart.Format("20060102T150405"),
 		series.RRULE)
 
 	ruleSet, err := rrule.StrToRRuleSet(ruleStr)
-	if err != nil {
-		// Try simpler format if the full format fails
-		rule, err := rrule.StrToRRule(series.RRULE)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse RRULE: %w", err)
-		}
-		rule.DTStart(localDtstart)
-		localOccurrences := rule.Between(localDtstart, localUntil, true)
-		// Convert results back to UTC for storage
-		return convertToUTC(localOccurrences, loc), nil
+	if err == nil {
+		return ruleSet, nil
 	}
+	// Try simpler format if the full format fails
+	rule, err := rrule.StrToRRule(series.RRULE)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse RRULE: %w", err)
+	}
+	rule.DTStart(series.Dtstart)
+	return rule, nil
+}
 
-	localOccurrences := ruleSet.Between(localDtstart, localUntil, true)
-	// Convert results back to UTC for storage
-	return convertToUTC(localOccurrences, loc), nil
+// expandWindow returns the series' occurrences from the start of local date from
+// (nil: from dtstart) through the end of local date until, both in the series time
+// zone (only the date part of each is read), with whether the rule ends inside the
+// window.
+func (w *ExpandRecurringSeriesWorker) expandWindow(series *SeriesRecord, from *time.Time, until time.Time) (seriesExpansion, error) {
+	rule, err := parseSeriesRule(series)
+	if err != nil {
+		return seriesExpansion{}, err
+	}
+	loc := seriesLocation(series)
+
+	lower := series.Dtstart
+	if from != nil {
+		if f := calendarDate(*from); f.After(lower) {
+			lower = f
+		}
+	}
+	lastDay := calendarDate(until)
+	upper := lastDay.Add(24*time.Hour - time.Second) // 23:59:59 wall clock
+
+	result := seriesExpansion{ExpandedThrough: lastDay}
+	if !lower.After(upper) {
+		result.Occurrences = convertToUTC(rule.Between(lower, upper, true), loc)
+	}
+	if rule.After(upper, false).IsZero() {
+		result.Exhausted = true
+		if last := rule.Before(upper, true); !last.IsZero() {
+			result.ExpandedThrough = calendarDate(last)
+		}
+	}
+	return result, nil
+}
+
+// generateOccurrences returns the series' occurrence start instants (UTC) from
+// dtstart through the end of local date until.
+func (w *ExpandRecurringSeriesWorker) generateOccurrences(series *SeriesRecord, until time.Time) ([]time.Time, error) {
+	expansion, err := w.expandWindow(series, nil, until)
+	return expansion.Occurrences, err
+}
+
+// calendarDate keeps the date part of t's own numbers (midnight, tagged UTC). Job
+// arguments carry local dates as midnight UTC, and floating rule results carry
+// wall-clock numbers tagged UTC, so neither is converted.
+func calendarDate(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// ruleIsBounded reports whether the rule ends by itself (COUNT or UNTIL).
+func ruleIsBounded(rule string) bool {
+	opt, err := rrule.StrToROption(rule)
+	if err != nil {
+		return false
+	}
+	return opt.Count > 0 || !opt.Until.IsZero()
+}
+
+// expansionTarget is the local date a series should be expanded through: today in
+// the series time zone plus HorizonDays for an open-ended rule, or plus MaxDays for
+// a bounded one (never less than the horizon), so a bounded series reaches its own
+// end unless that is further away than the cap. The rule's end stops the expansion
+// sooner by itself.
+func expansionTarget(series *SeriesRecord, now time.Time, cfg expansionConfig) time.Time {
+	today := calendarDate(now.In(seriesLocation(series)))
+	days := cfg.HorizonDays
+	if ruleIsBounded(series.RRULE) && cfg.MaxDays > days {
+		days = cfg.MaxDays
+	}
+	return today.AddDate(0, 0, days)
 }
 
 // seriesLocation returns the series' IANA timezone, or UTC when it is unset or invalid.
@@ -398,13 +527,20 @@ func planOccurrences(occurrences []time.Time, loc *time.Location, existing map[s
 
 // getExistingInstanceDates returns a map of already-expanded dates
 func (w *ExpandRecurringSeriesWorker) getExistingInstanceDates(ctx context.Context, seriesID int64) (map[string]bool, error) {
+	return existingInstanceDates(ctx, w.dbPool, seriesID)
+}
+
+// existingInstanceDates returns the local dates that already have a
+// time_slot_instances row for the series. Cancelled and conflict_skipped rows count:
+// they are tombstones, so an expansion never recreates those dates.
+func existingInstanceDates(ctx context.Context, pool *pgxpool.Pool, seriesID int64) (map[string]bool, error) {
 	query := `
 		SELECT occurrence_date
 		FROM metadata.time_slot_instances
 		WHERE series_id = $1
 	`
 
-	rows, err := w.dbPool.Query(ctx, query, seriesID)
+	rows, err := pool.Query(ctx, query, seriesID)
 	if err != nil {
 		return nil, err
 	}
@@ -592,15 +728,18 @@ func (w *ExpandRecurringSeriesWorker) createInstanceRecord(ctx context.Context, 
 	return err
 }
 
-// updateExpandedUntil updates the series expanded_until field
-func (w *ExpandRecurringSeriesWorker) updateExpandedUntil(ctx context.Context, seriesID int64, expandedUntil time.Time) error {
-	query := `
+// updateExpandedUntilSQL never lowers expanded_until: a job for a nearer date (the
+// creation job's default, or a manual expansion) must not undo a longer expansion.
+// GREATEST ignores NULL, so a series without a value takes the new date.
+const updateExpandedUntilSQL = `
 		UPDATE metadata.time_slot_series
-		SET expanded_until = $1
+		SET expanded_until = GREATEST(expanded_until, $1::date)
 		WHERE id = $2
 	`
 
-	_, err := w.dbPool.Exec(ctx, query, expandedUntil.Format("2006-01-02"), seriesID)
+// updateExpandedUntil raises the series expanded_until field to the given local date
+func (w *ExpandRecurringSeriesWorker) updateExpandedUntil(ctx context.Context, seriesID int64, expandedUntil time.Time) error {
+	_, err := w.dbPool.Exec(ctx, updateExpandedUntilSQL, expandedUntil.Format("2006-01-02"), seriesID)
 	return err
 }
 
