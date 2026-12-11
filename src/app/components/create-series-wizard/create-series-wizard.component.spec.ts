@@ -22,6 +22,7 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { CreateSeriesWizardComponent } from './create-series-wizard.component';
 import { SchemaService } from '../../services/schema.service';
 import { RecurringService } from '../../services/recurring.service';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 import { EntityPropertyType, SchemaEntityProperty } from '../../interfaces/entity';
 import { createMockProperty, createMockEntity } from '../../testing';
 import { of } from 'rxjs';
@@ -111,7 +112,8 @@ describe('CreateSeriesWizardComponent', () => {
                 provideZonelessChangeDetection(),
                 provideHttpClient(withXhr()),
                 { provide: SchemaService, useValue: mockSchemaService },
-                { provide: RecurringService, useValue: mockRecurringService }
+                { provide: RecurringService, useValue: mockRecurringService },
+                { provide: BROWSER_TIME_ZONE, useValue: 'America/Detroit' }
             ]
         }).compileComponents();
 
@@ -308,19 +310,97 @@ describe('CreateSeriesWizardComponent', () => {
             expect(params.dtstart).not.toContain('Z');
         });
 
-        it('getDurationMs calculates correctly from datetime-local strings', () => {
+        it('createSeries stores the browser zone as the series zone', () => {
+            component.infoForm.patchValue({ display_name: 'Test Series', entity_table: 'test_entity' });
             component.scheduleValue.set({
-                dtstart: '2026-04-28T17:00',
-                dtend: '2026-04-28T19:00',
-                rrule: 'FREQ=WEEKLY;COUNT=1',
-                duration: 'PT2H',
-                isValid: true
+                dtstart: '2026-04-28T17:00', dtend: '2026-04-28T19:00',
+                rrule: 'FREQ=WEEKLY;COUNT=1', duration: 'PT2H', isValid: true
+            });
+            mockRecurringService.createSeries.mockReturnValue(of({ success: true, group_id: 1, series_id: 1, message: 'Created' }));
+
+            component.createSeries();
+
+            expect(vi.mocked(mockRecurringService.createSeries).mock.calls[0][0].timezone).toBe('America/Detroit');
+        });
+    });
+
+    describe('loadPreview', () => {
+        const preview = () => (component as any).loadPreview();
+
+        it('keeps 18:00 local across the March 2027 DST change, with the duration from dtend', () => {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T20:00',
+                rrule: 'FREQ=WEEKLY;BYDAY=WE;COUNT=3', duration: 'PT2H', isValid: true
             });
 
-            // Access private method via bracket notation
-            const durationMs = (component as any).getDurationMs();
-            // 2 hours = 7200000ms
-            expect(durationMs).toBe(7200000);
+            preview();
+
+            expect(component.previewOccurrences()).toEqual([
+                { start: '2027-03-03T23:00:00.000Z', end: '2027-03-04T01:00:00.000Z' },
+                { start: '2027-03-10T23:00:00.000Z', end: '2027-03-11T01:00:00.000Z' },
+                { start: '2027-03-17T22:00:00.000Z', end: '2027-03-18T00:00:00.000Z' },
+            ]);
+            expect(component.previewError()).toBeNull();
+            expect(component.loadingPreview()).toBe(false);
+        });
+
+        it('includes the "ends on" date of a rule with a local UNTIL', () => {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00',
+                rrule: 'FREQ=WEEKLY;BYDAY=WE;UNTIL=20270421T235959', duration: 'PT1H', isValid: true
+            });
+
+            preview();
+
+            const starts = component.previewOccurrences().map(o => o.start);
+            expect(starts).toHaveLength(8);
+            expect(starts.at(-1)).toBe('2027-04-21T22:00:00.000Z');
+        });
+
+        it('assumes one hour without dtend', () => {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '',
+                rrule: 'FREQ=DAILY;COUNT=1', duration: '', isValid: true
+            });
+
+            preview();
+
+            expect(component.previewOccurrences()).toEqual([
+                { start: '2027-03-03T23:00:00.000Z', end: '2027-03-04T00:00:00.000Z' },
+            ]);
+        });
+
+        it('caps an open-ended rule at 100 occurrences', () => {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00',
+                rrule: 'FREQ=DAILY', duration: 'PT1H', isValid: true
+            });
+
+            preview();
+
+            expect(component.previewOccurrences()).toHaveLength(100);
+        });
+
+        it('reports a missing start date', () => {
+            component.scheduleValue.set({ dtstart: '', dtend: '', rrule: 'FREQ=DAILY', duration: '', isValid: false });
+
+            preview();
+
+            expect(component.previewError()).toBe('Invalid start date');
+            expect(component.previewOccurrences()).toEqual([]);
+        });
+
+        it('reports a rule it cannot read', () => {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00',
+                rrule: 'FREQ=WEEKLY;BYDAY=XX', duration: 'PT1H', isValid: true
+            });
+
+            preview();
+
+            expect(component.previewError()).toContain('Failed to generate preview');
+            expect(component.previewOccurrences()).toEqual([]);
+            expect(component.loadingPreview()).toBe(false);
         });
     });
 });

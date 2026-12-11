@@ -20,6 +20,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { EditRecurringTimeSlotComponent, RecurringTimeSlotValue } from './edit-recurring-time-slot.component';
 import { RecurringService } from '../../services/recurring.service';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 import { of } from 'rxjs';
 
 describe('EditRecurringTimeSlotComponent', () => {
@@ -41,7 +42,8 @@ describe('EditRecurringTimeSlotComponent', () => {
             providers: [
                 provideZonelessChangeDetection(),
                 provideHttpClient(withXhr()),
-                { provide: RecurringService, useValue: mockRecurringService }
+                { provide: RecurringService, useValue: mockRecurringService },
+                { provide: BROWSER_TIME_ZONE, useValue: 'America/Detroit' }
             ]
         }).compileComponents();
 
@@ -60,7 +62,7 @@ describe('EditRecurringTimeSlotComponent', () => {
             component.endDateTime.set('2026-04-28T11:00');
             component.rrule.set('FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4');
 
-            const occurrences = component.generateOccurrencesForPreview();
+            const occurrences = component.generateOccurrencesForPreview()!;
 
             expect(occurrences.length).toBe(4);
             // All occurrences should be on Tuesday (2) or Thursday (4)
@@ -76,7 +78,7 @@ describe('EditRecurringTimeSlotComponent', () => {
             component.endDateTime.set('2026-04-07T10:00');
             component.rrule.set('FREQ=MONTHLY;BYDAY=TU;BYSETPOS=1;COUNT=3');
 
-            const occurrences = component.generateOccurrencesForPreview();
+            const occurrences = component.generateOccurrencesForPreview()!;
 
             expect(occurrences.length).toBe(3);
             // All occurrences should be on Tuesday
@@ -108,13 +110,76 @@ describe('EditRecurringTimeSlotComponent', () => {
             component.endDateTime.set('2026-04-28T12:00');
             component.rrule.set('FREQ=DAILY;COUNT=2');
 
-            const occurrences = component.generateOccurrencesForPreview();
+            const occurrences = component.generateOccurrencesForPreview()!;
 
             expect(occurrences.length).toBe(2);
             occurrences.forEach(([start, end]) => {
                 const diffMs = new Date(end).getTime() - new Date(start).getTime();
                 expect(diffMs).toBe(2 * 60 * 60 * 1000); // 2 hours in ms
             });
+        });
+
+        it('keeps 18:00 local in the browser zone across the March 2027 DST change', () => {
+            component.startDateTime.set('2027-03-03T18:00');
+            component.endDateTime.set('2027-03-03T20:00');
+            component.rrule.set('FREQ=WEEKLY;BYDAY=WE;COUNT=3');
+
+            expect(component.generateOccurrencesForPreview()).toEqual([
+                ['2027-03-03T23:00:00.000Z', '2027-03-04T01:00:00.000Z'],
+                ['2027-03-10T23:00:00.000Z', '2027-03-11T01:00:00.000Z'],
+                ['2027-03-17T22:00:00.000Z', '2027-03-18T00:00:00.000Z'],
+            ]);
+        });
+
+        it('returns null for a rule it cannot read, instead of guessing', () => {
+            component.startDateTime.set('2027-03-03T18:00');
+            component.endDateTime.set('2027-03-03T20:00');
+            component.rrule.set('FREQ=WEEKLY;BYDAY=XX');
+
+            expect(component.generateOccurrencesForPreview()).toBeNull();
+        });
+    });
+
+    describe('previewConflicts', () => {
+        beforeEach(() => {
+            component.entityTable = 'reservations';
+            component.scopeColumn = 'resource_id';
+            component.scopeValue = '5';
+            component.startDateTime.set('2027-03-03T18:00');
+            component.endDateTime.set('2027-03-03T20:00');
+        });
+
+        it('sends the occurrences at the local hour, 23:00Z before Mar 14 and 22:00Z after', () => {
+            component.rrule.set('FREQ=WEEKLY;BYDAY=WE;COUNT=3');
+
+            component.previewConflicts();
+
+            const payload = mockRecurringService.previewConflicts.mock.calls[0][0];
+            expect(payload.occurrences.map(([start]: [string, string]) => start)).toEqual([
+                '2027-03-03T23:00:00.000Z',
+                '2027-03-10T23:00:00.000Z',
+                '2027-03-17T22:00:00.000Z',
+            ]);
+            expect(component.showConflictPreview()).toBe(true);
+            expect(component.previewError()).toBeNull();
+        });
+
+        it('shows an error and sends nothing when the rule cannot be read', () => {
+            component.rrule.set('FREQ=WEEKLY;BYDAY=XX');
+
+            component.previewConflicts();
+
+            expect(mockRecurringService.previewConflicts).not.toHaveBeenCalled();
+            expect(component.showConflictPreview()).toBe(false);
+            expect(component.previewError()).toBe('error.recurrence_rule_unreadable');
+        });
+
+        it('clears the error when the rule changes', () => {
+            component.previewError.set('error.recurrence_rule_unreadable');
+
+            component.onRRuleChange('FREQ=WEEKLY;COUNT=2');
+
+            expect(component.previewError()).toBeNull();
         });
     });
 

@@ -462,6 +462,12 @@ jobs:
           cache: 'npm'
           cache-dependency-path: tools/mcp-server/package-lock.json
 
+      - name: Install core runtime dependencies
+        # @civic-os/core is linked from packages/core, and its source imports
+        # rrule. npm never installs a linked package's own dependencies, so
+        # install core's from the root lockfile first (3 packages).
+        run: npm ci -w packages/core --ignore-scripts
+
       - name: Install dependencies
         working-directory: tools/mcp-server
         run: npm ci

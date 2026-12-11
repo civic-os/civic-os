@@ -40,7 +40,8 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
 import { RecurrenceRuleEditorComponent } from '../recurrence-rule-editor/recurrence-rule-editor.component';
 import { ConflictPreviewComponent, ConflictPreviewResult } from '../conflict-preview/conflict-preview.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { RRule } from 'rrule';
+import { RecurrenceError, expandRecurrence } from '@civic-os/core';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 
 /**
  * Value structure for RecurringTimeSlotEditComponent.
@@ -239,6 +240,9 @@ export interface RecurringTimeSlotValue {
                 Preview Schedule
               </button>
             </div>
+            @if (previewError()) {
+              <div class="text-error text-sm" role="alert">{{ previewError()! | translate }}</div>
+            }
           }
         </div>
       }
@@ -256,6 +260,8 @@ export interface RecurringTimeSlotValue {
 })
 export class EditRecurringTimeSlotComponent implements ControlValueAccessor, Validator {
   private recurringService = inject(RecurringService);
+  /** The zone the start and end inputs are in; the preview repeats in it. */
+  private timeZone = inject(BROWSER_TIME_ZONE);
 
   // Incrementing counter → unique DOM id prefix per component instance.
   private static nextInstanceId = 0;
@@ -282,6 +288,8 @@ export class EditRecurringTimeSlotComponent implements ControlValueAccessor, Val
   previewedConflicts = signal<ConflictInfo[]>([]);
   loadingPreview = signal(false);
   skipConflicts = signal(false);
+  /** Translation key of the reason the schedule cannot be previewed. */
+  previewError = signal<string | null>(null);
 
   // Validation
   timeSlotError = computed(() => {
@@ -380,6 +388,7 @@ export class EditRecurringTimeSlotComponent implements ControlValueAccessor, Val
 
   onRRuleChange(value: string): void {
     this.rrule.set(value);
+    this.previewError.set(null);
     this.emitChange();
   }
 
@@ -402,11 +411,16 @@ export class EditRecurringTimeSlotComponent implements ControlValueAccessor, Val
   previewConflicts(): void {
     if (!this.entityTable || !this.scopeColumn || !this.scopeValue) return;
 
+    // Expanded the way the worker will create them, so the server checks the right hours
+    const occurrences = this.generateOccurrencesForPreview();
+    if (occurrences === null) {
+      this.previewError.set('error.recurrence_rule_unreadable');
+      return;
+    }
+    this.previewError.set(null);
+
     this.showConflictPreview.set(true);
     this.loadingPreview.set(true);
-
-    // Generate occurrences from RRULE for preview
-    const occurrences = this.generateOccurrencesForPreview();
 
     this.recurringService.previewConflicts({
       entityTable: this.entityTable,
@@ -473,73 +487,23 @@ export class EditRecurringTimeSlotComponent implements ControlValueAccessor, Val
   }
 
   /**
-   * Generate occurrence preview using rrule.js for accurate BYDAY/BYSETPOS/BYMONTHDAY expansion.
-   * Falls back to simple frequency-based preview if RRULE parsing fails.
+   * The first 20 occurrences as [start, end] UTC ISO pairs, expanded in the
+   * browser's zone like the worker expands the series (18:00 stays 18:00 local
+   * across DST changes); [] until start, end and the rule are set, null when
+   * the rule cannot be read.
    */
-  generateOccurrencesForPreview(): Array<[string, string]> {
-    const start = parseDatetimeLocal(this.startDateTime());
-    const end = parseDatetimeLocal(this.endDateTime());
-    if (!start || !end) return [];
-    const duration = end.getTime() - start.getTime();
-
+  generateOccurrencesForPreview(): Array<[string, string]> | null {
+    const start = this.startDateTime();
+    const end = this.endDateTime();
+    const rrule = this.rrule();
+    if (!start || !end || !rrule) return [];
     try {
-      const rruleStr = this.rrule();
-      if (!rruleStr) return [];
-
-      const rule = RRule.fromString(
-        `DTSTART:${start.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}\n${rruleStr}`
-      );
-      const dates = rule.all((_, i) => i < 20);
-
-      return dates.map(d => {
-        const occEnd = new Date(d.getTime() + duration);
-        return [d.toISOString(), occEnd.toISOString()] as [string, string];
-      });
-    } catch {
-      // Fallback to simple frequency-based preview if RRULE parsing fails
-      return this.generateSimplePreview(start, duration);
+      return expandRecurrence({ rrule, dtstart: start, end, timeZone: this.timeZone, limit: 20 })
+        .map(o => [o.start, o.end] as [string, string]);
+    } catch (e) {
+      if (e instanceof RecurrenceError) return null;
+      throw e;
     }
-  }
-
-  /**
-   * Simple frequency-only preview fallback when RRULE parsing fails.
-   * Does not handle BYDAY, BYSETPOS, etc.
-   */
-  private generateSimplePreview(start: Date, duration: number): Array<[string, string]> {
-    const occurrences: Array<[string, string]> = [];
-    const rruleStr = this.rrule();
-
-    const freqMatch = rruleStr.match(/FREQ=(\w+)/);
-    const intervalMatch = rruleStr.match(/INTERVAL=(\d+)/);
-    const countMatch = rruleStr.match(/COUNT=(\d+)/);
-
-    const freq = freqMatch?.[1] || 'WEEKLY';
-    const interval = parseInt(intervalMatch?.[1] || '1', 10);
-    const count = Math.min(parseInt(countMatch?.[1] || '20', 10), 20);
-
-    let current = new Date(start);
-    for (let i = 0; i < count; i++) {
-      const occStart = new Date(current);
-      const occEnd = new Date(current.getTime() + duration);
-      occurrences.push([occStart.toISOString(), occEnd.toISOString()]);
-
-      switch (freq) {
-        case 'DAILY':
-          current.setDate(current.getDate() + interval);
-          break;
-        case 'WEEKLY':
-          current.setDate(current.getDate() + (7 * interval));
-          break;
-        case 'MONTHLY':
-          current.setMonth(current.getMonth() + interval);
-          break;
-        case 'YEARLY':
-          current.setFullYear(current.getFullYear() + interval);
-          break;
-      }
-    }
-
-    return occurrences;
   }
 
   private emitChange(): void {

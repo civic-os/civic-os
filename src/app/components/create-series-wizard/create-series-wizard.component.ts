@@ -39,8 +39,8 @@ import { EditPropertyComponent } from '../edit-property/edit-property.component'
 import { CosModalComponent } from '../cos-modal/cos-modal.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { catchError, of, forkJoin, map } from 'rxjs';
-import { RRule } from 'rrule';
-import { parseDatetimeLocal } from '../../utils/date.utils';
+import { expandRecurrence } from '@civic-os/core';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 
 /**
  * Create Series Wizard Component
@@ -359,6 +359,8 @@ export class CreateSeriesWizardComponent implements OnChanges {
   private fb = inject(FormBuilder);
   private schemaService = inject(SchemaService);
   private recurringService = inject(RecurringService);
+  /** The zone the series is stored in and its preview expands in. */
+  private timeZone = inject(BROWSER_TIME_ZONE);
 
   @Input() isOpen = false;
   @Input() availableEntities: SchemaEntityTable[] = [];
@@ -549,48 +551,27 @@ export class CreateSeriesWizardComponent implements OnChanges {
     this.previewError.set(null);
     this.previewOccurrences.set([]);
 
-    try {
-      // Generate occurrences using rrule.js
-      const schedule = this.scheduleValue();
-      const rruleStr = schedule.rrule;
-      const dtstart = parseDatetimeLocal(schedule.dtstart);
-      if (!dtstart) {
-        this.previewError.set('Invalid start date');
-        this.loadingPreview.set(false);
-        return;
-      }
-      const durationMs = this.getDurationMs();
-
-      // Parse RRULE and generate occurrences
-      const rule = RRule.fromString(`DTSTART:${this.formatRRuleDate(dtstart)}\n${rruleStr}`);
-      const dates = rule.all((date, i) => i < 100); // Limit to 100
-
-      const occurrences = dates.map(d => {
-        const start = d.toISOString();
-        const end = new Date(d.getTime() + durationMs).toISOString();
-        return { start, end };
-      });
-
-      this.previewOccurrences.set(occurrences);
-      this.loadingPreview.set(false);
-
-    } catch (error) {
-      this.previewError.set('Failed to generate preview. Please check your schedule settings.');
-      this.loadingPreview.set(false);
-    }
-  }
-
-  private formatRRuleDate(date: Date): string {
-    return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-  }
-
-  private getDurationMs(): number {
     const schedule = this.scheduleValue();
-    if (!schedule.dtstart || !schedule.dtend) return 60 * 60 * 1000; // Default 1 hour
-    const start = parseDatetimeLocal(schedule.dtstart);
-    const end = parseDatetimeLocal(schedule.dtend);
-    if (!start || !end) return 60 * 60 * 1000;
-    return end.getTime() - start.getTime();
+    if (!schedule.dtstart) {
+      this.previewError.set('Invalid start date');
+      this.loadingPreview.set(false);
+      return;
+    }
+
+    try {
+      // Expanded in the series zone, as the worker will: 18:00 stays 18:00 local across DST.
+      const occurrences = expandRecurrence({
+        rrule: schedule.rrule,
+        dtstart: schedule.dtstart,
+        timeZone: this.timeZone,
+        ...(schedule.dtend ? { end: schedule.dtend } : { durationMs: 60 * 60 * 1000 }),
+        limit: 100,
+      });
+      this.previewOccurrences.set(occurrences.map(({ start, end }) => ({ start, end })));
+    } catch {
+      this.previewError.set('Failed to generate preview. Please check your schedule settings.');
+    }
+    this.loadingPreview.set(false);
   }
 
   createSeries(): void {
@@ -609,7 +590,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
       rrule: schedule.rrule,
       dtstart: schedule.dtstart,
       duration: schedule.duration,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: this.timeZone,
       timeSlotProperty: this.timeSlotPropertyName(),
       expandNow: true,
       skipConflicts: true
