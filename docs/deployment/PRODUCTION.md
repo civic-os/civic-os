@@ -259,6 +259,12 @@ THUMBNAIL_MAX_WORKERS=5  # Concurrent workers (tune based on CPU/memory)
 FILE_RECONCILE_INTERVAL=5m  # Go duration; 0 disables
 FILE_ORPHAN_TTL=168h        # at least 1h
 
+# Recurring series (v0.89.0): bounded series expand to their end (capped), open-ended ones
+# on a rolling horizon; the sweep queues missing future dates of active series.
+RECURRING_SERIES_HORIZON_DAYS=180
+RECURRING_SERIES_MAX_DAYS=730
+RECURRING_SWEEP_INTERVAL=6h  # Go duration; 0 disables
+
 # ======================================
 # Notification Configuration
 # (Required for v0.11.0+ notification features)
@@ -865,6 +871,16 @@ docker-compose -f docker-compose.prod.yml up migrations
 # 4. Restart application services
 docker-compose -f docker-compose.prod.yml up -d postgrest frontend
 ```
+
+#### Upgrading to v0.89.0 (recurring series sweep)
+
+The consolidated worker now expands bounded recurring series to their end (at most `RECURRING_SERIES_MAX_DAYS`, default 730 days) and open-ended ones `RECURRING_SERIES_HORIZON_DAYS` ahead (default now 180, was 90), and starts a sweep (every `RECURRING_SWEEP_INTERVAL`, default `6h`) that queues the missing future dates of every active series. Its first tick runs at startup and inserts records unattended, so on instances with recurring series:
+
+1. Deploy the worker with `RECURRING_SWEEP_INTERVAL=0`.
+2. Run `docker compose run --rm --no-deps consolidated-worker ./consolidated-worker recurring-sweep --dry-run` (Kubernetes: the same command in a one-off pod from the worker image). It prints each series it would extend and the dates. End or pause any series that should not grow (for example one that overlaps a newer schedule) before enabling the sweep.
+3. Remove the override (or set `6h`) and restart the worker.
+
+The sweep never creates an occurrence before today or on a date that already has one (cancelled included), and skips paused, `needs_attention` and ended series. Migration `v0-89-0-rrule-until-local` changes how new series end dates are written (`UNTIL=<date>T235959`, no `Z`); existing rules keep their meaning. Rollback: `RECURRING_SWEEP_INTERVAL=0` stops the sweep; occurrences it created are ordinary records.
 
 #### Upgrading to v0.88.0 (signed file URLs, private files)
 

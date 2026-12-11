@@ -1337,6 +1337,16 @@ S3_ENDPOINT=http://s3:9000
 
 **Important**: `S3_ENDPOINT` is **only for the local RustFS store** in Docker environments. For production AWS S3, **do not set this variable** - the service will use standard AWS endpoints.
 
+#### Recurring Series (Consolidated Worker, v0.89.0)
+
+```bash
+RECURRING_SERIES_HORIZON_DAYS=180  # open-ended series are kept filled this far ahead
+RECURRING_SERIES_MAX_DAYS=730      # bounded series (COUNT or UNTIL) expand to their end, at most this far
+RECURRING_SWEEP_INTERVAL=6h        # Go duration; 0 disables the sweep
+```
+
+The recurring sweep (`recurring_sweep.go`) queues `expand_recurring_series` jobs on the `recurring` queue for active series missing future dates. `consolidated-worker recurring-sweep [--dry-run]` runs one tick and prints what it queued or would queue. See `docs/notes/RECURRING_TIMESLOT_DESIGN.md` (Expansion Horizon).
+
 ---
 
 ### Development vs Production Configuration

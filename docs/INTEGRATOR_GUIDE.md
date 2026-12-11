@@ -2948,7 +2948,7 @@ Enable RFC 5545 RRULE-compliant recurring schedules for time-slotted entities. S
 
 **Features**:
 - Entity-level configuration via `supports_recurring` and `recurring_property_name`
-- RRULE validation with DoS prevention (max 1000 occurrences, 90-day default expansion horizon (configurable))
+- RRULE validation with DoS prevention (max 1000 occurrences); bounded series expand to their end (capped), open-ended ones on a rolling horizon, kept current by a sweep (v0.89.0)
 - Series management UI at `/admin/recurring-schedules` (editor/admin only)
 - Conflict preview before series creation (available on single-event edit; not yet wired into create-series-wizard)
 - Edit and delete scope dialogs: "This only", "This and future", "All"
@@ -3036,8 +3036,10 @@ SELECT create_recurring_series(
   p_skip_conflicts := TRUE
 );
 
--- Optional: Custom expansion horizon (default: 90 days)
--- p_expand_horizon_days := 180  -- Expand 180 days ahead instead of 90
+-- Optional: expand at least this far ahead at creation (default: 90 days). Since v0.89.0
+-- the worker expands further on its own: bounded series to their end, open-ended ones
+-- to RECURRING_SERIES_HORIZON_DAYS (see "How far series are expanded" below)
+-- p_expand_horizon_days := 365
 ```
 
 #### Core Tables
@@ -3065,6 +3067,12 @@ SELECT create_recurring_series(
 | `delete_series_with_instances()` | Delete one series version and its records |
 
 **Series edits and permissions (v0.76.9+)**: `split_series_from_date()` and `update_series_template()` require `update` permission on the entity table as well as series ownership (or admin). Status columns never propagate through a template, so change workflow state with actions. Since v0.86.3 the occurrence edited in a "this and following" split is saved with the caller's own rights: your RLS UPDATE policies and column grants apply to it as they do to a direct edit, and if they refuse the change (or hide the row) the whole split is rolled back with a permission error. An occurrence edited directly (from its own Edit page, an action or SQL) becomes an exception: `rescheduled` if its time slot changed, otherwise `modified`. Later series edits leave it alone. `time_slot_series.timezone` must be an exact IANA name from `pg_timezone_names`, for example `America/New_York`; offsets and wrong-case names are rejected.
+
+**How far series are expanded (v0.89.0)**: a series with an end (`COUNT` or `UNTIL`) gets all its occurrences, up to `RECURRING_SERIES_MAX_DAYS` ahead (default 730); an open-ended series is kept filled `RECURRING_SERIES_HORIZON_DAYS` ahead (default 180). The consolidated worker's recurring sweep (every `RECURRING_SWEEP_INTERVAL`, default `6h`, `0` disables) queues the missing future dates of every active series. It never creates an occurrence before today or on a date that already has one, cancelled and conflict-skipped dates included, and skips paused, `needs_attention` and ended series. Before v0.89.0 every series stopped 90 days after it was created or rescheduled. `consolidated-worker recurring-sweep --dry-run` lists what a sweep would queue. Instances without an exclusion constraint on the time slot should run the dry run before enabling the sweep, since the worker inserts occurrences unattended.
+
+**End dates (v0.89.0)**: "Ends on" a date includes that date. The app and `modify_rrule_until()` write it as `UNTIL=<date>T235959`, the end of that day in the series' local time, without the `Z` RFC 5545 asks for. Rules written by earlier versions (`T000000Z` from the app, which excluded the date, and `T235959Z` from splits) keep their meaning. Scripts that build rules should use the no-`Z` form, or core's `untilFromEndDate()`.
+
+**Status in templates (v0.89.0)**: a Status column is set when the series is created and is never changed by a template edit (it never was; the editor used to offer it and drop the change). The series template editor leaves it out, and the read-only template shows it with a note. Change an occurrence's status through its actions.
 
 **Series deletes (v0.78.1+)**: deleting a series record from its Detail page asks for a scope. "This occurrence only" deletes that record; "This and future occurrences" ends the series on the day before and deletes that record and every later one, including records edited on their own and every later version from a "this and future" edit; "All occurrences" deletes the whole group. Every delete RPC requires `delete` permission on the entity table as well as series ownership (or admin). These are **hard deletes**: the framework has no soft delete yet, so a deleted record can only be restored from a backup. If another table references the records with a restricting foreign key (`ON DELETE RESTRICT` or `NO ACTION`, the default), the delete fails as a whole and nothing is removed; add `ON DELETE CASCADE` or `SET NULL` where dependent rows should follow, or clear them first.
 
