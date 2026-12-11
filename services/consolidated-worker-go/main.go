@@ -29,6 +29,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "privatize-acls" {
 		os.Exit(runPrivatizeACLs(os.Args[2:]))
 	}
+	// consolidated-worker recurring-sweep [--dry-run] (v0.89.0)
+	if len(os.Args) > 1 && os.Args[1] == "recurring-sweep" {
+		os.Exit(runRecurringSweep(os.Args[2:]))
+	}
 
 	log.Println("========================================")
 	log.Println("  Civic OS - Consolidated Worker")
@@ -43,6 +47,7 @@ func main() {
 	log.Println("    - User Provisioning Worker (Keycloak)")
 	log.Println("    - Gallery Cleanup Cron")
 	log.Println("    - File Reconcile Cron")
+	log.Println("    - Recurring Sweep Cron")
 	log.Println("    - Tracking HTTP Server")
 	log.Println("========================================")
 
@@ -408,6 +413,11 @@ func main() {
 	}
 	log.Println("[Init] ✓ GalleryCleanupCron initialized (daily at ~3:00 AM)")
 
+	// Recurring Sweep Cron - queues expansions for active series missing future dates (v0.89.0)
+	recurringSweepInterval := recurringSweepConfig(os.Getenv)
+	recurringSweepCron := NewRecurringSweepCron(dbPool, expansionConfig{HorizonDays: recurringSeriesHorizonDays, MaxDays: recurringSeriesMaxDays}, recurringSweepInterval)
+	log.Printf("[Init] ✓ RecurringSweepCron initialized (every %s)", recurringSweepInterval)
+
 	// File Reconcile Cron - claims staged Create-page uploads for their records and deletes orphans (issue #141)
 	fileReconcileInterval, fileOrphanTTL := fileReconcileConfig(os.Getenv)
 	fileReconcileCron := NewFileReconcileCron(dbPool, s3Clients.S3Client, s3Bucket, fileReconcileInterval, fileOrphanTTL)
@@ -465,6 +475,11 @@ func main() {
 
 	// Start the file reconcile cron (FILE_RECONCILE_INTERVAL, 0 disables)
 	fileReconcileCron.Start(ctx)
+
+	// Start the recurring sweep (RECURRING_SWEEP_INTERVAL, 0 disables); it queues
+	// expansions through the River client so River's unique jobs dedupe them
+	recurringSweepCron.inserter = riverClient
+	recurringSweepCron.Start(ctx)
 
 	// Start the tracking HTTP server (for open/click/unsubscribe callbacks)
 	var trackingServer *TrackingServer
@@ -527,6 +542,7 @@ func main() {
 	// Stop cron jobs
 	galleryCleanupCron.Stop()
 	fileReconcileCron.Stop()
+	recurringSweepCron.Stop()
 	scheduledJobScheduler.Stop()
 
 	if err := riverClient.Stop(shutdownCtx); err != nil {

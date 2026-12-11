@@ -196,7 +196,9 @@ services:
       - KEYCLOAK_SERVICE_CLIENT_ID=civic-os-service-account
       - KEYCLOAK_SERVICE_CLIENT_SECRET=civic-os-service-secret
       # Recurring Series Configuration
-      - RECURRING_SERIES_HORIZON_DAYS=${RECURRING_SERIES_HORIZON_DAYS:-90}
+      - RECURRING_SERIES_HORIZON_DAYS=${RECURRING_SERIES_HORIZON_DAYS:-180}
+      - RECURRING_SERIES_MAX_DAYS=${RECURRING_SERIES_MAX_DAYS:-730}
+      - RECURRING_SWEEP_INTERVAL=${RECURRING_SWEEP_INTERVAL:-6h}
       # Tracking Server Configuration (engagement tracking for bulk emails)
       - TRACKING_URL=${TRACKING_URL:-http://localhost:8090}
       - TRACKING_PORT=${TRACKING_PORT:-8090}

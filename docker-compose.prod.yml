@@ -140,7 +140,9 @@ services:
       SMTP_FROM: ${SMTP_FROM}
       SKIP_TEST_EMAILS: ${SKIP_TEST_EMAILS:-true}  # Prevent sending to @example.com in production
       # Recurring Series Configuration
-      RECURRING_SERIES_HORIZON_DAYS: ${RECURRING_SERIES_HORIZON_DAYS:-90}
+      RECURRING_SERIES_HORIZON_DAYS: ${RECURRING_SERIES_HORIZON_DAYS:-180}
+      RECURRING_SERIES_MAX_DAYS: ${RECURRING_SERIES_MAX_DAYS:-730}
+      RECURRING_SWEEP_INTERVAL: ${RECURRING_SWEEP_INTERVAL:-6h}
 
       # Maintenance mode (optional, default: off)
       MAINTENANCE_MODE: "${MAINTENANCE_MODE:-off}"
