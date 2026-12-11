@@ -66,3 +66,7 @@ pa11y-results/
 
 .playwright-mcp/
 css-classset.json
+
+# Go service binaries built by `go build` in their directories
+services/consolidated-worker-go/consolidated-worker
+services/payment-worker/payment-worker

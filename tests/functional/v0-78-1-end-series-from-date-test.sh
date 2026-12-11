@@ -142,7 +142,7 @@ check "the records from the date on are gone" "0" "$(existing "$GONE")"
 check "their occurrences are gone" "0" "$(instances "$S1" "occurrence_date >= '2026-12-16'")"
 check "the two earlier records stay" "2" "$(records "$S1" "occurrence_date < '2026-12-16'")"
 check "the version ends the day before" "2026-12-15" "$(q "select effective_until from metadata.time_slot_series where id=$S1")"
-check "the rule carries UNTIL the end of that day" "FREQ=WEEKLY;BYDAY=WE;UNTIL=20261215T235959Z" "$(q "select rrule from metadata.time_slot_series where id=$S1")"
+check "the rule carries UNTIL the end of that day" "FREQ=WEEKLY;BYDAY=WE;UNTIL=20261215T235959" "$(q "select rrule from metadata.time_slot_series where id=$S1")"
 q "select expand_series_instances($S1, '2027-06-30')" >/dev/null
 for _ in $(seq 1 40); do
   [ "$(q "select state from metadata.river_job where kind='expand_recurring_series' and args->>'series_id'='$S1' order by id desc limit 1")" = "completed" ] && break; sleep 1
@@ -215,7 +215,7 @@ check "the first version's records from the date on are gone" "0" "$(existing "$
 check "the first version keeps its two earlier records" "2" "$(records "$S4")"
 check "the group keeps the first version" "1" "$(q "select count(*) from metadata.time_slot_series where group_id=$G4")"
 check "the first version ends the day before" "2026-12-15" "$(q "select effective_until from metadata.time_slot_series where id=$S4")"
-check "COUNT gives way to UNTIL" "FREQ=DAILY;UNTIL=20261215T235959Z" "$(q "select rrule from metadata.time_slot_series where id=$S4")"
+check "COUNT gives way to UNTIL" "FREQ=DAILY;UNTIL=20261215T235959" "$(q "select rrule from metadata.time_slot_series where id=$S4")"
 
 S4B=$(create_series "$ADMIN_TOKEN" "v0781-split-first-day" "FREQ=DAILY;COUNT=6" "2026-12-14T16:00:00")
 wait_instances "$S4B" 6
@@ -286,7 +286,7 @@ end_series "$ADMIN_TOKEN" "$S7K" 2026-12-30 >/dev/null
 check "Kolkata: the occurrence on the date is gone" "0" "$(existing "$DROP")"
 check "Kolkata: the day before stays" "1" "$(existing "$KEEP")"
 check "Kolkata: two records stay" "2" "$(records "$S7K")"
-check "Kolkata: the rule ends the local day before" "FREQ=DAILY;UNTIL=20261229T235959Z" "$(q "select rrule from metadata.time_slot_series where id=$S7K")"
+check "Kolkata: the rule ends the local day before" "FREQ=DAILY;UNTIL=20261229T235959" "$(q "select rrule from metadata.time_slot_series where id=$S7K")"
 
 # -----------------------------------------------------------------------------
 section "8. Authorization"

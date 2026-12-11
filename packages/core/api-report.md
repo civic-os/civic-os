@@ -4403,6 +4403,14 @@ interface TypedSchemaOptions {
 }
 ```
 
+### `untilFromEndDate`
+
+Kind: function. Consumer: app.
+
+```ts
+function untilFromEndDate(date: string): string;
+```
+
 ### `UpdateOf`
 
 Kind: type. Consumer: custom-app.

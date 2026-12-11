@@ -18,6 +18,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
+import { untilFromEndDate } from '@civic-os/core';
 import {
   SeriesGroup,
   SeriesInstance,
@@ -560,10 +561,8 @@ export class RecurringService {
     if (config.count) {
       parts.push(`COUNT=${config.count}`);
     } else if (config.until) {
-      // Format as YYYYMMDDTHHMMSSZ
-      const date = new Date(config.until);
-      const until = date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-      parts.push(`UNTIL=${until}`);
+      // The end of that day in the series' own time (no Z), so the date is included
+      parts.push(`UNTIL=${untilFromEndDate(config.until)}`);
     }
 
     return parts.join(';');
@@ -606,7 +605,7 @@ export class RecurringService {
           config.count = parseInt(value, 10);
           break;
         case 'UNTIL':
-          // Parse YYYYMMDDTHHMMSSZ format
+          // The date part of YYYYMMDDTHHMMSS, with or without Z
           const year = value.substring(0, 4);
           const month = value.substring(4, 6);
           const day = value.substring(6, 8);
@@ -678,10 +677,19 @@ export class RecurringService {
     if (config.count) {
       description += `, ${config.count} times`;
     } else if (config.until) {
-      description += `, until ${new Date(config.until).toLocaleDateString()}`;
+      description += `, until ${this.formatCalendarDate(config.until)}`;
     }
 
     return description;
+  }
+
+  /**
+   * Format a YYYY-MM-DD calendar date in the user's locale without reading it
+   * as an instant: as UTC midnight shown in UTC, it is the same day everywhere.
+   */
+  private formatCalendarDate(date: string): string {
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { timeZone: 'UTC' });
   }
 
   /**

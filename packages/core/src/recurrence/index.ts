@@ -5,4 +5,5 @@
 
 /** Recurring-series rules expanded in the series time zone, like the consolidated worker. */
 export { RecurrenceError, expandRecurrence } from './expand.js';
+export { untilFromEndDate } from './until.js';
 export type { ExpandRecurrenceOptions, RecurrenceOccurrence } from './expand.js';
