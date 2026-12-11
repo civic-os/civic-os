@@ -14,8 +14,8 @@
  *   gap, like the `Date` constructor and PostgreSQL (F-05): New York
  *   2026-03-08 02:30 is 03:30 EDT (07:30Z);
  * - a time that occurs twice (fall-back overlap) resolves to the earlier
- *   instant, like the `Date` constructor (PostgreSQL picks the later one;
- *   informational only, not changed).
+ *   instant, like the `Date` constructor. PostgreSQL and the recurring-series
+ *   worker pick the later one, so recurrence expansion asks for `'later'`.
  */
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -91,8 +91,11 @@ export function offsetAt(timeZone: string, epochMs: number): number {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Which instant a wall-clock time that occurs twice (fall-back overlap) resolves to. */
+export type OverlapPolicy = 'earlier' | 'later';
+
 /** The instant (epoch ms) of a wall-clock time in `timeZone`; see the gap and overlap policy above. */
-export function instantOfWallClock(timeZone: string, w: WallClock): number {
+export function instantOfWallClock(timeZone: string, w: WallClock, overlap: OverlapPolicy = 'earlier'): number {
   const naive = utcMs(w);
   const before = offsetAt(timeZone, naive - DAY_MS);
   const after = offsetAt(timeZone, naive + DAY_MS);
@@ -101,7 +104,7 @@ export function instantOfWallClock(timeZone: string, w: WallClock): number {
     const candidate = naive - o;
     if (offsetAt(timeZone, candidate) === o) valid.push(candidate);
   }
-  if (valid.length > 0) return Math.min(...valid);
+  if (valid.length > 0) return overlap === 'later' ? Math.max(...valid) : Math.min(...valid);
   // In a gap: no offset reproduces the wall clock. The offset in force before
   // the transition shifts the time forward past the gap.
   return naive - before;

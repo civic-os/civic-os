@@ -14,6 +14,9 @@
  *   packages through `file:` links (e.g. file:../../packages/core). Before
  *   `bun install`, each linked package's package.json and src/ must be copied
  *   so that the link resolves from the MCP directory exactly as in the repo.
+ *   Bun copies a linked package and installs only what the MCP lockfile
+ *   lists, which never includes a linked package's own dependencies, so the
+ *   MCP manifest must declare each of them with the same range (core's rrule).
  *
  * Usage: node scripts/check-docker-workspaces.mjs   (exit 1 on drift)
  */
@@ -132,6 +135,15 @@ const report = [];
           problems.push(`${dockerfile}: ${label ?? file} (for ${name} ${spec}) is not copied to ${label ? posix.dirname(at) + '/' : at} before \`bun install\``);
         } else {
           report.push(`${dockerfile}: ${label ?? file} -> ${label ? posix.dirname(at) + '/' : at}`);
+        }
+      }
+      const linked = readJson(join(repoRoot, repoPath, 'package.json'));
+      for (const [dep, range] of Object.entries(linked.dependencies ?? {})) {
+        const declared = manifest.dependencies?.[dep];
+        if (declared !== range) {
+          problems.push(`${mcpManifest}: ${name} depends on ${dep}@${range}, so dependencies must declare "${dep}": "${range}" (found ${declared === undefined ? 'nothing' : JSON.stringify(declared)})`);
+        } else {
+          report.push(`${mcpManifest}: ${dep}@${range} (runtime dependency of ${name})`);
         }
       }
     }

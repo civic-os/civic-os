@@ -20,6 +20,7 @@ export * from './names/index.js';
 export * from './handles/index.js';
 export * from './menu/index.js';
 export * from './tree/index.js';
+export * from './recurrence/index.js';
 export * from './version/index.js';
 export * from './typed-client/index.js';
 export * from './state/index.js';

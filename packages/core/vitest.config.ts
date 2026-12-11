@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -16,12 +18,22 @@ const hostTimeZone = {
   name: Intl.DateTimeFormat().resolvedOptions().timeZone,
 };
 
+/**
+ * RRULE expansion cases shared with the consolidated worker's Go tests, so
+ * expandRecurrence and the worker cannot drift apart. The file lives with the
+ * worker; it is read here, in the main process, because core's sources may not
+ * reach outside packages/core (scripts/check-boundaries.mjs).
+ */
+const rruleExpansionCases = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, '../../services/consolidated-worker-go/testdata/rrule_expansion_cases.json'), 'utf8'),
+);
+
 export default defineConfig({
   test: {
     root: import.meta.dirname,
     environment: 'node',
     include: ['src/**/*.test.ts'],
-    provide: { hostTimeZone },
+    provide: { hostTimeZone, rruleExpansionCases },
     typecheck: {
       tsconfig: './tsconfig.test.json',
       include: ['src/**/*.test-d.ts'],
