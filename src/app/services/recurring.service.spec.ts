@@ -137,9 +137,13 @@ describe('RecurringService', () => {
                 interval: 1,
                 until: '2025-12-31'
             };
-            const result = service.buildRRuleString(config);
-            expect(result).toContain('FREQ=DAILY');
-            expect(result).toContain('UNTIL=20251231');
+            // The end of that day in the series' own time, no Z, so Dec 31 is included
+            expect(service.buildRRuleString(config)).toBe('FREQ=DAILY;UNTIL=20251231T235959');
+        });
+
+        it('should reject an end date that is not YYYY-MM-DD', () => {
+            expect(() => service.buildRRuleString({ frequency: 'DAILY', interval: 1, until: '12/31/2025' }))
+                .toThrowError(/YYYY-MM-DD/);
         });
 
         it('should not include INTERVAL=1', () => {
@@ -201,6 +205,15 @@ describe('RecurringService', () => {
         it('should parse with UNTIL', () => {
             const result = service.parseRRuleString('FREQ=DAILY;UNTIL=20251231T000000Z');
             expect(result.until).toBe('2025-12-31');
+        });
+
+        it('should parse a local UNTIL (no Z)', () => {
+            expect(service.parseRRuleString('FREQ=DAILY;UNTIL=20251231T235959').until).toBe('2025-12-31');
+        });
+
+        it('should round-trip an end date through the local UNTIL', () => {
+            const rrule = service.buildRRuleString({ frequency: 'WEEKLY', interval: 1, byDay: ['TU'], until: '2027-04-20' });
+            expect(service.parseRRuleString(rrule).until).toBe('2027-04-20');
         });
 
         it('should handle roundtrip (build then parse)', () => {
@@ -270,6 +283,16 @@ describe('RecurringService', () => {
         it('should include until date in description', () => {
             const result = service.describeRRule('FREQ=WEEKLY;BYDAY=MO;UNTIL=20251231T000000Z');
             expect(result).toContain('Weekly on Monday, until');
+        });
+
+        // A local-constructor Date is Dec 31 in every browser zone; reading "2025-12-31"
+        // as an instant made it Dec 30 west of UTC.
+        it.each([
+            'FREQ=WEEKLY;BYDAY=MO;UNTIL=20251231T235959',
+            'FREQ=WEEKLY;BYDAY=MO;UNTIL=20251231T000000Z',
+        ])('should name the UNTIL calendar date in any browser zone (%s)', (rrule) => {
+            expect(service.describeRRule(rrule))
+                .toBe(`Weekly on Monday, until ${new Date(2025, 11, 31).toLocaleDateString()}`);
         });
     });
 

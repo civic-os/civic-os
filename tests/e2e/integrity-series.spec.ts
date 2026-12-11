@@ -21,7 +21,7 @@
  * What a split does (split_series_from_date, v0.76.9, and its helper
  * metadata.apply_split_to_future_instances), derived from its SQL:
  *   - the original version gets effective_until = split date - 1 day and its RRULE has COUNT
- *     (and any UNTIL) replaced by UNTIL=<split date - 1 day>T235959Z (modify_rrule_until);
+ *     (and any UNTIL) replaced by UNTIL=<split date - 1 day>T235959 (modify_rrule_until);
  *   - a new version (version_number + 1) starts on the split date with the page's dtstart and
  *     duration, the original timezone and the original RRULE with COUNT reduced by the
  *     occurrences before the split date (COUNT is a total for the whole series);
@@ -40,7 +40,7 @@
  * The Detail page's "This and future occurrences" delete (cases E and F) sends
  * end_series_from_date (v0.78.1), which hard-deletes the series' records from the clicked
  * occurrence's stored occurrence_date on, every later version included, and ends the
- * version's rule the day before (effective_until and UNTIL=<date - 1 day>T235959Z, as a split
+ * version's rule the day before (effective_until and UNTIL=<date - 1 day>T235959, as a split
  * does). The cases check the remaining rows, that the deleted records are gone, the version
  * row, and that a fresh worker expansion creates nothing past the new UNTIL.
  *
@@ -429,7 +429,7 @@ test.describe('America/New_York browser', () => {
       shownBefore: { start: '2026-11-04T18:00', end: '2026-11-04T20:00' },
       typed: { attendees: '14' },
       versions: [
-        '2026-10-21 until=2026-11-03 FREQ=WEEKLY;BYDAY=WE;UNTIL=20261103T235959Z dtstart=2026-10-21 18:00:00 duration=02:00:00 tz=America/New_York active',
+        '2026-10-21 until=2026-11-03 FREQ=WEEKLY;BYDAY=WE;UNTIL=20261103T235959 dtstart=2026-10-21 18:00:00 duration=02:00:00 tz=America/New_York active',
         '2026-11-04 until=NULL FREQ=WEEKLY;BYDAY=WE;COUNT=2 dtstart=2026-11-04 18:00:00 duration=02:00:00 tz=America/New_York active',
       ],
       newDtstart: '2026-11-04 18:00:00',
@@ -473,7 +473,7 @@ test.describe('America/New_York browser', () => {
       shownBefore: { start: '2026-11-08T23:30', end: '2026-11-09T00:30' },
       typed: { start: '2026-11-09T00:30', end: '2026-11-09T01:30' },
       versions: [
-        '2026-11-02 until=2026-11-08 FREQ=WEEKLY;BYDAY=MO;UNTIL=20261108T235959Z dtstart=2026-11-02 10:00:00 duration=01:00:00 tz=Asia/Kolkata active',
+        '2026-11-02 until=2026-11-08 FREQ=WEEKLY;BYDAY=MO;UNTIL=20261108T235959 dtstart=2026-11-02 10:00:00 duration=01:00:00 tz=Asia/Kolkata active',
         '2026-11-09 until=NULL FREQ=WEEKLY;BYDAY=MO;COUNT=2 dtstart=2026-11-09 11:00:00 duration=01:00:00 tz=Asia/Kolkata active',
       ],
       newDtstart: '2026-11-09 11:00:00',
@@ -521,7 +521,7 @@ test.describe('America/New_York browser', () => {
       shownBefore: { start: '2026-11-01T09:00', end: '2026-11-01T11:00' },
       typed: { start: '2026-11-01T01:30', end: '2026-11-01T02:30' },
       versions: [
-        '2026-10-25 until=2026-10-31 FREQ=WEEKLY;BYDAY=SU;UNTIL=20261031T235959Z dtstart=2026-10-25 09:00:00 duration=02:00:00 tz=America/New_York active',
+        '2026-10-25 until=2026-10-31 FREQ=WEEKLY;BYDAY=SU;UNTIL=20261031T235959 dtstart=2026-10-25 09:00:00 duration=02:00:00 tz=America/New_York active',
         '2026-11-01 until=NULL FREQ=WEEKLY;BYDAY=SU;COUNT=2 dtstart=2026-11-01 01:30:00 duration=02:00:00 tz=America/New_York active',
       ],
       newDtstart: '2026-11-01 01:30:00',
@@ -539,7 +539,7 @@ test.describe('America/New_York browser', () => {
     // 19:30 = 00:30Z on the next UTC day, ends 01:30Z.
     // Delete from Jan 19 with "This and future occurrences": end_series_from_date deletes the
     // Jan 19 and Jan 26 records and instances; Jan 5 and Jan 12 stay as they were. The version
-    // ends the day before: effective_until = Jan 18, COUNT replaced by UNTIL=20270118T235959Z.
+    // ends the day before: effective_until = Jan 18, COUNT replaced by UNTIL=20270118T235959.
     // WRONG (v0.78.0): only Jan 19 is canceled, Jan 26 stays and the rule keeps COUNT=4.
     await runDeleteFollowing(page, {
       name: 'E (New York)',
@@ -561,7 +561,7 @@ test.describe('America/New_York browser', () => {
         '2027-01-12 v1 2027-01-13T00:30:00Z 2027-01-13T01:30:00Z attendees=9 exception=f',
       ],
       version1:
-        '2027-01-05 until=2027-01-18 FREQ=WEEKLY;BYDAY=TU;UNTIL=20270118T235959Z dtstart=2027-01-05 19:30:00 duration=01:00:00 tz=America/New_York active',
+        '2027-01-05 until=2027-01-18 FREQ=WEEKLY;BYDAY=TU;UNTIL=20270118T235959 dtstart=2027-01-05 19:30:00 duration=01:00:00 tz=America/New_York active',
     });
   });
 
@@ -601,7 +601,7 @@ test.describe('America/New_York browser', () => {
       versionsBefore: ['2027-02-03 v1', '2027-02-10 v1', '2027-02-17 v1', '2027-02-24 v2', '2027-03-03 v2'],
       finalRows: ['2027-02-03 v1 2027-02-03T23:00:00Z 2027-02-04T00:00:00Z attendees=9 exception=f'],
       version1:
-        '2027-02-03 until=2027-02-09 FREQ=WEEKLY;BYDAY=WE;UNTIL=20270209T235959Z dtstart=2027-02-03 18:00:00 duration=01:00:00 tz=America/New_York active',
+        '2027-02-03 until=2027-02-09 FREQ=WEEKLY;BYDAY=WE;UNTIL=20270209T235959 dtstart=2027-02-03 18:00:00 duration=01:00:00 tz=America/New_York active',
     });
   });
 });
@@ -638,7 +638,7 @@ test.describe('Asia/Kolkata browser', () => {
       shownBefore: { start: '2026-11-06T06:30', end: '2026-11-06T08:30' },
       typed: { start: '2026-11-06T07:30', end: '2026-11-06T09:30' },
       versions: [
-        '2026-10-29 until=2026-11-04 FREQ=WEEKLY;BYDAY=TH;UNTIL=20261104T235959Z dtstart=2026-10-29 20:00:00 duration=02:00:00 tz=America/New_York active',
+        '2026-10-29 until=2026-11-04 FREQ=WEEKLY;BYDAY=TH;UNTIL=20261104T235959 dtstart=2026-10-29 20:00:00 duration=02:00:00 tz=America/New_York active',
         '2026-11-05 until=NULL FREQ=WEEKLY;BYDAY=TH;COUNT=2 dtstart=2026-11-05 21:00:00 duration=02:00:00 tz=America/New_York active',
       ],
       newDtstart: '2026-11-05 21:00:00',
@@ -656,7 +656,7 @@ test.describe('Asia/Kolkata browser', () => {
     // on the PREVIOUS UTC day, so each record's UTC date is the day before its occurrence date.
     // Delete from Jan 13: Jan 13, 14 and 15 go; Jan 11 and 12 stay. The bound is the stored
     // occurrence_date: a UTC-date bound would keep Jan 13 (19:30Z on Jan 12) or, cutting at the
-    // clicked record's UTC date, delete Jan 12 too. UNTIL=20270112T235959Z ends the rule; the
+    // clicked record's UTC date, delete Jan 12 too. UNTIL=20270112T235959 ends the rule; the
     // worker expands on wall-clock times, so Jan 13 01:00 is past it and is not re-created.
     await runDeleteFollowing(page, {
       name: 'E (Kolkata)',
@@ -679,7 +679,7 @@ test.describe('Asia/Kolkata browser', () => {
         '2027-01-12 v1 2027-01-11T19:30:00Z 2027-01-11T20:30:00Z attendees=9 exception=f',
       ],
       version1:
-        '2027-01-11 until=2027-01-12 FREQ=DAILY;UNTIL=20270112T235959Z dtstart=2027-01-11 01:00:00 duration=01:00:00 tz=Asia/Kolkata active',
+        '2027-01-11 until=2027-01-12 FREQ=DAILY;UNTIL=20270112T235959 dtstart=2027-01-11 01:00:00 duration=01:00:00 tz=Asia/Kolkata active',
     });
   });
 });
