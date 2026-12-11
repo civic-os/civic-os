@@ -1,7 +1,10 @@
 # =============================================================================
 # Build Stage
 # =============================================================================
-FROM golang:1.26-alpine AS builder
+# Pinned to the runtime stage's Alpine release, so the builder compiles against
+# the same libraries the runtime installs (issue #199: an unpinned builder moved
+# to a newer Alpine whose libvips headers no longer match what bimg includes).
+FROM golang:1.26-alpine3.22 AS builder
 
 # Install build dependencies for CGO (required by pgx)
 RUN apk add --no-cache \
