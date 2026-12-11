@@ -171,7 +171,7 @@ CREATE TABLE metadata.time_slot_series (
   -- Examples:
   --   "FREQ=WEEKLY;BYDAY=MO,WE,FR"
   --   "FREQ=MONTHLY;BYMONTHDAY=15;COUNT=12"
-  --   "FREQ=DAILY;INTERVAL=2;UNTIL=20251231T235959Z"
+  --   "FREQ=DAILY;INTERVAL=2;UNTIL=20251231T235959"  (end of that local day, v0.89.0)
   rrule TEXT NOT NULL,
 
   -- Series anchor point
@@ -676,18 +676,26 @@ func (w *ExpandRecurringSeriesWorker) Work(ctx context.Context, job *river.Job[E
 
 ### Expansion Horizon
 
-#### Default Horizon
+#### Expansion Targets (v0.89.0)
 
-- **Creation time**: Expand 90 days ahead (configurable via `RECURRING_SERIES_HORIZON_DAYS` env var, default 90)
-- **Maximum "until never" limit**: 2 years ahead (prevents runaway expansion)
+Each expansion job expands up to a target the worker computes from the rule, never less than the `expand_until` it was queued with:
+
+- **Bounded series** (`COUNT` or `UNTIL`): to the rule's last occurrence, at most `RECURRING_SERIES_MAX_DAYS` ahead (default 730). A horizon set above the cap wins, so a bounded series is never expanded less far than an open-ended one.
+- **Open-ended series**: a rolling horizon of `RECURRING_SERIES_HORIZON_DAYS` ahead (default 180, was 90).
+
+`expanded_until` becomes the rule's last local date when the rule ran out, else the target date, and is written with `GREATEST`, so a job never lowers it. A job may carry a lower bound (`from`, a local date): the sweep sets it so a job never creates occurrences before today. Before v0.89.0 the worker ignored the horizon setting and every series stopped at its creation date + 90 days, because nothing extended it.
 
 #### Configuration
 
-```
-Configured via environment variable on the consolidated worker:
-- `RECURRING_SERIES_HORIZON_DAYS=90` (default, in docker-compose)
-- SQL functions accept `p_expand_horizon_days INTEGER DEFAULT 90` parameter for per-call override
-```
+Environment variables on the consolidated worker:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `RECURRING_SERIES_HORIZON_DAYS` | 180 | Rolling horizon for open-ended series |
+| `RECURRING_SERIES_MAX_DAYS` | 730 | Cap for bounded series |
+| `RECURRING_SWEEP_INTERVAL` | `6h` | Sweep period (Go duration, `0` disables) |
+
+The SQL functions still queue their creation and reschedule jobs with `expand_until = today + p_expand_horizon_days` (default 90); the worker raises that to its target.
 
 **Admin Option: Disable "Until Never"**
 
@@ -705,46 +713,17 @@ When disabled, the Recurrence Rule Editor component will:
 - Require either "After X occurrences" or "On date" end condition
 - Validate RRULE contains either COUNT or UNTIL clause before submission
 
-#### Scheduled Expansion Task (River Job)
+#### Recurring Sweep (v0.89.0)
 
-> **Note**: The periodic scheduled expansion below is a design-phase concept not yet implemented. Current expansion is on-demand via River jobs triggered by series creation/modification.
+`RecurringSweepCron` (`services/consolidated-worker-go/recurring_sweep.go`) runs at startup and every `RECURRING_SWEEP_INTERVAL`, a Go ticker like `FileReconcileCron`. For each series it reads:
 
-A River periodic job maintains expansion horizons for all active series:
+1. Skip it unless `status = 'active'` and `effective_until` is unset or not before today (paused, `needs_attention` and ended series are never extended).
+2. Plan the dates from the later of today and `expanded_until` (local dates in the series zone) to the expansion target, minus every date that has an instance row. Cancelled and `conflict_skipped` rows are tombstones, so a cancelled date never comes back.
+3. If any date is left, queue `expand_recurring_series` with `{series_id, expand_until: target, from}`. The sweep only queues; the job inserts the records with the same conflict handling as at creation.
 
-```go
-// services/consolidated-worker-go/jobs/maintain_series_expansion.go
+Two guards keep one expansion per series in flight. Jobs inserted from Go are unique per series among unfinished states (`river:"unique"` on `series_id`). The SQL functions insert their jobs directly, without a unique key, so the sweep's query also flags a series that has any unfinished `expand_recurring_series` job and reports it "already queued" instead of queueing. Two overlapping jobs could not double-book (each date's record and instance row insert in one transaction, under `unique_series_occurrence`), but the second would redo the work and log an insert error per date.
 
-type MaintainSeriesExpansionArgs struct {
-    // Empty - runs for all series needing expansion
-}
-
-func (w *MaintainSeriesExpansionWorker) Work(ctx context.Context, job *river.Job[MaintainSeriesExpansionArgs]) error {
-    // 1. Find series approaching expansion horizon (within 30 days)
-    rows := db.Query(`
-        SELECT id, rrule, dtstart, duration, expanded_until, entity_table, entity_template
-        FROM metadata.time_slot_series
-        WHERE effective_until IS NULL  -- Only ongoing series
-          AND (expanded_until IS NULL OR expanded_until < NOW() + INTERVAL '30 days')
-    `)
-
-    // 2. For each series, expand another 3 months
-    for rows.Next() {
-        var series SeriesRecord
-        rows.Scan(&series)
-
-        newHorizon := time.Now().AddDate(0, 3, 0)
-        expandSeries(series, newHorizon)
-    }
-
-    return nil
-}
-
-// Register as periodic job (runs weekly)
-riverClient.PeriodicJobs().Add(river.PeriodicJobConfig{
-    Schedule: "0 3 * * 0",  // Every Sunday at 3 AM
-    Job:      MaintainSeriesExpansionArgs{},
-})
-```
+`consolidated-worker recurring-sweep [--dry-run]` runs one tick and prints, per series, the dates it queued or would queue (`series 53: would queue 4 date(s) 2027-01-06..2027-01-27: ...`). With Docker Compose: `docker compose run --rm --no-deps consolidated-worker ./consolidated-worker recurring-sweep --dry-run`. `tests/functional/recurring-sweep-test.sh` covers the guards against a live stack.
 
 #### On-Demand Expansion
 
@@ -1035,7 +1014,8 @@ DECLARE
   v_result TEXT;
   v_until_str TEXT;
 BEGIN
-  v_until_str := to_char(p_until, 'YYYYMMDD') || 'T235959Z';
+  -- End of that local day, without Z (v0.89.0; before, 'T235959Z')
+  v_until_str := to_char(p_until, 'YYYYMMDD') || 'T235959';
 
   -- Remove existing UNTIL or COUNT (can't have both)
   v_result := regexp_replace(p_rrule, ';?(UNTIL|COUNT)=[^;]+', '', 'g');
@@ -1187,7 +1167,7 @@ Before v0.78.1 the Detail page's "This and future occurrences" canceled only the
 6. Delete the group if no version is left.
 7. Return `{success, message, series_id, group_id, entities_deleted, versions_deleted}`.
 
-**Why the RRULE, not only `effective_until`.** The worker never reads `effective_until`; it stops at the RRULE's `UNTIL` (or `COUNT`). It expands on wall-clock numbers tagged UTC, so `UNTIL=<date-1>T235959Z` is the end of that local day in any zone: a Kolkata or New York series ends on the right local date without a zone conversion. `tests/e2e/integrity-series.spec.ts` (cases E and F) re-runs `expand_series_instances` after the delete and checks that nothing comes back.
+**Why the RRULE, not only `effective_until`.** The worker never reads `effective_until`; it stops at the RRULE's `UNTIL` (or `COUNT`). It expands on wall-clock numbers tagged UTC, so `UNTIL=<date-1>T235959` (written with a `Z` before v0.89.0, read the same) is the end of that local day in any zone: a Kolkata or New York series ends on the right local date without a zone conversion. `tests/e2e/integrity-series.spec.ts` (cases E and F) re-runs `expand_series_instances` after the delete and checks that nothing comes back.
 
 ### Delete: Single Instance ("Cancel This Occurrence")
 
@@ -2229,9 +2209,9 @@ This section summarizes all key design decisions for quick reference.
 
 | Aspect | Decision |
 |--------|----------|
-| Default horizon | 90 days ahead (configurable via `RECURRING_SERIES_HORIZON_DAYS` env var) |
-| Max infinite horizon | 2 years (configurable) |
-| Scheduled refresh | Not yet implemented; current expansion is on-demand via River jobs |
+| Open-ended series | Rolling horizon, 180 days ahead (`RECURRING_SERIES_HORIZON_DAYS`, v0.89.0; was 90) |
+| Bounded series | To their end, at most 730 days ahead (`RECURRING_SERIES_MAX_DAYS`, v0.89.0) |
+| Scheduled refresh | Recurring sweep every 6 hours (`RECURRING_SWEEP_INTERVAL`, v0.89.0) |
 | On-demand | Calendar navigation triggers expansion |
 | Admin control | Can disable "until never" via `metadata.settings` |
 
@@ -2662,6 +2642,18 @@ Roles: admin, manager (RBAC `update`, narrower RLS), editor (own rows), user (ow
 5. Is a separate `{table}:series` permission wanted, so series operations can be granted without general `update`?
 6. Who owns the framework rule for non-initial Status on insert: this issue or a Status-type follow-up?
 7. Should `create_recurring_series` probe the first occurrence's INSERT `WITH CHECK` at create time (a rolled-back dry run under `SET LOCAL ROLE`)?
+
+## Amendment: expansion, previews, local UNTIL and template Status (v0.89.0)
+
+Four defects found on a production instance, fixed together because they share the RPCs, the worker and the editor.
+
+**Series stopped at creation + 90 days.** The creation and reschedule jobs were the only expansion, and the worker ignored `RECURRING_SERIES_HORIZON_DAYS`. A weekly series for a school year ended after 13 occurrences. Fixed by the expansion targets and the recurring sweep (Expansion Horizon above). Rejected: expanding bounded series fully at creation with no cap (a `COUNT=500` daily rule would insert years of records at once), and a River periodic job (the cron needs the same dry-run path as an operator command, which a ticker with a public `RunTick` gives directly).
+
+**Previews expanded in UTC.** The create wizard and the edit page built `DTSTART` from `toISOString()`, so rrule.js repeated an occurrence at a fixed UTC hour: 6 pm in winter showed as 7 pm after the spring change, and the edit page's conflict preview looked at the wrong hour. Stored occurrences were right (the worker expands wall-clock time). Both now call `expandRecurrence()` in `@civic-os/core` (`packages/core/src/recurrence/`), which expands a floating `DTSTART` and resolves each result in the series zone like the worker's `wallClockInstant`: in an overlap the later offset, in a gap forward. `rrule` is core's first runtime dependency. A shared fixture (`services/consolidated-worker-go/testdata/rrule_expansion_cases.json`) runs in the Go tests and in core's vitest suite, in four process zones, so the two expansions cannot drift.
+
+**The end date was exclusive.** The app wrote "ends on D" as `UNTIL=<D>T000000Z`, the start of D, so the worker dropped an occurrence on D. Since v0.89.0 the app (`untilFromEndDate()`) and `metadata.modify_rrule_until()` write `UNTIL=<D>T235959` with no `Z`: the end of D in local time. RFC 5545 wants a UTC `UNTIL` beside a zoned `DTSTART`; ours is a Civic OS convention, safe because `dtstart` is stored zone-less too and iCal feeds export occurrences, never the rule. rrule-go and rrule.js read the `Z` and no-`Z` forms alike, so stored rules keep their meaning and a revert changes only new strings. Migration `v0-89-0-rrule-until-local` also revokes PUBLIC EXECUTE on `modify_rrule_until`, which it had kept since v0.19.0 (its only callers are definer functions).
+
+**A template Status edit was dropped.** The template editor offered Status columns, which `update_series_template()` and the split strip by design (v0.76.9). The editor now leaves them out; the read-only template view still shows the stored status with a note that it was set at creation and that an occurrence's status changes through its actions. Occurrences added later, by the sweep included, keep the status set at creation.
 
 ## References
 

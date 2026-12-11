@@ -33,7 +33,10 @@ import (
 //     in the series time zone (ExpandRecurringSeriesArgs.From);
 //   - never a date with an instance row, cancelled and conflict_skipped included;
 //   - only series with status 'active' whose effective_until is unset or not past;
-//   - one waiting job per series (ExpandRecurringSeriesArgs.InsertOpts).
+//   - one unfinished job per series: River's unique key dedupes jobs inserted from
+//     Go (ExpandRecurringSeriesArgs.InsertOpts), and activeSeriesSQL flags a series
+//     with any unfinished expansion job, since the SQL functions insert theirs
+//     without a unique key.
 //
 // `consolidated-worker recurring-sweep [--dry-run]` runs one tick and prints, per
 // series, the dates it queued or would queue.
