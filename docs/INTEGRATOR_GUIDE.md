@@ -1423,9 +1423,9 @@ Polygon colors are resolved from a Category column on the same entity. The `reso
 
 **Accessibility (coordinate entry fallback)**: Both geo types provide a keyboard-accessible alternative to mouse interaction on Create/Edit forms. GeoPoint renders labeled decimal Latitude/Longitude inputs below the map, two-way synced with the marker. GeoPolygon offers a collapsible "Edit coordinates" textarea (one `lat, lng` pair per line, ring auto-closed, validated on Apply) synced with the drawn polygon.
 
-**Accessibility (Use map center, v0.81.4)**: The GeoPoint picker also has a keyboard path that needs no coordinates. The edit map is a tab stop named "Location map", whose description says the arrow keys pan it and plus and minus zoom. While it has keyboard focus, a crosshair marks its center. The "Use map center" button next to "Use my location" places the marker there, fills the Latitude/Longitude inputs, and a screen reader announces "Location set to <lat>, <lng>". Hovering or focusing the button also shows the crosshair. Nothing needs configuring: the value is the same EWKT a click or drag produces.
+**Accessibility (Use map center, v0.90.1)**: The GeoPoint picker also has a keyboard path that needs no coordinates. The edit map is a tab stop named "Location map", whose description says the arrow keys pan it and plus and minus zoom. While it has keyboard focus, a crosshair marks its center. The "Use map center" button next to "Use my location" places the marker there, fills the Latitude/Longitude inputs, and a screen reader announces "Location set to <lat>, <lng>". Hovering or focusing the button also shows the crosshair. Nothing needs configuring: the value is the same EWKT a click or drag produces.
 
-Map marker and cluster names (the unnamed-marker fallback, "15 Issues", "Drag to set location") follow a language switch in place, without reloading the map (v0.81.4).
+Map marker and cluster names (the unnamed-marker fallback, "15 Issues", "Drag to set location") follow a language switch in place, without reloading the map (v0.90.1).
 
 **Data Format (GeoPoint)**:
 - Insert/Update: EWKT `"SRID=4326;POINT(lng lat)"`
@@ -4349,7 +4349,7 @@ data:
 
 #### Stripe Metadata
 
-Since v0.81.4 the payment worker sends Stripe **metadata** with every PaymentIntent and Refund, so a Stripe admin or a bookkeeper reading a payout report can tell which Civic OS transaction, record and instance a payment belongs to without matching `pi_…` ids by hand. No SQL or migration is needed: the worker builds the keys from the transaction row and its own settings.
+Since v0.90.1 the payment worker sends Stripe **metadata** with every PaymentIntent and Refund, so a Stripe admin or a bookkeeper reading a payout report can tell which Civic OS transaction, record and instance a payment belongs to without matching `pi_…` ids by hand. No SQL or migration is needed: the worker builds the keys from the transaction row and its own settings.
 
 | Key | Value | On |
 |-----|-------|----|
@@ -4383,7 +4383,7 @@ Since v0.81.4 the payment worker sends Stripe **metadata** with every PaymentInt
 - Keys use the `civic_os_` prefix; don't add your own keys with that prefix in Stripe.
 - Metadata holds identifiers only: no payer details, and no program or funding-source classification (the accounting export is the source for those).
 - Anyone with access to the Stripe Dashboard sees the metadata; the browser-side Stripe Elements flow does not.
-- Payments created before v0.81.4 have no Civic OS keys in Stripe.
+- Payments created before v0.90.1 have no Civic OS keys in Stripe.
 - **Upgrading**: Stripe accepts a retried request under the same idempotency key only with the same parameters, and the worker retries create-intent and refund jobs under a fixed key. A job that reached Stripe on the old worker but failed to update the database, and is retried by the new worker within 24 hours, fails with `idempotency_error`. Upgrade with no `create_payment_intent` or `process_refund` job in `retryable` state; the same applies when you change `PAYMENT_INSTANCE_KEY`, `SITE_URL` or the fee settings. A job stuck this way has a Stripe object already: match it in the Dashboard and set the row's status by hand.
 - The refund reason is cut to Stripe's 500-character limit in `metadata[reason]`; the full reason stays in `payments.refunds`.
 - `PAYMENT_INSTANCE_KEY` is trimmed of surrounding spaces at startup.
