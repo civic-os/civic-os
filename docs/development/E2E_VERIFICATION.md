@@ -8,6 +8,38 @@
 Every code change must pass through all applicable verification layers. Do not skip layers.
 Do not declare work complete after unit tests alone.
 
+## What CI Verifies on Every Pull Request
+
+A layer can be verified by CI instead of locally. Every PR to `main`, `develop` or `sdk/**` runs:
+
+- **`test.yml`**: unit tests, lint, the SDK packages, the MCP server, the Go services, and the
+  migrations on a fresh database (`sqitch deploy --verify`, revert to baseline and redeploy, the
+  recent reverts one by one) with the SQL-only functional scripts against it (layers 1 to 3).
+- **`accessibility.yml`**: the template lint rules, and pa11y on an authenticated stack when the
+  PR changes the app, the migrations or the pothole example.
+- **The full-stack workflow** (`nightly.yml`): fresh boots of the examples with their init
+  scripts, the data-integrity browser suites and the full-stack functional scripts (curl with
+  Keycloak tokens) on pothole and community-center, request equivalence on four examples, the
+  view-security guard, the async leak probe, and the raw golden check on all eight examples
+  (layers 2 to 4, and layer 5 for the flows the suites drive). A PR that changes only docs or
+  Markdown skips these jobs.
+
+`npm run check:functional-coverage` fails CI when a `tests/functional/*.sh` script runs in no
+workflow, so every functional script is part of this.
+
+Rules for counting CI as verification:
+
+- **A green run counts only for the exact commit it ran on.** A run on an earlier commit says
+  nothing about a later one.
+- **CI verifies only what a test exercises.** A new behavior needs a test that CI runs (a
+  functional script listed in a workflow, an integrity flow, a golden), or a local check of it.
+- **No failure is exempt as pre-existing.** Fix it or delete the test, with the reason.
+
+Locally, then, run layer 1 after each change, the functional scripts the change touches on a
+kept stack of their example, and whatever CI does not run: a check of new behavior no test covers
+yet, and layer 5 for new or changed UI, which no CI suite drives until a flow is written for it.
+Leave the full suites to the PR's checks rather than repeating them locally.
+
 ## Layer 1: Unit Tests
 
 **Always required.** Run first — fastest feedback loop.

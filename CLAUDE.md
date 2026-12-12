@@ -415,7 +415,7 @@ Keep all three fresh with every feature. Stale docs are worse than no docs.
 
 **⚠️ MANDATORY: Comprehensive E2E Verification**
 
-You **MUST** verify all 5 layers (unit tests → Docker migrations → SQL verification → curl/PostgREST → Playwright browser) after ALL code changes, before declaring work complete. Do not skip layers. Do not stop after unit tests. See `docs/development/E2E_VERIFICATION.md` for detailed commands and verification queries.
+You **MUST** verify all 5 layers (unit tests → Docker migrations → SQL verification → curl/PostgREST → Playwright browser) after ALL code changes, before declaring work complete. Do not skip layers. Do not stop after unit tests. A green PR check on the exact commit verifies the layers its jobs exercise, so run locally only what CI does not (E2E_VERIFICATION.md, What CI Verifies on Every Pull Request). See `docs/development/E2E_VERIFICATION.md` for detailed commands and verification queries.
 
 ## AI Agent Delegation
 
