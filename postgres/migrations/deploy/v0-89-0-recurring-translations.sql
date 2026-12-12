@@ -6,6 +6,9 @@
 -- - error.recurrence_rule_unreadable: shown by the recurring time slot editor when
 --   its schedule preview cannot read the rule (it used to guess a schedule that
 --   ignored BYDAY and BYSETPOS, and checked conflicts against that guess).
+-- - series.template_status_note: shown beside a Status column in the read-only
+--   series template, which the template editor no longer offers (template
+--   updates never change Status).
 -- Instance-agnostic UI strings only: no schema change, no instance content.
 
 BEGIN;

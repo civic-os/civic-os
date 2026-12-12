@@ -29,8 +29,10 @@ import (
 // inserts the records, with the same conflict handling as at creation.
 //
 // Guards, since nothing reviews what it creates:
-//   - never into the past: the job starts at the later of today and expanded_until,
-//     in the series time zone (ExpandRecurringSeriesArgs.From);
+//   - never into the past: the job starts today in the series time zone
+//     (ExpandRecurringSeriesArgs.From). Not at expanded_until: expand_series_instances
+//     raises it when it queues its job, so a job that failed for good would leave
+//     a gap below it that the sweep must still fill;
 //   - never a date with an instance row, cancelled and conflict_skipped included;
 //   - only series with status 'active' whose effective_until is unset or not past;
 //   - one unfinished job per series: River's unique key dedupes jobs inserted from
@@ -112,7 +114,9 @@ func (c *RecurringSweepCron) Start(ctx context.Context) {
 		log.Println("[RecurringSweep] Disabled (RECURRING_SWEEP_INTERVAL=0)")
 		return
 	}
-	c.done = make(chan bool)
+	// The goroutine keeps its own copy: Stop nils c.done after closing it.
+	done := make(chan bool)
+	c.done = done
 	go func() {
 		c.RunTick(ctx)
 		ticker := time.NewTicker(c.interval)
@@ -121,7 +125,7 @@ func (c *RecurringSweepCron) Start(ctx context.Context) {
 			select {
 			case <-ticker.C:
 				c.RunTick(ctx)
-			case <-c.done:
+			case <-done:
 				return
 			case <-ctx.Done():
 				return
@@ -156,8 +160,8 @@ type sweepPlan struct {
 	Dates       []string  // local dates without an instance row
 }
 
-// planSweep returns the dates a series is missing between the later of today and
-// expanded_until, and its expansion target, all local dates in the series zone.
+// planSweep returns the dates a series is missing between today and its expansion
+// target, all local dates in the series zone.
 // ok is false when the series has ended (effective_until before today).
 func (c *RecurringSweepCron) planSweep(s sweepSeries, existing map[string]bool) (plan sweepPlan, ok bool, err error) {
 	loc := seriesLocation(&s.SeriesRecord)
@@ -168,9 +172,6 @@ func (c *RecurringSweepCron) planSweep(s sweepSeries, existing map[string]bool) 
 	}
 
 	from := today
-	if s.ExpandedUntil != nil && calendarDate(*s.ExpandedUntil).After(from) {
-		from = calendarDate(*s.ExpandedUntil)
-	}
 	plan = sweepPlan{From: from, Until: expansionTarget(&s.SeriesRecord, now, c.cfg)}
 	if from.After(plan.Until) {
 		return plan, true, nil
