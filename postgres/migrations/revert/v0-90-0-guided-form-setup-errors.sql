@@ -2,7 +2,8 @@
 --
 -- Restores the bodies that catch every error and return {success: false}: register_guided_form() and
 -- add_guided_form_step() as of v0.89.1, add_guided_form_step_condition() and
--- rebuild_guided_form_triggers() as of v0.48.0 (which drops the admin guard on the latter).
+-- rebuild_guided_form_triggers() as of v0.48.0 (which drops the admin guard on the latter), and
+-- grant_guided_form_permissions() as of v0.56.1.
 
 BEGIN;
 
@@ -525,5 +526,76 @@ GRANT EXECUTE ON FUNCTION public.rebuild_guided_form_triggers() TO authenticated
 
 COMMENT ON FUNCTION public.rebuild_guided_form_triggers() IS
     'Idempotently rebuild all guided form lock triggers. Call after schema changes or guided form updates. Added in v0.48.0.';
+
+-- grant_guided_form_permissions(): the v0.56.1 body
+
+CREATE OR REPLACE FUNCTION public.grant_guided_form_permissions(
+    p_guided_form_key NAME,
+    p_role_id         INTEGER,
+    p_permissions     TEXT[] DEFAULT ARRAY['read', 'create', 'update', 'delete']
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = metadata, public, pg_catalog
+AS $$
+DECLARE
+    v_parent_table NAME;
+    v_perm         TEXT;
+    v_permission_id INTEGER;
+    v_assigned     INT := 0;
+    v_skipped      INT := 0;
+BEGIN
+    -- Admin guard: only admins can grant guided form permissions
+    IF NOT metadata._is_db_admin() THEN
+        RAISE EXCEPTION 'Admin access required';
+    END IF;
+
+    SELECT parent_table INTO v_parent_table
+    FROM metadata.guided_forms
+    WHERE guided_form_key = p_guided_form_key;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', false, 'message', format('Guided form %s not found', p_guided_form_key));
+    END IF;
+
+    FOREACH v_perm IN ARRAY p_permissions
+    LOOP
+        SELECT id INTO v_permission_id
+        FROM metadata.permissions
+        WHERE table_name = v_parent_table AND permission::TEXT = v_perm;
+
+        IF v_permission_id IS NOT NULL THEN
+            INSERT INTO metadata.permission_roles (permission_id, role_id)
+            VALUES (v_permission_id, p_role_id)
+            ON CONFLICT (permission_id, role_id) DO NOTHING;
+
+            IF FOUND THEN
+                v_assigned := v_assigned + 1;
+            ELSE
+                v_skipped := v_skipped + 1;
+            END IF;
+        ELSE
+            v_skipped := v_skipped + 1;
+        END IF;
+    END LOOP;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'parent_table', v_parent_table,
+        'assigned', v_assigned,
+        'skipped', v_skipped
+    );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.grant_guided_form_permissions(NAME, INTEGER, TEXT[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.grant_guided_form_permissions(NAME, INTEGER, TEXT[]) TO authenticated;
+
+COMMENT ON FUNCTION public.grant_guided_form_permissions(NAME, INTEGER, TEXT[]) IS
+    'Assign CRUD permissions on a guided form parent table to a role. '
+    'Child step tables inherit RBAC from the parent. '
+    'v0.56.1: use metadata._is_db_admin() for managed DB compatibility.';
+
 
 COMMIT;

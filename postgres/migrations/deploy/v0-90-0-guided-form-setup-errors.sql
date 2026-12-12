@@ -4,7 +4,8 @@
 -- v0.90.0 -- the guided form setup functions raise on failure.
 --
 -- register_guided_form(), add_guided_form_step(), add_guided_form_step_condition() and
--- rebuild_guided_form_triggers() caught every error and returned {success: false, message}. Install
+-- rebuild_guided_form_triggers() caught every error and returned {success: false, message}, and
+-- grant_guided_form_permissions() returned it for an unknown form. Install
 -- scripts call them with a bare SELECT and do not read the result, so a refused call was silent: the
 -- handler's subtransaction undid the call's DDL (in #192, the step table's ENABLE ROW LEVEL SECURITY)
 -- and the script carried on. Now each failure raises with a SQLSTATE, which stops a script run with
@@ -580,5 +581,79 @@ COMMENT ON FUNCTION public.rebuild_guided_form_triggers() IS
     'Idempotently rebuild all guided form lock triggers. Call after schema changes or guided form updates. Added in v0.48.0. '
     'v0.90.0: admins and the deployment role only (metadata._is_db_admin(), else 42501); raises on failure '
     'instead of returning success = false.';
+
+-- ============================================================================
+-- grant_guided_form_permissions(): an unknown form raises 22023 (it returned success = false)
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.grant_guided_form_permissions(
+    p_guided_form_key NAME,
+    p_role_id         INTEGER,
+    p_permissions     TEXT[] DEFAULT ARRAY['read', 'create', 'update', 'delete']
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = metadata, public, pg_catalog
+AS $$
+DECLARE
+    v_parent_table NAME;
+    v_perm         TEXT;
+    v_permission_id INTEGER;
+    v_assigned     INT := 0;
+    v_skipped      INT := 0;
+BEGIN
+    -- Admin guard: only admins can grant guided form permissions
+    IF NOT metadata._is_db_admin() THEN
+        RAISE EXCEPTION 'Admin access required' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT parent_table INTO v_parent_table
+    FROM metadata.guided_forms
+    WHERE guided_form_key = p_guided_form_key;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Guided form % not found', p_guided_form_key USING ERRCODE = '22023';
+    END IF;
+
+    FOREACH v_perm IN ARRAY p_permissions
+    LOOP
+        SELECT id INTO v_permission_id
+        FROM metadata.permissions
+        WHERE table_name = v_parent_table AND permission::TEXT = v_perm;
+
+        IF v_permission_id IS NOT NULL THEN
+            INSERT INTO metadata.permission_roles (permission_id, role_id)
+            VALUES (v_permission_id, p_role_id)
+            ON CONFLICT (permission_id, role_id) DO NOTHING;
+
+            IF FOUND THEN
+                v_assigned := v_assigned + 1;
+            ELSE
+                v_skipped := v_skipped + 1;
+            END IF;
+        ELSE
+            v_skipped := v_skipped + 1;
+        END IF;
+    END LOOP;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'parent_table', v_parent_table,
+        'assigned', v_assigned,
+        'skipped', v_skipped
+    );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.grant_guided_form_permissions(NAME, INTEGER, TEXT[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.grant_guided_form_permissions(NAME, INTEGER, TEXT[]) TO authenticated;
+
+COMMENT ON FUNCTION public.grant_guided_form_permissions(NAME, INTEGER, TEXT[]) IS
+    'Assign CRUD permissions on a guided form parent table to a role. '
+    'Child step tables inherit RBAC from the parent. '
+    'v0.56.1: use metadata._is_db_admin() for managed DB compatibility. '
+    'v0.90.0: raises on failure (42501 not an admin, 22023 unknown form) instead of returning success = false.';
+
 
 COMMIT;
