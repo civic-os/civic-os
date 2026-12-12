@@ -552,6 +552,12 @@ jobs:
       - name: Lint Angular code
         run: npm run lint  # Fails on lint errors; warnings do not fail the build
 
+      # Every tests/functional/*.sh must run in some workflow; no allowlist.
+      - name: Check every functional script runs in CI
+        run: |
+          npm run functional-coverage:selftest
+          npm run check:functional-coverage
+
       - name: Check Go formatting (consolidated-worker)
         working-directory: services/consolidated-worker-go
         run: |
