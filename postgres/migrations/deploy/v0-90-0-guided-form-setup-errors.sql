@@ -27,7 +27,7 @@
 -- guided_form_step_conditions, so a non-admin call already fails with 42501 once nothing catches it.
 --
 -- Success results are unchanged. The status and category admin RPCs keep returning success = false:
--- the admin pages read it (docs/INTEGRATOR_GUIDE.md, RPC conventions).
+-- the admin pages read it and show its message next to the field the admin edited.
 
 BEGIN;
 

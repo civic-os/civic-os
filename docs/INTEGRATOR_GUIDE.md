@@ -2343,7 +2343,7 @@ SELECT register_guided_form(
 SELECT add_guided_form_step('permit_application', 'site_info',
     'Site Information', 1, 'permit_site_info', 'permit_application_id');
 
--- 3. Add conditions (optional)
+-- 3. Add conditions (optional; the deployment role only, since authenticated cannot write conditions)
 SELECT add_guided_form_step_condition('permit_application', 'site_info',
     'skip_if', 'project_type', 'eq', '7');  -- skip site info for project type 7
 
@@ -2358,7 +2358,7 @@ SELECT metadata.rebuild_guided_form_constraints('permit_applications');
 SELECT metadata.rebuild_guided_form_constraints('permit_site_info');
 ```
 
-**Setup errors (v0.90.0):** `register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()` and `rebuild_guided_form_triggers()` raise when they cannot do their job, so a script run with `psql -v ON_ERROR_STOP=1` stops at the call that failed, and the call changes nothing. Success still returns `{"success": true, ...}` with the same keys as before. Over PostgREST each SQLSTATE becomes its usual status:
+**Setup errors (v0.90.0):** `register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()` and `rebuild_guided_form_triggers()` raise when they cannot do their job, so a script run with `psql -v ON_ERROR_STOP=1` stops at the call that failed, and the call changes nothing. Statements before it stay unless the script runs as one transaction (`psql --single-transaction`). Success still returns `{"success": true, ...}` with the same keys as before. Over PostgREST each SQLSTATE becomes its usual status:
 
 | SQLSTATE | HTTP | Raised when |
 |---|---|---|
