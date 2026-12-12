@@ -45,7 +45,7 @@ def age(since):
 
 
 waiting = sorted(state.get("waiting", []), key=lambda w: str(w.get("since", "")))
-oldest = age(waiting[0]["since"]) if waiting else ""
+oldest = age(waiting[0].get("since")) if waiting else ""
 rows = "".join(
     '<tr><td class="n">%s</td><td>%s</td><td>%s</td><td><b>%s</b><br><span class="d">%s</span></td></tr>'
     % (esc(age(w.get("since"))), esc(KINDS.get(w.get("kind"), w.get("kind"))), link(w), esc(w.get("title")), esc(w.get("detail")))
