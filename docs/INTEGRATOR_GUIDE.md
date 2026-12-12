@@ -2358,11 +2358,11 @@ SELECT metadata.rebuild_guided_form_constraints('permit_applications');
 SELECT metadata.rebuild_guided_form_constraints('permit_site_info');
 ```
 
-**Setup errors (v0.90.0):** `register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()`, `rebuild_guided_form_triggers()` and `grant_guided_form_permissions()` raise when they cannot do their job, so a script run with `psql -v ON_ERROR_STOP=1` stops at the call that failed, and the call changes nothing. Statements before it stay unless the script runs as one transaction (`psql --single-transaction`). Success still returns `{"success": true, ...}` with the same keys as before. Over PostgREST each SQLSTATE becomes its usual status:
+**Setup errors (v0.90.0):** `register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()`, `rebuild_guided_form_triggers()` and `grant_guided_form_permissions()` raise when they cannot do their job, so a script run with `psql -v ON_ERROR_STOP=1` stops at the call that failed, and the call changes nothing. Statements before it stay unless the script runs as one transaction (`psql --single-transaction`). Success still returns `{"success": true, ...}` with the same keys as before. Over PostgREST each SQLSTATE becomes its usual status, except `42501`, which is 401 rather than 403 for signed-in callers too (`metadata.check_jwt` sets the role, so PostgREST sees its anonymous role):
 
 | SQLSTATE | HTTP | Raised when |
 |---|---|---|
-| `42501` | 403 | The caller is not an admin (admin JWT or the deployment role). `add_guided_form_step_condition()` runs with the caller's rights and only the deployment role can write conditions, so API callers get it there too. |
+| `42501` | 401 | The caller is not an admin (admin JWT or the deployment role). `add_guided_form_step_condition()` runs with the caller's rights and only the deployment role can write conditions, so API callers get it there too. |
 | `42P01` | 404 | The parent table (`register_guided_form`) or step table (`add_guided_form_step`) does not exist. |
 | `22023` | 400 | Other bad input: no ownership column, a parent primary key that is missing or not `BIGINT`, an unknown form or step, a condition on step zero. `grant_guided_form_permissions()` still counts a permission name it does not know as `skipped` rather than raising. |
 | `23505` | 409 | The form key exists; the step key or step order is already used in the form (the message names the step holding the order); a menu heading uses the step table's name as its key. |
