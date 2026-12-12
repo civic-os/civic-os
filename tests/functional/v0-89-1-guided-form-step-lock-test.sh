@@ -191,12 +191,8 @@ BEGIN
     'a refused registration must not add submitted_at';
 END $$;
 
--- ---------------------------------------------------------------------------
--- From here on, behave like a PostgREST request: session user authenticator
--- ---------------------------------------------------------------------------
-SET LOCAL SESSION AUTHORIZATION authenticator;
-SET LOCAL ROLE authenticated;
-
+-- Helpers are created here, before the role switch: API roles cannot create temporary objects (v0.91.0
+-- revokes TEMPORARY from PUBLIC). They are SECURITY INVOKER, so each call runs with the caller's privileges.
 CREATE OR REPLACE FUNCTION pg_temp.rows_affected(p_sql text) RETURNS int LANGUAGE plpgsql AS $$
 DECLARE n int;
 BEGIN
@@ -212,6 +208,14 @@ BEGIN
 EXCEPTION WHEN insufficient_privilege THEN
   RETURN true;
 END $$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.rows_affected(text), pg_temp.is_rejected(text) TO PUBLIC;
+
+-- ---------------------------------------------------------------------------
+-- From here on, behave like a PostgREST request: session user authenticator
+-- ---------------------------------------------------------------------------
+SET LOCAL SESSION AUTHORIZATION authenticator;
+SET LOCAL ROLE authenticated;
 
 -- the owner, role user
 SELECT set_config('request.jwt.claims',

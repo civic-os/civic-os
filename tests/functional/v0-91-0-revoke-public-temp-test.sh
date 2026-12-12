@@ -52,7 +52,7 @@ SET LOCAL ROLE $1;
 DO \$\$
 BEGIN
   BEGIN
-    CREATE TEMP TABLE v0_81_4_probe (x int) ON COMMIT DROP;
+    CREATE TEMP TABLE v0_91_0_probe (x int) ON COMMIT DROP;
   EXCEPTION WHEN insufficient_privilege THEN
     RETURN;
   END;
@@ -62,7 +62,7 @@ ROLLBACK;
 SQL
 }
 
-echo "v0-86-4 revoke TEMPORARY from PUBLIC"
+echo "v0-91-0 revoke TEMPORARY from PUBLIC"
 
 run_case "PUBLIC lacks TEMPORARY and keeps CONNECT" "
 DO \$\$
@@ -82,20 +82,20 @@ done
 # Mirrors the read-only role recipe in docs/INTEGRATOR_GUIDE.md and infrastructure/vps/README.md.
 run_case "a read-only role from the documented recipe cannot create a temporary table" "
 BEGIN;
-CREATE ROLE v0_81_4_readonly NOLOGIN;
-GRANT web_anon TO v0_81_4_readonly;
-GRANT USAGE ON SCHEMA public, metadata TO v0_81_4_readonly;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO v0_81_4_readonly;
-$(expect_temp_denied_sql v0_81_4_readonly | sed '1d;$d')
+CREATE ROLE v0_91_0_readonly NOLOGIN;
+GRANT web_anon TO v0_91_0_readonly;
+GRANT USAGE ON SCHEMA public, metadata TO v0_91_0_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO v0_91_0_readonly;
+$(expect_temp_denied_sql v0_91_0_readonly | sed '1d;$d')
 ROLLBACK;"
 
 run_case "a read-only role can still read data" "
 BEGIN;
-CREATE ROLE v0_81_4_reader NOLOGIN;
-GRANT web_anon TO v0_81_4_reader;
-GRANT USAGE ON SCHEMA public TO v0_81_4_reader;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO v0_81_4_reader;
-SET LOCAL ROLE v0_81_4_reader;
+CREATE ROLE v0_91_0_reader NOLOGIN;
+GRANT web_anon TO v0_91_0_reader;
+GRANT USAGE ON SCHEMA public TO v0_91_0_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO v0_91_0_reader;
+SET LOCAL ROLE v0_91_0_reader;
 SELECT count(*) FROM public.schema_entities;
 SELECT count(*) FROM public.statuses;
 ROLLBACK;"
@@ -112,10 +112,10 @@ END \$\$;"
 
 run_case "an explicit TEMPORARY grant still lets a role create a temporary table" "
 BEGIN;
-CREATE ROLE v0_81_4_granted NOLOGIN;
-DO \$\$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO v0_81_4_granted', current_database()); END \$\$;
-SET LOCAL ROLE v0_81_4_granted;
-CREATE TEMP TABLE v0_81_4_probe (x int) ON COMMIT DROP;
+CREATE ROLE v0_91_0_granted NOLOGIN;
+DO \$\$ BEGIN EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO v0_91_0_granted', current_database()); END \$\$;
+SET LOCAL ROLE v0_91_0_granted;
+CREATE TEMP TABLE v0_91_0_probe (x int) ON COMMIT DROP;
 ROLLBACK;"
 
 echo
