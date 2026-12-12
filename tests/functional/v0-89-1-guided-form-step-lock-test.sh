@@ -179,8 +179,13 @@ BEGIN
   ASSERT (SELECT NOT (show_on_list OR show_on_create OR show_on_edit OR show_on_detail)
           FROM metadata.properties WHERE table_name = 'gfo_apps' AND column_name = 'submitted_at'),
     'the submitted_at register_guided_form adds must be hidden';
-  r := public.register_guided_form('gfr_form', 'gfr_apps');
-  ASSERT NOT (r->>'success')::boolean, 'an INTEGER primary key must be refused: ' || r::text;
+  -- an INTEGER primary key is refused; since v0.90.0 the refusal raises 22023
+  BEGIN
+    r := public.register_guided_form('gfr_form', 'gfr_apps');
+    RAISE EXCEPTION 'an INTEGER primary key must be refused: %', r USING ERRCODE = 'P0004';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
   ASSERT NOT EXISTS (SELECT 1 FROM information_schema.columns
                      WHERE table_schema = 'public' AND table_name = 'gfr_apps' AND column_name = 'submitted_at'),
     'a refused registration must not add submitted_at';
