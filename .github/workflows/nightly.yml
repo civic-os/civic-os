@@ -1,12 +1,14 @@
-name: Nightly
+name: Full stack
 
 # The suites that need a full example stack (Postgres, PostgREST, Keycloak, the
-# consolidated worker) and are too slow for every PR:
+# consolidated worker), on every pull request and every night:
 #
+#   changes    on a pull request, which of the jobs below the changed files
+#              need; a scheduled or dispatched run needs them all
 #   integrity  e2e:integrity per example on a fresh stack, then the functional
 #              tests that need that stack, against the same stack
 #   compare    the request-equivalence harness (--compare) on four examples,
-#              after integrity, so a bad-data night spends no compare minutes;
+#              after integrity, so a bad-data run spends no compare minutes;
 #              then the view security guard on that example's database
 #   leaks      the async leak probe over three app test runs
 #   golden     the raw golden capture check (capture-all.sh --check) on all
@@ -15,30 +17,81 @@ name: Nightly
 #   report     one tracking issue (label nightly-failure) for every failing
 #              night, closed by the next green one (scripts/nightly-report.mjs)
 #
-# Each matrix job has its own runner, so every job uses the standard lane
-# (ports 3000, 8082, 15432, 4200) and the harness locks never contend.
-# A PR that edits this file runs it (without the report job); scheduled and
-# dispatched runs use the file on main. See docs/development/TESTING.md
-# (Nightly full-stack run).
+# A pull request that changes only docs (docs/**, *.md) skips the stack jobs,
+# and skips leaks too unless it changes an app or package file; a skipped job
+# still reports a check. A new push to a pull request cancels its run in
+# progress. Each matrix job has its own runner, so every job uses the standard
+# lane (ports 3000, 8082, 15432, 4200) and the harness locks never contend.
+# A pull request runs its own copy of this file, without the report job; the
+# schedule runs the file on main, and a dispatch runs the file on the ref it
+# names (gh workflow run nightly.yml --ref <branch>). See
+# docs/development/TESTING.md (Full-stack run).
 
 on:
   schedule:
     - cron: '0 7 * * *'  # 03:00 New York (EDT), 02:00 (EST)
   workflow_dispatch:
   pull_request:
-    paths:
-      - '.github/workflows/nightly.yml'
+    branches: [ main, develop, 'sdk/**' ]  # as test.yml
 
 concurrency:
-  group: nightly-${{ github.ref }}
-  cancel-in-progress: false
+  group: fullstack-${{ github.event.pull_request.number || github.ref }}
+  # A new push makes a pull request's run in progress stale; scheduled and
+  # dispatched runs are never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  # Which jobs a pull request needs. A job-level `if:` (not workflow-level
+  # `paths`), as in accessibility.yml, so a skipped job still reports a check.
+  # Off a pull request both outputs are 'true': the schedule and a dispatch run
+  # everything, and report never counts a skip as a failure.
+  changes:
+    name: Detect stack-affecting changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read  # paths-filter lists a pull request's files through the API
+    outputs:
+      stack: ${{ github.event_name != 'pull_request' || steps.stack.outputs.stack == 'true' }}
+      app: ${{ github.event_name != 'pull_request' || steps.app.outputs.app == 'true' }}
+    steps:
+      # predicate-quantifier applies to every filter in a step, so the
+      # exclusion filter (a file must match every pattern) and the inclusion
+      # filter (any pattern) are separate steps.
+      - name: Filter paths (anything but docs)
+        id: stack
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          predicate-quantifier: every
+          filters: |
+            stack:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+
+      - name: Filter paths (app and packages)
+        id: app
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            app:
+              - 'src/**'
+              - 'packages/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'angular.json'
+              - 'tsconfig*.json'
+
   integrity:
     name: Integrity and functional tests (${{ matrix.example }})
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -127,7 +180,9 @@ jobs:
 
   compare:
     name: Request equivalence (${{ matrix.example }})
-    needs: integrity
+    # The implicit success() in the `if:` still skips compare when integrity fails.
+    needs: [changes, integrity]
+    if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -189,6 +244,8 @@ jobs:
 
   leaks:
     name: Async leak probe
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -211,6 +268,8 @@ jobs:
 
   golden:
     name: Raw golden check (${{ matrix.example }})
+    needs: changes
+    if: needs.changes.outputs.stack == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
