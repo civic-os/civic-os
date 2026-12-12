@@ -1127,3 +1127,4 @@ A test must not depend on how fast the machine runs. `await new Promise(r => set
 - When stubbing a child, check the ledger: a test that relied on the child's output may silently skip its assertion (it shows as DECREASED).
 - Proof standard for flake fixes: 15 consecutive full runs while the CPU is saturated (for example 8 × `yes > /dev/null` alongside `npm run test:headless`).
 
+
