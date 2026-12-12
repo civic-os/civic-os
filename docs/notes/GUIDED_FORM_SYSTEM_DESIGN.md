@@ -711,7 +711,8 @@ tables inherited the lock; the owner could change a submitted form's step rows t
   created. A parent without the column (an install that adds it in a later script, as
   neighborhood-hub did) made `CREATE POLICY` fail, and the function's exception handler then
   returned `success = false` and undid the whole step, RLS included, leaving the step table open.
-  See "The parent's `submitted_at`" below.
+  See "The parent's `submitted_at`" below; since v0.90.0 the failure raises instead (Amendment: the
+  setup functions raise on failure).
 - Like the parent trigger, the lock is fixed when the step is added. Changing
   `metadata.guided_forms.lock_on_submit` afterwards does not rebuild the policies.
 - Junction tables that hang off a step table get no generated policies. The integrator writes
@@ -1657,6 +1658,54 @@ This is desired behavior — old workflows that are never touched remain valid, 
 must comply with current rules.
 
 ---
+
+## Amendment: the setup functions raise on failure (v0.90.0)
+
+`register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()` and
+`rebuild_guided_form_triggers()` are install-time functions: only setup scripts call them, nothing in
+the app, core or the MCP server does. Until v0.90.0 each ended in `EXCEPTION WHEN OTHERS` and
+returned `{success: false, message}`. Scripts call them with a bare `SELECT` and never read the
+result, so a refused call was silent, and the handler's subtransaction undid whatever the call had
+done before failing:
+
+- In #192 a parent without `submitted_at` made `CREATE POLICY` fail inside `add_guided_form_step()`.
+  The rollback took the step's `ENABLE ROW LEVEL SECURITY` with it, neighborhood-hub's script 05
+  carried on, and two step tables shipped without RLS. Only CI's "every table has RLS" test noticed.
+- `examples/neighborhood-hub/init-scripts/33b_neh_fix_event_details_step.sql` exists to repair an
+  earlier case: the admin guard refused the call on a managed database (the guard's
+  `RAISE` was caught like any other error), and the step was never added.
+- The opposite failure also existed: `register_guided_form()` added the parent's status column and
+  only then returned `success = false` for a non-`BIGINT` key, so a refused registration left a
+  column behind.
+
+Since v0.90.0 each failure raises with a SQLSTATE (`42501` not an admin, `42P01` missing table,
+`22023` other bad input, `23505` duplicate; table in `docs/INTEGRATOR_GUIDE.md`, Guided Forms,
+Setup errors), and every check runs before the first DDL statement. A script run with
+`ON_ERROR_STOP` stops at the failing call, and the transaction's rollback removes everything the
+call did.
+
+- **Duplicates raise too.** Re-running a setup call for an existing form or step is not made an
+  idempotent no-op: a silent no-op would hide a script that drifted from what the database holds
+  (a step re-added with another table or order). Setup runs once; a script that must re-run guards
+  the call itself.
+- **Explicit pre-checks instead of `WHEN unique_violation`.** The old handler labeled every unique
+  violation as "already exists", including the `(guided_form_key, step_order)` one, so a taken
+  order was reported as a duplicate step key. The checks for the form key, the step key, the step
+  order (naming the step that holds it) and a menu heading under the step table's key now run first;
+  any other unique violation surfaces with its own constraint name.
+- **`rebuild_guided_form_triggers()` gets the admin guard.** It is `SECURITY DEFINER`, was granted
+  to `authenticated` and had no guard (the v0.76.5 audit missed it), so any signed-in user could
+  make it drop and recreate triggers on every form's parent table under `ACCESS EXCLUSIVE` locks.
+  It now admits `metadata._is_db_admin()`, like the other setup functions.
+- **`add_guided_form_step_condition()` stays `SECURITY INVOKER`.** `authenticated` has only `SELECT`
+  on `metadata.guided_form_step_conditions`, so over the API it was always refused, admins included;
+  the refusal was hidden behind `success = false` and is now a plain `42501`. Conditions are written
+  by the deployment role. Opening it to admin JWTs would mean a definer function with a guard, which
+  nothing has asked for.
+- **Why the status and category admin RPCs keep `success = false`.** Those ten functions are called
+  by the admin pages, which read `success` and show `message` next to the field the admin edited.
+  That is a UI contract with a reader. The setup functions have no reader: the caller is a script,
+  and the only signal a script acts on is an error.
 
 ## Lock Bypass for Integrator RPCs (design spike, not scheduled)
 
