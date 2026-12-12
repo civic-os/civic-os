@@ -3,8 +3,8 @@
 # Functional Test: v0-90-0 the guided form setup functions raise on failure
 # =============================================================================
 # register_guided_form(), add_guided_form_step(), add_guided_form_step_condition() and
-# rebuild_guided_form_triggers() used to catch every error and return {success: false}, which install
-# scripts never read (#192). This test checks, each case in its own rolled-back transaction:
+# rebuild_guided_form_triggers() used to catch every error and return {success: false}, and
+# grant_guided_form_permissions() returned it for an unknown form; install scripts never read it (#192). This test checks, each case in its own rolled-back transaction:
 #
 #   D1  a refused add_guided_form_step() stops a psql script run with ON_ERROR_STOP that ignores the
 #       result (#192's shape: CREATE POLICY fails after ENABLE ROW LEVEL SECURITY), so the statement
@@ -239,7 +239,24 @@ END $$;
 ROLLBACK;
 
 -- ---------------------------------------------------------------------------
--- Over the API role: a user JWT is refused by all four (D3, D4)
+-- grant_guided_form_permissions() as the deployment role (D3, D5)
+-- ---------------------------------------------------------------------------
+BEGIN;
+SELECT pg_temp.fixtures();
+SELECT public.register_guided_form('gfe', 'gfe_apps');
+SELECT pg_temp.expect_error('grant: unknown form',
+  $$SELECT public.grant_guided_form_permissions('nope', (SELECT id FROM metadata.roles WHERE role_key = 'user'))::text$$, '22023');
+DO $$
+DECLARE r jsonb;
+BEGIN
+  r := public.grant_guided_form_permissions('gfe', (SELECT id FROM metadata.roles WHERE role_key = 'user'), ARRAY['read']);
+  PERFORM pg_temp.expect('grant: success keeps its keys, got ' || r::text,
+    (r->>'success')::boolean AND pg_temp.keys(r) = ARRAY['assigned', 'parent_table', 'skipped', 'success']);
+END $$;
+ROLLBACK;
+
+-- ---------------------------------------------------------------------------
+-- Over the API role: a user JWT is refused by all five (D3, D4)
 -- ---------------------------------------------------------------------------
 BEGIN;
 SELECT pg_temp.fixtures();
@@ -257,6 +274,8 @@ SELECT pg_temp.expect_error('user JWT: add condition',
   $$SELECT public.add_guided_form_step_condition('gfe', 'details', 'skip_if', 'note', 'is_null')::text$$, '42501');
 SELECT pg_temp.expect_error('user JWT: rebuild triggers',
   $$SELECT public.rebuild_guided_form_triggers()::text$$, '42501');
+SELECT pg_temp.expect_error('user JWT: grant permissions',
+  $$SELECT public.grant_guided_form_permissions('gfe', 1)::text$$, '42501');
 SELECT set_config('request.jwt.claims', '{}', true);
 SELECT pg_temp.expect_error('API role without claims: rebuild triggers',
   $$SELECT public.rebuild_guided_form_triggers()::text$$, '42501');

@@ -1661,10 +1661,11 @@ must comply with current rules.
 
 ## Amendment: the setup functions raise on failure (v0.90.0)
 
-`register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()` and
-`rebuild_guided_form_triggers()` are install-time functions: only setup scripts call them, nothing in
-the app, core or the MCP server does. Until v0.90.0 each ended in `EXCEPTION WHEN OTHERS` and
-returned `{success: false, message}`. Scripts call them with a bare `SELECT` and never read the
+`register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()`,
+`rebuild_guided_form_triggers()` and `grant_guided_form_permissions()` are install-time functions:
+only setup scripts call them, nothing in the app, core or the MCP server does. Until v0.90.0 the first
+four ended in `EXCEPTION WHEN OTHERS` and returned `{success: false, message}`, and
+`grant_guided_form_permissions()` returned it for an unknown form, so a mistyped key granted nothing. Scripts call them with a bare `SELECT` and never read the
 result, so a refused call was silent, and the handler's subtransaction undid whatever the call had
 done before failing:
 

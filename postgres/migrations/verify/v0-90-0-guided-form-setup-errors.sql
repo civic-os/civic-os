@@ -2,14 +2,15 @@
 
 BEGIN;
 
--- none of the four setup functions catches errors any more
-SELECT 1 / (CASE WHEN COUNT(*) = 4 THEN 1 ELSE 0 END)
+-- none of the five setup functions catches errors or returns success = false any more
+SELECT 1 / (CASE WHEN COUNT(*) = 5 THEN 1 ELSE 0 END)
 FROM pg_proc
 WHERE oid IN (
     'public.register_guided_form(name,name,text,name,varchar,text,boolean,name,name)'::regprocedure,
     'public.add_guided_form_step(name,name,varchar,int,name,name,text,boolean)'::regprocedure,
     'public.add_guided_form_step_condition(name,name,text,name,text,text)'::regprocedure,
-    'public.rebuild_guided_form_triggers()'::regprocedure
+    'public.rebuild_guided_form_triggers()'::regprocedure,
+    'public.grant_guided_form_permissions(name,integer,text[])'::regprocedure
 )
   AND prosrc !~* 'EXCEPTION\s+WHEN'
   AND prosrc !~* '''success''\s*,\s*false';
@@ -25,7 +26,8 @@ FROM unnest(ARRAY[
     'public.register_guided_form(name,name,text,name,varchar,text,boolean,name,name)',
     'public.add_guided_form_step(name,name,varchar,int,name,name,text,boolean)',
     'public.add_guided_form_step_condition(name,name,text,name,text,text)',
-    'public.rebuild_guided_form_triggers()'
+    'public.rebuild_guided_form_triggers()',
+    'public.grant_guided_form_permissions(name,integer,text[])'
 ]) AS f;
 
 ROLLBACK;
