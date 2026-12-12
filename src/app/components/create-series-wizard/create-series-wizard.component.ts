@@ -38,7 +38,7 @@ import { RecurringScheduleFormComponent, RecurringScheduleValue } from '../recur
 import { EditPropertyComponent } from '../edit-property/edit-property.component';
 import { CosModalComponent } from '../cos-modal/cos-modal.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { catchError, of, forkJoin, map } from 'rxjs';
+import { catchError, of, map } from 'rxjs';
 import { expandRecurrence } from '@civic-os/core';
 import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 

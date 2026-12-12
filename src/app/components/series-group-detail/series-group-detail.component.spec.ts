@@ -132,6 +132,17 @@ describe('SeriesGroupDetailComponent template Status', () => {
     expect(editors.length).toBe(2);
   });
 
+  it('names each include checkbox in the template editor after its property', async () => {
+    component.openEditModal('template');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const boxes = Array.from(fixture.nativeElement.querySelectorAll('dialog input[type="checkbox"]')) as HTMLInputElement[];
+    expect(boxes.map(b => b.getAttribute('aria-label'))).toEqual([
+      'Include in template: purpose',
+      'Include in template: attendee_count'
+    ]);
+  });
+
   it('saves a template without Status, so the server keeps the stored value', () => {
     component.openEditModal('template');
     component.templateFormGroup().get('attendee_count')!.setValue(6);

@@ -9,6 +9,8 @@
 -- - series.template_status_note: shown beside a Status column in the read-only
 --   series template, which the template editor no longer offers (template
 --   updates never change Status).
+-- - a11y.include_in_template: accessible name of each property's "include"
+--   checkbox in the series template editor, followed by the property name.
 -- Instance-agnostic UI strings only: no schema change, no instance content.
 
 BEGIN;
@@ -25,7 +27,13 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'series.template_status_note', 'ar', 'تم تعيينها عند إنشاء الجدول. غيّر حالة أي موعد من خلال إجراءاته.'),
 ('ui', 'series.template_status_note', 'fr', 'Défini à la création du calendrier. Modifiez le statut d''une occurrence par ses actions.'),
 ('ui', 'series.template_status_note', 'de', 'Wird beim Anlegen des Zeitplans festgelegt. Ändern Sie den Status eines Termins über seine Aktionen.'),
-('ui', 'series.template_status_note', 'ps', 'دا د مهالوېش د جوړولو پر مهال ټاکل شوی. د یوې پېښې حالت د هغې د کړنو له لارې بدل کړئ.')
+('ui', 'series.template_status_note', 'ps', 'دا د مهالوېش د جوړولو پر مهال ټاکل شوی. د یوې پېښې حالت د هغې د کړنو له لارې بدل کړئ.'),
+('ui', 'a11y.include_in_template', 'en', 'Include in template'),
+('ui', 'a11y.include_in_template', 'es', 'Incluir en la plantilla'),
+('ui', 'a11y.include_in_template', 'ar', 'تضمين في القالب'),
+('ui', 'a11y.include_in_template', 'fr', 'Inclure dans le modèle'),
+('ui', 'a11y.include_in_template', 'de', 'In Vorlage aufnehmen'),
+('ui', 'a11y.include_in_template', 'ps', 'په کينډۍ کې شامل کړئ')
 ON CONFLICT (source_type, source_key, locale) DO NOTHING;
 
 COMMIT;

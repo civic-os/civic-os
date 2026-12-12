@@ -514,6 +514,7 @@ type EditTab = 'info' | 'schedule' | 'template';
                     <input
                       type="checkbox"
                       class="checkbox checkbox-sm"
+                      [attr.aria-label]="('a11y.include_in_template' | translate) + ': ' + prop.display_name"
                       [checked]="isPropertyIncluded(prop.column_name)"
                       (change)="togglePropertyInclusion(prop.column_name)"
                     />

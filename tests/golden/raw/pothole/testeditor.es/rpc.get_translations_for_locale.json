@@ -930,6 +930,11 @@
     "translated_text": "Visor de imágenes"
   },
   {
+    "source_key": "a11y.include_in_template",
+    "source_type": "ui",
+    "translated_text": "Incluir en la plantilla"
+  },
+  {
     "source_key": "a11y.initiate_refund",
     "source_type": "ui",
     "translated_text": "Iniciar reembolso"
@@ -2665,6 +2670,11 @@
     "translated_text": "No tiene permiso para esta acción"
   },
   {
+    "source_key": "error.recurrence_rule_unreadable",
+    "source_type": "ui",
+    "translated_text": "No se puede leer esta regla de repetición, así que no se puede previsualizar su calendario. Revise la configuración de repetición."
+  },
+  {
     "source_key": "error.rls",
     "source_type": "ui",
     "translated_text": "La política de seguridad de nivel de fila denegó esta operación"
@@ -4283,6 +4293,11 @@
     "source_key": "pwa.update_reload",
     "source_type": "ui",
     "translated_text": "Recargar"
+  },
+  {
+    "source_key": "series.template_status_note",
+    "source_type": "ui",
+    "translated_text": "Se fijó al crear el calendario. Cambie el estado de una ocurrencia mediante sus acciones."
   },
   {
     "source_key": "settings.analytics_description",
