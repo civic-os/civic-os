@@ -507,7 +507,7 @@ The shared fixtures are in `testdb_test.go` (`newTestUser`, `insertTransaction`,
 
 `.github/workflows/nightly.yml` (workflow name "Full stack") runs the suites that need a full example stack on every pull request to `main`, `develop` or `sdk/**`, and every night at 07:00 UTC. Each matrix job gets its own runner, so every job uses the standard lane. A PR's run takes about 15-20 minutes next to `test.yml`'s 5-6, so the full-stack result is the last check to land.
 
-**What a PR skips.** A `changes` job reads the PR's changed files (`dorny/paths-filter`). A PR that changes only `docs/**` or `*.md` files skips every stack job (`integrity`, `compare`, `golden`), and `leaks` runs only when the PR changes the app or a package (`src/**`, `packages/**`, `package*.json`, `angular.json`, `tsconfig*.json`). The skips are job-level `if:`s, so a skipped job still reports a check and the workflow concludes success. Scheduled and dispatched runs never skip a job. A new push to a PR cancels that PR's run in progress; scheduled and dispatched runs are never cancelled.
+**What a PR skips.** A `changes` job reads the PR's changed files (`dorny/paths-filter`). A PR that changes only `docs/**` or `*.md` files skips every stack job (`integrity`, `compare`, `golden`), and `leaks` runs only when the PR changes the app, a package, the probe or this workflow (`src/**`, `packages/**`, `package*.json`, `angular.json`, `tsconfig*.json`, `scripts/detect-async-leaks.mjs`, `nightly.yml`). The skips are job-level `if:`s, so a skipped job still reports a check and the workflow concludes success. Scheduled and dispatched runs never skip a job. A new push to a PR cancels that PR's run in progress; scheduled and dispatched runs are never cancelled.
 
 | Job | What it runs |
 |---|---|

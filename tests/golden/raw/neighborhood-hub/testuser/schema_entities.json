@@ -378,7 +378,7 @@
     "search_fields": [
       "display_name"
     ],
-    "select": false,
+    "select": true,
     "show_calendar": false,
     "show_map": false,
     "sort_order": 4,
