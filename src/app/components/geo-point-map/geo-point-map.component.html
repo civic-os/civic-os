@@ -51,6 +51,12 @@
         {{ 'a11y.use_map_center' | translate }}
       </button>
     </div>
+    <!-- Always rendered, so a screen reader announces the text when it is filled in -->
+    <div role="alert">
+      @if (locationErrorKey()) {
+        <p class="text-sm text-error mt-1 mb-0">{{ locationErrorKey() | translate }}</p>
+      }
+    </div>
     <div class="sr-only" role="status">{{ locationAnnouncement() }}</div>
     <span class="sr-only" [id]="mapId + '-instructions'">{{ 'a11y.map_keyboard_instructions' | translate }}</span>
 

@@ -3,7 +3,8 @@
 --
 -- v0.90.1 -- Keyboard path for the location picker (issue #99): the "Use map center" button,
 -- its spoken confirmation ("Location set to <lat>, <lng>"), the edit map's region name and its
--- description, which says the arrow keys pan the map. Seeds the six core locales (en for
+-- description, which says the arrow keys pan the map; and the inline errors that replace
+-- "Use My Location"'s alert() (issue #109). Seeds the six core locales (en for
 -- get_translation_defaults(), plus es/fr/de/ar/ps). Instance-agnostic UI strings only: no schema
 -- change, no instance content.
 
@@ -33,7 +34,19 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'a11y.map_keyboard_instructions', 'fr', 'Utilisez les flèches pour déplacer la carte, plus et moins pour zoomer.'),
 ('ui', 'a11y.map_keyboard_instructions', 'de', 'Mit den Pfeiltasten verschieben Sie die Karte, mit Plus und Minus zoomen Sie.'),
 ('ui', 'a11y.map_keyboard_instructions', 'ar', 'استخدم مفاتيح الأسهم لتحريك الخريطة، ومفتاحي الزائد والناقص للتكبير والتصغير.'),
-('ui', 'a11y.map_keyboard_instructions', 'ps', 'د نقشې د خوځولو لپاره د غشو تڼۍ، او د لوییدو او کوچنیدو لپاره جمع او منفي وکاروئ.')
+('ui', 'a11y.map_keyboard_instructions', 'ps', 'د نقشې د خوځولو لپاره د غشو تڼۍ، او د لوییدو او کوچنیدو لپاره جمع او منفي وکاروئ.'),
+('ui', 'a11y.location_unavailable', 'en', 'Unable to get your location. Please check your browser permissions.'),
+('ui', 'a11y.location_unavailable', 'es', 'No se pudo obtener su ubicación. Revise los permisos del navegador.'),
+('ui', 'a11y.location_unavailable', 'fr', 'Impossible d''obtenir votre position. Vérifiez les autorisations de votre navigateur.'),
+('ui', 'a11y.location_unavailable', 'de', 'Ihr Standort konnte nicht ermittelt werden. Bitte prüfen Sie die Berechtigungen Ihres Browsers.'),
+('ui', 'a11y.location_unavailable', 'ar', 'تعذّر تحديد موقعك. يُرجى التحقق من أذونات المتصفح.'),
+('ui', 'a11y.location_unavailable', 'ps', 'ستاسو موقعیت ونه موندل شو. مهرباني وکړئ د خپل براوزر اجازې وګورئ.'),
+('ui', 'a11y.location_unsupported', 'en', 'Geolocation is not supported by your browser.'),
+('ui', 'a11y.location_unsupported', 'es', 'Su navegador no admite la geolocalización.'),
+('ui', 'a11y.location_unsupported', 'fr', 'Votre navigateur ne prend pas en charge la géolocalisation.'),
+('ui', 'a11y.location_unsupported', 'de', 'Ihr Browser unterstützt keine Standortbestimmung.'),
+('ui', 'a11y.location_unsupported', 'ar', 'متصفحك لا يدعم تحديد الموقع الجغرافي.'),
+('ui', 'a11y.location_unsupported', 'ps', 'ستاسو براوزر د جغرافيايي موقعیت ملاتړ نه کوي.')
 ON CONFLICT (source_type, source_key, locale) DO NOTHING;
 
 COMMIT;

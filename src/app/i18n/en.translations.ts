@@ -150,6 +150,8 @@ export const EN_TRANSLATIONS: Record<string, string> = {
   'a11y.latitude': 'Latitude',
   'a11y.longitude': 'Longitude',
   'a11y.use_my_location': 'Use My Location',
+  'a11y.location_unavailable': 'Unable to get your location. Please check your browser permissions.',
+  'a11y.location_unsupported': 'Geolocation is not supported by your browser.',
   'a11y.edit_coordinates': 'Edit coordinates',
   'a11y.polygon_coordinates': 'Polygon coordinates (one "latitude, longitude" pair per line; the ring is closed automatically)',
   'a11y.apply_coordinates': 'Apply coordinates',
