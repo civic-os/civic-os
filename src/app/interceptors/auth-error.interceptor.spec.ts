@@ -102,6 +102,62 @@ describe('authErrorInterceptor', () => {
         expect(mockKeycloak.login).not.toHaveBeenCalled();
     });
 
+    describe('permission refusals (42501 sent as 401, #211)', () => {
+        const url = () => `${getPostgrestUrl()}rpc/save_menu_tree`;
+        const refusal = { code: '42501', message: 'Permission to manage the menu is required' };
+
+        function send(headers: Record<string, string>, responseType: 'json' | 'text' = 'json') {
+            return firstValueFrom(http.post(url(), {}, { headers, responseType: responseType as 'json' })).catch(() => undefined);
+        }
+
+        it('does not redirect when the request carried a token', async () => {
+            const done = send({ Authorization: 'Bearer live-token' });
+            httpMock.expectOne(url()).flush(refusal, { status: 401, statusText: 'Unauthorized' });
+            await done;
+
+            expect(mockKeycloak.login).not.toHaveBeenCalled();
+        });
+
+        it('passes the refusal on to the caller', async () => {
+            const result = firstValueFrom(http.post(url(), {}, { headers: { Authorization: 'Bearer live-token' } }));
+            httpMock.expectOne(url()).flush(refusal, { status: 401, statusText: 'Unauthorized' });
+
+            await expect(result).rejects.toMatchObject({ status: 401, error: refusal });
+        });
+
+        it('does not redirect for a text request whose body is the refusal as a string', async () => {
+            const done = send({ Authorization: 'Bearer live-token' }, 'text');
+            httpMock.expectOne(url()).flush(JSON.stringify(refusal), { status: 401, statusText: 'Unauthorized' });
+            await done;
+
+            expect(mockKeycloak.login).not.toHaveBeenCalled();
+        });
+
+        it('redirects on 42501 when no token was sent (refresh failed and the token was cleared)', async () => {
+            const done = send({});
+            httpMock.expectOne(url()).flush(refusal, { status: 401, statusText: 'Unauthorized' });
+            await done;
+
+            expect(mockKeycloak.login).toHaveBeenCalled();
+        });
+
+        it('redirects when PostgREST rejects the token itself', async () => {
+            const done = send({ Authorization: 'Bearer expired-token' });
+            httpMock.expectOne(url()).flush({ code: 'PGRST303', message: 'JWT expired' }, { status: 401, statusText: 'Unauthorized' });
+            await done;
+
+            expect(mockKeycloak.login).toHaveBeenCalled();
+        });
+
+        it('redirects when a text body is not JSON', async () => {
+            const done = send({ Authorization: 'Bearer live-token' }, 'text');
+            httpMock.expectOne(url()).flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+            await done;
+
+            expect(mockKeycloak.login).toHaveBeenCalled();
+        });
+    });
+
     it('should pass through successful responses', async () => {
         const response$ = firstValueFrom(http.get(`${getPostgrestUrl()}schema_entities`));
 
