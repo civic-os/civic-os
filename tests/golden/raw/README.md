@@ -8,13 +8,13 @@ Endpoint fixtures use the dotted name of the call: `schema_entities` (frontend q
 
 ## Regenerating (explicit, never on test runs)
 
-The nightly workflow runs `capture-all.sh --check` on every example (`golden` job, see `docs/development/TESTING.md`, Nightly full-stack run). A migration, example init script or translation change that alters what these endpoints return must recapture the affected examples, and `ROLE_VARIANCE.md`, in the same PR, or the next night fails.
+The full-stack workflow runs `capture-all.sh --check` on every example, on every PR and every night (`golden` job, see `docs/development/TESTING.md`, Full-stack run). A migration, example init script or translation change that alters what these endpoints return must recapture the affected examples, and `ROLE_VARIANCE.md`, in the same PR, or the PR's `golden` check fails.
 
 ```bash
 # one example, one stack at a time (postgres + postgrest + keycloak only), isolated compose project sdk-<example>
 scripts/golden/capture-all.sh pothole
 scripts/golden/capture-all.sh                 # all 8 examples
-scripts/golden/capture-all.sh --alt           # same, on the ALT Docker slot (+30000 host ports, project sdk-alt-<example>)
+scripts/golden/capture-all.sh --alt           # same, on the ALT Docker slot (+30000 host ports, project sdk-golden-alt-<example>)
 scripts/golden/capture-all.sh --check         # fresh boot + capture, diff against the committed fixtures (non-zero on any diff)
 node scripts/golden/role-variance.mjs         # refresh ROLE_VARIANCE.md after a recapture
 ```
@@ -22,7 +22,7 @@ node scripts/golden/role-variance.mjs         # refresh ROLE_VARIANCE.md after a
 `capture-raw.mjs` alone assumes a stack is already up (`POSTGRES_URL`-style overrides: `POSTGREST_URL`, `KEYCLOAK_TOKEN_URL`; defaults are the standard ports):
 `node scripts/golden/capture-raw.mjs --example pothole [--example ...] | --all [--check]`.
 
-Set `DOCKER_HEAVY_LOCK` (or `DOCKER_ALT_LOCK` with `--alt`) to a mutex directory to serialize heavy Docker use; the lock is released between examples. Output is byte-identical on either slot.
+Set `DOCKER_HEAVY_LOCK` to a mutex directory to serialize heavy Docker use on the standard slot. With `--alt` the lock is `DOCKER_ALT_LOCK`, which defaults to `${TMPDIR:-/tmp}/civic-os-golden-alt.lock`, so two `--alt` captures never share the +30000 ports. Either lock is released between examples. The alt project, `sdk-golden-alt-<example>`, is not the e2e harness's `sdk-alt-<example>` (`E2E_STACK=alt`), so a capture's teardown cannot remove the harness's stack, nor the other way round. Output is byte-identical on either slot.
 
 First-time init of an example takes several minutes under amd64 emulation; the script boots postgres alone and polls it because compose's own dependency wait gives up too early.
 
@@ -38,6 +38,6 @@ Verified by capturing every example twice and re-booting fresh stacks (pothole t
 
 ## Provenance
 
-`meta.json` records how the fixtures were normalized (endpoints, masks, ordering, redactions, variants), never when or from which tree they were taken: a capture time and tree hashes changed on every recapture and filled release PRs with noise. `git log tests/golden/raw/<example>` dates a capture, and the nightly `capture-all.sh --check` on all 8 examples is the staleness gate. `--check` compares every file, `meta.json` included, byte for byte.
+`meta.json` records how the fixtures were normalized (endpoints, masks, ordering, redactions, variants), never when or from which tree they were taken: a capture time and tree hashes changed on every recapture and filled release PRs with noise. `git log tests/golden/raw/<example>` dates a capture, and the full-stack workflow's `capture-all.sh --check` on all 8 examples (every PR and every night) is the staleness gate. `--check` compares every file, `meta.json` included, byte for byte.
 
 To keep the stack small only `postgres`, `postgrest` and `keycloak` are started; the worker, MinIO, Inbucket, Swagger and MCP containers play no part in the metadata contract. The script passes a temp `--env-file` with `POSTGRES_DB`/`POSTGRES_PASSWORD` to compose; any `.env` in the example directory is neither read nor modified (`.env.example` is not copied because several contain unquoted `SMTP_FROM` lines that compose cannot parse). `KEEP_UP=1` leaves the stack up and keeps holding the lock.
