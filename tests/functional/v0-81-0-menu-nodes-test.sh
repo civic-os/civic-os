@@ -453,9 +453,13 @@ BEGIN
   PERFORM public.save_menu_tree('[
     {"node_key":"mt_gf_step3","node_kind":"heading","display_name":"Same name","sort_order":1},
     {"node_key":"mt_gf_step2","node_kind":"entity","target_key":"mt_gf_step2","parent_node_key":"mt_gf_step3","sort_order":1}]'::jsonb);
-  r := public.add_guided_form_step('mt_gf', 'step_three', 'Step three', 3, 'mt_gf_step3', 'parent_id');
-  ASSERT NOT (r->>'success')::boolean AND r->>'message' LIKE '%used by a heading%',
-    'a step whose table name is a heading key is refused, got ' || r::text;
+  -- since v0.90.0 the refusal raises 23505
+  BEGIN
+    r := public.add_guided_form_step('mt_gf', 'step_three', 'Step three', 3, 'mt_gf_step3', 'parent_id');
+    RAISE EXCEPTION 'a step whose table name is a heading key must be refused, got %', r USING ERRCODE = 'P0004';
+  EXCEPTION WHEN unique_violation THEN
+    ASSERT SQLERRM LIKE '%used by a heading%', 'heading conflict message, got ' || SQLERRM;
+  END;
   ASSERT NOT EXISTS (SELECT 1 FROM metadata.guided_form_steps WHERE step_key = 'step_three'), 'the refused step is not stored';
   ASSERT NOT (SELECT is_hidden FROM metadata.menu_nodes WHERE node_key = 'mt_gf_step3'), 'the heading stays visible';
 
