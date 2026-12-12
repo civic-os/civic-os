@@ -2331,7 +2331,6 @@ The framework manages `guided_form_status_id` (draft → complete → submitted)
 -- 1. Register the guided form
 SELECT register_guided_form(
     'permit_application'::name,
-    'Permit Application'::varchar,
     'permit_applications'::name,
     'Multi-step building permit application'::text,
     'notify_permit_submitted'::name,           -- on_submit_rpc (optional)
@@ -2358,6 +2357,19 @@ VALUES
 SELECT metadata.rebuild_guided_form_constraints('permit_applications');
 SELECT metadata.rebuild_guided_form_constraints('permit_site_info');
 ```
+
+**Setup errors (v0.90.0):** `register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()` and `rebuild_guided_form_triggers()` raise when they cannot do their job, so a script run with `psql -v ON_ERROR_STOP=1` stops at the call that failed, and the call changes nothing. Success still returns `{"success": true, ...}` with the same keys as before. Over PostgREST each SQLSTATE becomes its usual status:
+
+| SQLSTATE | HTTP | Raised when |
+|---|---|---|
+| `42501` | 403 | The caller is not an admin (admin JWT or the deployment role). `add_guided_form_step_condition()` runs with the caller's rights and only the deployment role can write conditions, so API callers get it there too. |
+| `42P01` | 404 | The parent table (`register_guided_form`) or step table (`add_guided_form_step`) does not exist. |
+| `22023` | 400 | Other bad input: no ownership column, a parent primary key that is missing or not `BIGINT`, an unknown form or step, a condition on step zero. |
+| `23505` | 409 | The form key exists; the step key or step order is already used in the form (the message names the step holding the order); a menu heading uses the step table's name as its key. |
+
+Any other error, such as a condition's `CHECK` violation or a failing `CREATE POLICY`, is raised as itself.
+
+**Upgrading to v0.90.0:** before, these functions caught every error and returned `{"success": false, "message": ...}`, which a bare `SELECT` ignores: a refused step was undone (row level security included) while the script carried on. Scripts that already check the result keep working. A script that branched on `success = false` must catch the error instead (`BEGIN ... EXCEPTION WHEN unique_violation THEN ... END` in a `DO` block). A script that re-runs a setup call for a form or step that exists now stops at it: guard the call, or run setup once. `rebuild_guided_form_triggers()` now refuses non-admins; before, any signed-in user could call it.
 
 **Auto-submit on all skipped:**
 ```sql
