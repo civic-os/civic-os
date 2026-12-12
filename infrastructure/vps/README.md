@@ -237,7 +237,7 @@ Use this role's connection string in your MCP server configuration. The role has
 Read-only grants do not stop a login role from creating temporary tables, which is enough to exploit CVE-2026-6460: PostgreSQL grants `TEMPORARY` on every database to `PUBLIC`. Since v0.91.0 the migrations revoke it on the Civic OS database. As a superuser, revoke it on the other databases the role can connect to (the v0.91.0 deploy prints a notice naming them), and never grant `TEMPORARY` to this role:
 
 ```sql
-REVOKE TEMPORARY ON DATABASE postgres, template_postgis FROM PUBLIC;
+REVOKE TEMPORARY ON DATABASE postgres FROM PUBLIC;   -- add each other database the notice names
 ```
 
 See `docs/notes/CVE_2026_6460_RESPONSE.md`.

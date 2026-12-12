@@ -47,13 +47,28 @@ The new image changes two things the data directory does not follow on its own:
 
 Steps:
 
-1. **Snapshot** the volume or take a `pg_dump`. Plan a maintenance window: `REINDEX DATABASE` locks each table while it rebuilds its indexes.
-2. **Pull and restart** on the new image. For the examples, `docker compose build --pull postgres && docker compose up -d postgres`; for a compose file that names the image, `docker compose pull postgres && docker compose up -d postgres`.
-3. **Update PostGIS** in each database that has it, as a superuser:
+1. **Stop the application** (PostgREST, the workers, the MCP server, the frontend) so nothing writes until step 4 is done: on the Debian image a write between the restart and the reindex can land in an index sorted by the old rules, and a unique index can then accept a duplicate that makes its `REINDEX` fail. Then **snapshot** the volume or take a `pg_dump`. `REINDEX DATABASE` locks each table while it rebuilds its indexes.
+2. **Pull and restart `postgres` alone** on the new image. For the examples, `docker compose build --pull postgres && docker compose up -d --no-deps postgres`; for a compose file that names the image, `docker compose pull postgres && docker compose up -d --no-deps postgres`.
+3. **Update PostGIS** in each database, as a superuser. Civic OS installs PostGIS in schema `postgis`, but a managed database or an older install may have it in `public`, so this finds the schema, and does nothing where PostGIS is absent:
 
    ```sql
-   SELECT postgis.postgis_extensions_upgrade();   -- schema-qualified: Civic OS installs PostGIS in "postgis"
-   SELECT postgis.postgis_full_version();         -- no "need upgrade" or "procs from" warnings
+   DO $$
+   DECLARE
+     v_schema name;
+     v_result text;
+   BEGIN
+     SELECT n.nspname INTO v_schema
+       FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+      WHERE e.extname = 'postgis';
+     IF v_schema IS NULL THEN
+       RAISE NOTICE '%: no PostGIS', current_database();
+       RETURN;
+     END IF;
+     EXECUTE format('SELECT %I.postgis_extensions_upgrade()', v_schema) INTO v_result;
+     RAISE NOTICE '%: %', current_database(), v_result;
+     EXECUTE format('SELECT %I.postgis_full_version()', v_schema) INTO v_result;
+     RAISE NOTICE '%', v_result;   -- no "need upgrade" or "procs from" warnings
+   END $$;
    ```
 
 4. **Debian image only: reindex.** List the databases whose recorded collation version differs from the library's:
@@ -65,18 +80,22 @@ Steps:
       AND datcollversion IS DISTINCT FROM pg_database_collation_actual_version(oid);
    ```
 
-   Connected to each one in turn (`civic_os_db`, `postgres`, `template1`, and `template_postgis` if listed):
+   Connected to each one in turn (`civic_os_db`, `postgres`, `template1`, and `template_postgis` if listed), as a superuser or the database owner:
 
    ```sql
    REINDEX DATABASE civic_os_db;                       -- the name of the database you are connected to
    ALTER DATABASE civic_os_db REFRESH COLLATION VERSION;
    ```
 
-   `template0` accepts no connections and records no version; leave it. Rerun the query: it should return no rows.
+   Refresh only after the reindex succeeds: the refresh only records that the indexes match the library, and silences the warning whether they do or not. If `REINDEX` fails on a unique index (rows that were distinct under the old rules are equal under the new ones), fix or delete the duplicates it names and rerun it. Use plain `REINDEX`, not `CONCURRENTLY`: the application is stopped, and the plain form is faster.
 
-**Managed databases.** The provider applies the minor update and replaces the PostGIS binaries, but does not run step 3: `SELECT extversion FROM pg_extension WHERE extname = 'postgis'` stays at the version installed first. Compare it with `postgis.postgis_lib_version()` and with `default_version` in `pg_available_extensions`, and run `postgis_extensions_upgrade()` in each database on a fork or a staging copy first: it moves to `default_version`, which can be newer than the loaded library (in December 2026 a DigitalOcean PostgreSQL 17.12 cluster reported library 3.5.7, catalog 3.5.0 and 3.6.4 available). The provider handles collation on its own image.
+   `REINDEX DATABASE` rebuilds every user index but no system catalog index (PostgreSQL 16 and later); the catalogs index only `C`-collated or non-text columns, which a glibc change does not affect. Indexes are the only thing it fixes: a range-partitioned table with a text partition key, or a `CHECK` constraint that compares text with `<` or `>`, can still hold rows the new rules place differently. Core has neither; check instance tables that do. `template0` accepts no connections and records no collation version (checked on 17.12 initdb); leave it. Rerun the query: it should return no rows.
 
-**Rehearsal (2026-12-12).** On the pothole example with generated data, a volume created on `17-3.5` and started on the new image showed the mismatch warning, PostGIS 3.7.0 binaries over a 3.5.2 catalog, and working spatial queries. After the steps, `postgis_full_version()` was clean, all three connectable databases recorded collation 2.41 (`REINDEX` took 2 s on `civic_os_db`), `amcheck`'s `bt_index_check(index, true)` passed on all 260 B-tree indexes, and PostgREST served anonymous and signed-in reads, sorted text and geography columns included. On Alpine, `17-3.5-alpine` (17.11, PostGIS 3.5.7) to `17-3.7-alpine` needed only step 3.
+5. **Start the application** and run migrations as usual.
+
+**Managed databases.** The provider applies the minor update and replaces the PostGIS binaries, but does not run step 3: `SELECT extversion FROM pg_extension WHERE extname = 'postgis'` stays at the version installed first. Compare it with `postgis_lib_version()` and with `default_version` in `pg_available_extensions` (schema-qualify the call where PostGIS lives), and run step 3 on a fork or a staging copy first: it moves to `default_version`, which can be newer than the loaded library (in December 2026 a DigitalOcean PostgreSQL 17.12 cluster reported library 3.5.7, catalog 3.5.0 and 3.6.4 available). If the provider's admin role cannot update the extension, the provider's support can. The provider handles collation on its own image.
+
+**Rehearsal (2026-12-12).** On the pothole example with generated data, a volume created on `17-3.5` and started on the new image showed the mismatch warning, PostGIS 3.7.0 binaries over a 3.5.2 catalog, and working spatial queries. After the steps, `postgis_full_version()` was clean, all three connectable databases recorded collation 2.41 (`REINDEX` took 2 s on `civic_os_db`), `amcheck`'s `bt_index_check(index, true)` passed on all 260 B-tree indexes, and PostgREST served anonymous and signed-in reads, sorted text and geography columns included. On Alpine, `17-3.5-alpine` (17.11, PostGIS 3.5.7) to `17-3.7-alpine` needed only step 3. The schema-finding block in step 3 was run on a database with PostGIS in `postgis`, one with it in `public`, and one without it. A `REINDEX DATABASE` on 17.12 left catalog index files unchanged and rebuilt user indexes, and no catalog index covers a column with a collation other than `C`.
 
 ## The Hardening: v0.91.0
 
