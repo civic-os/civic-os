@@ -11,7 +11,7 @@
 -- and the script carried on. Now each failure raises with a SQLSTATE, which stops a script run with
 -- ON_ERROR_STOP and rolls back what the call did:
 --
---   42501  admin access required (PostgREST 403)
+--   42501  admin access required (PostgREST 401: check_jwt sets the role, so PostgREST sees the anon role)
 --   42P01  the parent or step table does not exist (404)
 --   22023  other bad input: no ownership column, a parent PK that is missing or not BIGINT, an
 --          unknown form or step, a condition on step zero (400)
