@@ -365,12 +365,14 @@ export class EditRecurringTimeSlotComponent implements ControlValueAccessor, Val
   // Event handlers
   onStartChange(value: string): void {
     this.startDateTime.set(value);
+    this.previewError.set(null);
     this.emitChange();
     this.onTouched();
   }
 
   onEndChange(value: string): void {
     this.endDateTime.set(value);
+    this.previewError.set(null);
     this.emitChange();
     this.onTouched();
   }

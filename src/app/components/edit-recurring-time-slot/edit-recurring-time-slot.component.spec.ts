@@ -181,6 +181,16 @@ describe('EditRecurringTimeSlotComponent', () => {
 
             expect(component.previewError()).toBeNull();
         });
+
+        it('clears the error when the start or end changes', () => {
+            component.previewError.set('error.recurrence_rule_unreadable');
+            component.onStartChange('2027-03-10T18:00');
+            expect(component.previewError()).toBeNull();
+
+            component.previewError.set('error.recurrence_rule_unreadable');
+            component.onEndChange('2027-03-10T19:00');
+            expect(component.previewError()).toBeNull();
+        });
     });
 
     describe('writeValue', () => {

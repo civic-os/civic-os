@@ -114,20 +114,22 @@ func TestRecurringSweep_NeverQueuesThePast(t *testing.T) {
 	}
 }
 
-func TestRecurringSweep_StartsAtExpandedUntilWhenLater(t *testing.T) {
+func TestRecurringSweep_FillsAGapBelowExpandedUntil(t *testing.T) {
+	// expand_series_instances raised expanded_until to 03-31 when it queued its
+	// job, which then failed for good after creating 03-10: the sweep starts today
 	s := detroitSeries(1, "FREQ=WEEKLY;BYDAY=WE", time.Date(2027, 1, 6, 18, 0, 0, 0, time.UTC))
 	s.ExpandedUntil = datePtr("2027-03-31")
-	existing := map[string]bool{"2027-03-10": true, "2027-03-17": true, "2027-03-24": true, "2027-03-31": true}
+	existing := map[string]bool{"2027-03-10": true}
 	c := newTestSweep(&fakeSweepDB{}, &fakeInserter{}, expansionConfig{HorizonDays: 30, MaxDays: 30})
 
 	plan, _, err := c.planSweep(s, existing)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !plan.From.Equal(date("2027-03-31")) || !plan.Until.Equal(date("2027-04-09")) {
-		t.Fatalf("window %v..%v, want 2027-03-31..2027-04-09", plan.From, plan.Until)
+	if !plan.From.Equal(date("2027-03-10")) || !plan.Until.Equal(date("2027-04-09")) {
+		t.Fatalf("window %v..%v, want 2027-03-10..2027-04-09", plan.From, plan.Until)
 	}
-	assertDates(t, plan.Dates, []string{"2027-04-07"})
+	assertDates(t, plan.Dates, []string{"2027-03-17", "2027-03-24", "2027-03-31", "2027-04-07"})
 }
 
 func TestRecurringSweep_SkipsDatesWithAnInstanceRow(t *testing.T) {

@@ -6,7 +6,8 @@
 # to its end, at most RECURRING_SERIES_MAX_DAYS ahead, and an open-ended one to
 # RECURRING_SERIES_HORIZON_DAYS ahead; every RECURRING_SWEEP_INTERVAL its
 # RecurringSweepCron queues an expansion for any active series missing dates
-# between the later of today and expanded_until, and that target.
+# between today and that target (whatever expanded_until says: a job that failed
+# for good leaves rows missing below it).
 # `consolidated-worker recurring-sweep [--dry-run]` runs one sweep.
 #
 # Covers (each against a live worker):
@@ -139,8 +140,10 @@ unexpand "$A" "i.occurrence_date = '$PAST'"
 CANCEL_ID=$(q "select entity_id from metadata.time_slot_instances where series_id=$A and occurrence_date='$CANCELLED'")
 R=$(rpc "$ADMIN_TOKEN" cancel_series_occurrence "{\"p_entity_table\":\"reservation_requests\",\"p_entity_id\":$CANCEL_ID,\"p_reason\":\"sweep test\"}")
 check "testadmin cancels a future occurrence (delete is admin-only here)" "200" "${R%% *}"
+# As when expand_series_instances raised expanded_until and its job then failed:
+# the rows stop at STALL, expanded_until still says LAST
 unexpand "$A" "i.occurrence_date > '$STALL'"
-q "update metadata.time_slot_series set expanded_until='$STALL' where id=$A" >/dev/null
+check "  expanded_until still says the last date" "$LAST" "$(q "select expanded_until from metadata.time_slot_series where id=$A")"
 check "the stalled series keeps 29 rows (one cancelled)" "29" "$(count "$A")"
 MISSING_A=$(q "select string_agg(d::date::text, ' ' order by d) from generate_series('$STALL'::date + 7, '$LAST'::date, interval '7 days') d")
 
@@ -173,7 +176,7 @@ check "the first sweep queues the stalled series" "series $A: queued 10 date(s)"
 sweep "$WORKER_SERVICE" ./consolidated-worker recurring-sweep
 check "a second sweep finds it already queued" "series $A: already queued 10 date(s)" "$(sweep_lines | grep "^series $A:" | cut -d: -f1-2 | sed 's/ [0-9-]*\.\.[0-9-]*$//')"
 check "  one job row for the two sweeps" "$((A_JOBS + 1))" "$(jobs_for "$A")"
-check "  it starts at expanded_until, the later of it and today" "$STALL" \
+check "  it starts today, below expanded_until" "$TODAY" \
   "$(q "select (args->>'from')::timestamptz at time zone 'UTC' from metadata.river_job where kind='expand_recurring_series' and args->>'series_id'='$A' order by id desc limit 1" | cut -c1-10)"
 compose start "$WORKER_SERVICE" >/dev/null 2>&1
 wait_done "$A"; check "the worker runs it" "0" "$?"
