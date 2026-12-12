@@ -7,14 +7,18 @@
 #
 #   scripts/golden/capture-all.sh [--alt] [--check] [example ...]     (default: all examples)
 #
-#   --alt   run on the ALT Docker slot: project sdk-alt-<example>, no container_names, all host
-#           ports shifted +30000 via a generated override (scripts/golden/alt-ports-override.mjs).
-#           Output is byte-identical to a standard-slot capture.
+#   --alt   run on the ALT Docker slot: project sdk-golden-alt-<example>, no container_names, all
+#           host ports shifted +30000 via a generated override (scripts/golden/alt-ports-override.mjs).
+#           Output is byte-identical to a standard-slot capture. The project is not the e2e
+#           harness's sdk-alt-<example> (E2E_STACK=alt, +10000 ports, its own lock), so neither
+#           tears the other's stack down.
 #
 # Env:
-#   DOCKER_HEAVY_LOCK / DOCKER_ALT_LOCK  optional lock dir (mkdir-style mutex). When set, it is acquired
-#                      around each example's boot/capture/teardown and released between
-#                      examples so other Docker users can interleave.
+#   DOCKER_HEAVY_LOCK / DOCKER_ALT_LOCK  lock dir (mkdir-style mutex), acquired around each
+#                      example's boot/capture/teardown and released between examples so other
+#                      Docker users can interleave. DOCKER_HEAVY_LOCK is optional (unset: no lock);
+#                      DOCKER_ALT_LOCK defaults to ${TMPDIR:-/tmp}/civic-os-golden-alt.lock, so two
+#                      --alt captures on the same +30000 ports wait for each other.
 #   KEEP_UP=1          leave the stack running after capture (debugging); the lock stays held with it
 #
 # Only postgres, postgrest and keycloak are started: they are all the metadata contract needs.
@@ -35,11 +39,14 @@ done
 [ ${#EXAMPLES[@]} -eq 0 ] && EXAMPLES=("${ALL_EXAMPLES[@]}")
 
 # Lock dir: DOCKER_HEAVY_LOCK (standard slot) or, with --alt, DOCKER_ALT_LOCK.
-if [ "$ALT" = 1 ]; then LOCK="${DOCKER_ALT_LOCK:-}"; else LOCK="${DOCKER_HEAVY_LOCK:-}"; fi
+if [ "$ALT" = 1 ]; then LOCK="${DOCKER_ALT_LOCK:-${TMPDIR:-/tmp}/civic-os-golden-alt.lock}"; else LOCK="${DOCKER_HEAVY_LOCK:-}"; fi
 HELD=0
 acquire() {
   [ -z "$LOCK" ] && return 0
-  until mkdir "$LOCK" 2>/dev/null; do sleep 20; done
+  until mkdir "$LOCK" 2>/dev/null; do
+    echo "waiting for lock $LOCK (held by: $(cat "$LOCK/owner" 2>/dev/null || echo unknown))" >&2
+    sleep 20
+  done
   echo "golden-capture $(date -u +%FT%TZ)" > "$LOCK/owner"
   HELD=1
 }
@@ -88,7 +95,7 @@ for ex in "${EXAMPLES[@]}"; do
   export ENV_FILE="$ENVFILE"
 
   if [ "$ALT" = 1 ]; then
-    PROJECT="sdk-alt-$ex"
+    PROJECT="sdk-golden-alt-$ex"
     OVERRIDE="$(mktemp -t "golden-alt-$ex.XXXXXX")"
     node "$ROOT/scripts/golden/alt-ports-override.mjs" "$ex" > "$OVERRIDE"
     DC=(docker compose --env-file "$ENVFILE" -p "$PROJECT" -f docker-compose.yml -f "$OVERRIDE")

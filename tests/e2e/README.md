@@ -124,6 +124,11 @@ E2E_STACK=alt tests/e2e/run-integrity.sh                  # both examples, one a
 | Outputs | `.artifacts/<example>/` | `.artifacts/alt/<example>/` | `.artifacts/alt2/<example>/` |
 | `--visual-base` worktree | the base path | the base path plus `-alt` | the base path plus `-alt2` |
 
+The raw golden capture's `--alt` slot (`scripts/golden/capture-all.sh --alt`)
+is a fourth lane: project `sdk-golden-alt-<example>`, every port +30000, lock
+`DOCKER_ALT_LOCK` (default `$TMPDIR/civic-os-golden-alt.lock`). It shares no
+project, port or lock with the three above, so it can run beside any of them.
+
 On every run the runner resolves the example's compose file
 (`docker compose config --format json`, under the alt project name) and
 writes `alt-stack/compose.json` with `lib/cli.mjs alt-stack`. That file
