@@ -93,6 +93,9 @@ export class GeoPointMapComponent implements AfterViewInit, OnDestroy {
 
   // Spoken confirmation after "Use map center", read by the sr-only role="status" region
   public locationAnnouncement = signal<string>('');
+  // Translation key of a failed "Use My Location", shown in the role="alert" region. A key,
+  // not text, so the message follows a language switch like the rest of the template.
+  public locationErrorKey = signal<string>('');
   // True while the edit map has focus from the keyboard; shows the center crosshair
   public mapKeyboardFocus = signal(false);
   // The page's last input: a key press (true) or a pointer press (false)
@@ -100,6 +103,7 @@ export class GeoPointMapComponent implements AfterViewInit, OnDestroy {
   private readonly onDocumentKeydown = () => { this.lastInputWasKeyboard = true; };
   private readonly onDocumentPointerdown = () => { this.lastInputWasKeyboard = false; };
   private announcementTimer?: number;
+  private locationErrorTimer?: number;
 
   private themeService = inject(ThemeService);
   private configService = inject(ConfigService);
@@ -170,6 +174,9 @@ export class GeoPointMapComponent implements AfterViewInit, OnDestroy {
     this.pendingAnimations = [];
     if (this.announcementTimer !== undefined) {
       clearTimeout(this.announcementTimer);
+    }
+    if (this.locationErrorTimer !== undefined) {
+      clearTimeout(this.locationErrorTimer);
     }
     document.removeEventListener('keydown', this.onDocumentKeydown, true);
     document.removeEventListener('pointerdown', this.onDocumentPointerdown, true);
@@ -459,8 +466,9 @@ export class GeoPointMapComponent implements AfterViewInit, OnDestroy {
     this.currentLng = lng;
 
     // A click, drag or typed coordinates make "Location set to …" stale; useMapCenter()
-    // announces again after this returns.
+    // announces again after this returns. Any location also resolves a location error.
     this.clearAnnouncement();
+    this.clearLocationError();
 
     // Keep the coordinate fallback inputs in sync (map click, marker drag,
     // Use My Location) — but not while the change originated from the inputs,
@@ -497,12 +505,34 @@ export class GeoPointMapComponent implements AfterViewInit, OnDestroy {
         },
         (error) => {
           console.error('Error getting location:', error);
-          alert('Unable to get your location. Please check your browser permissions.');
+          this.showLocationError('a11y.location_unavailable');
         }
       );
     } else {
-      alert('Geolocation is not supported by your browser.');
+      this.showLocationError('a11y.location_unsupported');
     }
+  }
+
+  /**
+   * Shows a failed "Use My Location" inline, in the role="alert" region below the buttons.
+   * As with announce(), the region is emptied first and filled again a moment later, so a
+   * second press that fails the same way is announced again.
+   */
+  private showLocationError(key: string): void {
+    this.clearLocationError();
+    this.locationErrorTimer = window.setTimeout(() => {
+      this.locationErrorTimer = undefined;
+      this.locationErrorKey.set(key);
+    }, GeoPointMapComponent.ANNOUNCE_DELAY_MS);
+  }
+
+  /** Empties the error region and drops a pending error. */
+  private clearLocationError(): void {
+    if (this.locationErrorTimer !== undefined) {
+      clearTimeout(this.locationErrorTimer);
+      this.locationErrorTimer = undefined;
+    }
+    this.locationErrorKey.set('');
   }
 
   /**

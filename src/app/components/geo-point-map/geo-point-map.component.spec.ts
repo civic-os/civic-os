@@ -358,7 +358,7 @@ describe('GeoPointMapComponent', () => {
             expect(component['setLocation']).toHaveBeenCalledWith(40.7128, -74.0060);
         });
 
-        it('should handle geolocation errors gracefully', () => {
+        it('shows a translated inline error, not an alert(), when the request fails', async () => {
             const mockGeolocation = {
                 getCurrentPosition: (_success: any, error: any) => {
                     error({ code: 1, message: 'Permission denied' });
@@ -367,21 +367,25 @@ describe('GeoPointMapComponent', () => {
 
             vi.spyOn(navigator, 'geolocation', 'get').mockReturnValue(mockGeolocation as any);
             vi.spyOn(console, 'error').mockReturnValue(undefined);
-            vi.spyOn(window, 'alert').mockReturnValue(undefined);
+            const alertSpy = vi.spyOn(window, 'alert').mockReturnValue(undefined);
 
             component.useCurrentLocation();
+            await advanceTime(100);
 
             expect(console.error).toHaveBeenCalled();
-            expect(window.alert).toHaveBeenCalledWith('Unable to get your location. Please check your browser permissions.');
+            expect(alertSpy).not.toHaveBeenCalled();
+            expect(component.locationErrorKey()).toBe('a11y.location_unavailable');
         });
 
-        it('should show alert when geolocation is not supported', () => {
+        it('shows a translated inline error, not an alert(), when geolocation is not supported', async () => {
             vi.spyOn(navigator, 'geolocation', 'get').mockReturnValue(undefined as any);
-            vi.spyOn(window, 'alert').mockReturnValue(undefined);
+            const alertSpy = vi.spyOn(window, 'alert').mockReturnValue(undefined);
 
             component.useCurrentLocation();
+            await advanceTime(100);
 
-            expect(window.alert).toHaveBeenCalledWith('Geolocation is not supported by your browser.');
+            expect(alertSpy).not.toHaveBeenCalled();
+            expect(component.locationErrorKey()).toBe('a11y.location_unsupported');
         });
     });
 
@@ -1594,6 +1598,114 @@ describe('GeoPointMapComponent Use map center', () => {
             expect(map.hasAttribute('aria-label')).toBe(false);
             expect(map.hasAttribute('aria-describedby')).toBe(false);
             expect(query(`#${component.mapId}-instructions`)).toBeNull();
+        });
+    });
+});
+
+describe('GeoPointMapComponent Use my location errors', () => {
+    useFakeTimeInEachTest();
+
+    let component: GeoPointMapComponent;
+    let fixture: ComponentFixture<GeoPointMapComponent>;
+    let host: HTMLDivElement;
+
+    async function render(mode: 'edit' | 'display'): Promise<void> {
+        await TestBed.configureTestingModule({
+            imports: [GeoPointMapComponent],
+            providers: [provideZonelessChangeDetection(), provideTranslationTesting()]
+        }).compileComponents();
+        fixture = TestBed.createComponent(GeoPointMapComponent);
+        component = fixture.componentInstance;
+        vi.spyOn(component as any, 'initializeMap').mockReturnValue(undefined);
+        fixture.componentRef.setInput('mode', mode);
+        fixture.detectChanges();
+
+        host = document.createElement('div');
+        host.style.width = '200px';
+        host.style.height = '200px';
+        document.body.appendChild(host);
+        component['map'] = L.map(host, { center: [43, -83.5], zoom: 13, maxZoom: 18 });
+    }
+
+    afterEach(() => {
+        fixture.destroy();
+        host.remove();
+    });
+
+    function denyLocation(): void {
+        vi.spyOn(console, 'error').mockReturnValue(undefined);
+        vi.spyOn(navigator, 'geolocation', 'get').mockReturnValue({
+            getCurrentPosition: (_success: any, error: any) => error({ code: 1, message: 'Permission denied' })
+        } as any);
+    }
+
+    function alertText(): string {
+        fixture.detectChanges();
+        return (fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement).textContent!.trim();
+    }
+
+    describe('in edit mode', () => {
+        beforeEach(() => render('edit'));
+
+        it('keeps an empty alert region rendered, so text filled in later is announced', () => {
+            expect(alertText()).toBe('');
+        });
+
+        it('shows the denied message in the alert region', async () => {
+            denyLocation();
+            component.useCurrentLocation();
+            await advanceTime(100);
+
+            expect(alertText()).toBe('Unable to get your location. Please check your browser permissions.');
+        });
+
+        it('shows the unsupported message in the alert region', async () => {
+            vi.spyOn(navigator, 'geolocation', 'get').mockReturnValue(undefined as any);
+            component.useCurrentLocation();
+            await advanceTime(100);
+
+            expect(alertText()).toBe('Geolocation is not supported by your browser.');
+        });
+
+        it('empties and refills the alert region when the same error happens twice', async () => {
+            denyLocation();
+            component.useCurrentLocation();
+            await advanceTime(100);
+            expect(alertText()).not.toBe('');
+
+            component.useCurrentLocation();
+            expect(alertText()).toBe('');
+            await advanceTime(100);
+            expect(alertText()).toBe('Unable to get your location. Please check your browser permissions.');
+        });
+
+        it('clears the error once a location is set another way', async () => {
+            denyLocation();
+            component.useCurrentLocation();
+            await advanceTime(100);
+
+            vi.spyOn(component['map']!, 'getCenter').mockReturnValue(L.latLng(43.0125, -83.6875));
+            component.useMapCenter();
+
+            expect(alertText()).toBe('');
+        });
+
+        it('drops a pending error when the map is destroyed', async () => {
+            denyLocation();
+            component.useCurrentLocation();
+            fixture.destroy();
+            await advanceTime(100);
+
+            expect(component.locationErrorKey()).toBe('');
+        });
+    });
+
+    describe('in display mode', () => {
+        beforeEach(() => render('display'));
+
+        it('renders no alert region', () => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
         });
     });
 });
