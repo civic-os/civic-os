@@ -9,7 +9,8 @@ name: Full stack
 #              tests that need that stack, against the same stack
 #   compare    the request-equivalence harness (--compare) on four examples,
 #              after integrity, so a bad-data run spends no compare minutes;
-#              then the view security guard on that example's database
+#              then the view security guard on that example's database, and
+#              neighborhood-hub's functional tests on its kept stack
 #   leaks      the async leak probe over three app test runs
 #   golden     the raw golden capture check (capture-all.sh --check) on all
 #              eight examples: a fresh boot whose metadata contract must match
@@ -106,11 +107,15 @@ jobs:
               v0-87-0-file-reconcile-test.sh
               v0-88-0-instance-secrets-test.sh
               v0-88-0-signed-file-urls-test.sh
+              v0-39-0-file-admin-test.sh
           - example: community-center
+            # recurring-sweep stops and restarts the worker, so it runs last.
             functional: >-
               v0-78-1-end-series-from-date-test.sh
               recurring-series-split-test.sh
               recurring-dst-agreement-test.sh
+              recurring-until-local-test.sh
+              recurring-sweep-test.sh
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
       EXAMPLE: ${{ matrix.example }}
@@ -144,6 +149,12 @@ jobs:
         # Also after an integrity failure: the stack is kept, and a functional
         # regression should not hide behind it.
         if: ${{ !cancelled() }}
+        env:
+          # Tests that run docker compose themselves (recurring-sweep runs the
+          # worker's sweep subcommand) reach the harness's project and its
+          # pinned values; the runner has no examples/<example>/.env.
+          COMPOSE_PROJECT_NAME: sdk-${{ matrix.example }}
+          COMPOSE_ENV_FILES: ${{ github.workspace }}/tests/e2e/env/${{ matrix.example }}.compose-env
         run: |
           # No stack (compose up failed): one clear error, not a wall of
           # connection refusals from every test.
@@ -189,9 +200,17 @@ jobs:
       fail-fast: false
       matrix:
         example: [pothole, neighborhood-hub, community-center, client-intake]
+        include:
+          # neighborhood-hub has no integrity job, so its functional tests run
+          # here, on the stack compare kept, after the view guard.
+          - example: neighborhood-hub
+            functional: >-
+              neh-access-hardening-test.sh
+              v0-48-0-guided-form-system-test.sh
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
       EXAMPLE: ${{ matrix.example }}
+      FUNCTIONAL: ${{ matrix.functional }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -230,6 +249,22 @@ jobs:
             exit 1
           fi
           tests/functional/view-security-guard-test.sh
+
+      - name: Run the functional tests against the same stack
+        # Also after a compare or guard failure, as in the integrity job.
+        if: ${{ !cancelled() && matrix.functional }}
+        run: |
+          if ! curl -s -o /dev/null --max-time 10 http://localhost:3000/; then
+            echo "::error title=No stack::PostgREST on :3000 is not reachable; the $EXAMPLE stack did not come up, so the functional tests did not run"
+            exit 1
+          fi
+          rc=0
+          for t in $FUNCTIONAL; do
+            echo "::group::$t"
+            bash "tests/functional/$t" || { rc=1; echo "::error title=Functional test failed::$t ($EXAMPLE)"; }
+            echo "::endgroup::"
+          done
+          exit $rc
 
       - name: Upload harness artifacts on failure
         if: failure()

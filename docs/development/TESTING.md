@@ -511,8 +511,8 @@ The shared fixtures are in `testdb_test.go` (`newTestUser`, `insertTransaction`,
 
 | Job | What it runs |
 |---|---|
-| `integrity` (pothole, community-center) | `tests/e2e/run-integrity.sh --example <ex> --keep-stack` on a fresh stack, then that example's full-stack functional tests against the same stack (pothole: `postgrest-api-regression`, `v0-71-0-ical-http-caching`, `v0-76-5-revoke-public-execute`; community-center: `v0-78-1-end-series-from-date`, `recurring-series-split`, `recurring-dst-agreement`) |
-| `compare` (pothole, neighborhood-hub, community-center, client-intake) | `tests/e2e/run-equivalence.sh <ex> --compare --keep-stack` against the recorded baselines, after `integrity`, so a bad-data night spends no compare minutes; then `tests/functional/view-security-guard-test.sh` against that example's kept database, with `examples/<ex>/view-security-allowlist.txt` listing deliberate definer views (all four are empty) |
+| `integrity` (pothole, community-center) | `tests/e2e/run-integrity.sh --example <ex> --keep-stack` on a fresh stack, then that example's full-stack functional tests against the same stack (pothole: `postgrest-api-regression`, `v0-71-0-ical-http-caching`, `v0-76-5-revoke-public-execute`, `v0-87-0-file-reconcile`, `v0-88-0-instance-secrets`, `v0-88-0-signed-file-urls`, `v0-39-0-file-admin`; community-center: `v0-78-1-end-series-from-date`, `recurring-series-split`, `recurring-dst-agreement`, `recurring-until-local`, then `recurring-sweep`, which stops and restarts the worker). The step sets `COMPOSE_PROJECT_NAME` and `COMPOSE_ENV_FILES` to the harness's project and pinned values, so a test that runs `docker compose` itself reaches the same stack |
+| `compare` (pothole, neighborhood-hub, community-center, client-intake) | `tests/e2e/run-equivalence.sh <ex> --compare --keep-stack` against the recorded baselines, after `integrity`, so a bad-data night spends no compare minutes; then `tests/functional/view-security-guard-test.sh` against that example's kept database, with `examples/<ex>/view-security-allowlist.txt` listing deliberate definer views (all four are empty); then, for neighborhood-hub, which has no `integrity` job, its functional tests on the same kept stack (`neh-access-hardening`, `v0-48-0-guided-form-system`) |
 | `leaks` | `npm run test:leaks -- --runs 3` (the async leak probe) |
 | `golden` (all 8 examples) | `scripts/golden/capture-all.sh --check <ex>`: boots postgres, PostgREST and Keycloak, captures the metadata contract for every role and diffs it against `tests/golden/raw` (Golden outputs, below) |
 | `report` | Keeps one tracking issue for `main`'s nights (below) |
@@ -533,7 +533,7 @@ scripts/golden/capture-all.sh --check mottpark          # the golden job (set DO
 
 On a shifted lane, point the functional tests at its ports and container (ALT: `POSTGREST_URL=http://localhost:13000 KEYCLOAK_URL=http://localhost:18082 PGPORT=25432 PG_CONTAINER=postgres_db-alt`). Tear the kept stack down yourself afterwards.
 
-**Adding a functional test.** List it under its example's `functional` entry only once it passes on a fresh stack locally and in the PR run. A test that needs a different stack shape (an env change and a PostgREST restart, S3, another example) needs its own job, not a place in the list.
+**Adding a functional test.** A script that needs only the migrated core schema runs in `test.yml`'s `test-migrations` job, one that reads no database in `angular-tests`, and one that needs an example stack goes under that example's `functional` entry here (`integrity` for pothole and community-center, `compare` for neighborhood-hub), once it passes on a fresh stack locally and in the PR run. Run it after the scripts already listed, so it sees the data they leave. A test that needs a different stack shape (an env change and a PostgREST restart, or an example with no job here) needs its own job, not a place in the list.
 
 ## Best Practices
 
