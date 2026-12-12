@@ -21,7 +21,8 @@
 #
 # It owns its fixtures and is re-runnable. Rows carry the marker below, and are
 # removed at the start of a run and again on exit. Run it against the
-# neighborhood-hub stack only. CI has no such stack, so it is run by hand.
+# neighborhood-hub stack only. CI runs it in the full-stack workflow's compare
+# job for neighborhood-hub, on the stack compare kept.
 # Two things outlast a run: the testuser and testmanager borrowers stay approved,
 # and testnehstaff and the neh_staff realm role stay in Keycloak.
 #

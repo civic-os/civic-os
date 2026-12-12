@@ -9,7 +9,8 @@
 #   ./tests/functional/v0-48-0-guided-form-system-test.sh
 #
 # Prerequisites:
-#   - Docker compose running (neighborhood-hub example)
+#   - Docker compose running (neighborhood-hub example); CI runs it in the
+#     full-stack workflow's compare job for neighborhood-hub
 #   - Keycloak JWT fetched
 #   - jq installed
 # =============================================================================

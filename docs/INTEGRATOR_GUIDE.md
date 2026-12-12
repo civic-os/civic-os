@@ -5522,7 +5522,7 @@ Everything else (filters, sorting, import, export) works as for any foreign key.
 
 Errors from `register_dimension()`: `42501` neither an admin JWT nor the deployment role, or a table outside `public` over the API; `22023` a malformed key, a table or column that does not qualify, or a retired default; `23505` the key is registered for another table, or the table under another key; `23503` the default row does not exist; `23514` an existing parent cycle.
 
-Working examples: `examples/staff-portal/init-scripts/21_sites_dimension.sql` registers the staff portal's `sites` as a flat `site` dimension with a default; `examples/neighborhood-hub/init-scripts/48_neh_tool_category_dimension.sql` turns tool categories into a nested `tool_category` dimension, converting the referencing `INT` column to `BIGINT` and moving values out of the Category system.
+Working examples: `examples/staff-portal/init-scripts/21_sites_dimension.sql` registers the staff portal's `sites` as a flat `site` dimension with a default; `examples/neighborhood-hub/init-scripts/48_neh_tool_category_dimension.sql` turns tool categories into a nested `tool_category` dimension, converting the referencing `INT` column to `BIGINT` and moving values out of the Category system. A dimension's table is an ordinary table: registering it adds no RLS, so give it the policies your other tables have (`49_neh_tool_categories_rls.sql` does this for the example's table, which 48 left with grants only).
 
 Design: `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md` and `docs/notes/IMPACT_REPORTING_DESIGN.md` (Dimensions, Build amendments).
 
