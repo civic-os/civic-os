@@ -127,7 +127,7 @@ jobs:
         env:
           PGPASSWORD: postgres
 
-      - name: Verify public views enforce RLS, infer FKs from output columns, the domain version record, the instance config store and its secret keys, status and category cache versions, dashboard visibility and listing, request locale normalization, the file reconcile functions, signed file URLs, the guided form step lock, and the guided form setup errors
+      - name: Verify public views enforce RLS, infer FKs from output columns, the domain version record, the instance config store and its secret keys, status and category cache versions, dashboard visibility and listing, request locale normalization, the file reconcile functions, signed file URLs, the guided form step lock, the guided form setup errors, and that PUBLIC cannot create temporary objects
         run: |
           ./tests/functional/view-security-guard-test.sh
           ./tests/functional/v0-76-9-view-rls-test.sh
@@ -152,6 +152,7 @@ jobs:
           ./tests/functional/v0-88-0-signed-file-urls-test.sh
           ./tests/functional/v0-89-1-guided-form-step-lock-test.sh
           ./tests/functional/v0-90-0-guided-form-setup-errors-test.sh
+          ./tests/functional/v0-91-0-revoke-public-temp-test.sh
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/civic_os_test
           # no PostgREST or Keycloak in this job; the install path test's API section runs in E2E verification
@@ -316,6 +317,12 @@ jobs:
           EOF
         env:
           PGPASSWORD: doadmin
+
+      - name: Verify the owner revoked TEMPORARY from PUBLIC (as restricted user)
+        # The test switches roles with SET ROLE, so it connects as the superuser; doadmin owns the database and ran the revoke.
+        run: ./tests/functional/v0-91-0-revoke-public-temp-test.sh
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/civic_os_test
 
   # Go Microservices Tests
   go-services-tests:
