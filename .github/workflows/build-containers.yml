@@ -49,7 +49,7 @@ jobs:
             echo "No git tag — using package.json version: $PKG_VERSION"
             VERSION=$PKG_VERSION
           fi
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Using version: $VERSION"
 
           # Verify sub-package versions match (they ship with the same release)
@@ -325,9 +325,9 @@ jobs:
         id: check
         run: |
           if [ -f "docker/mcp-server/Dockerfile" ]; then
-            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
+            echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "MCP server Dockerfile not found, skipping build"
           fi
 
@@ -386,8 +386,8 @@ jobs:
         id: version
         run: |
           VERSION=${GITHUB_REF#refs/tags/v}
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
 
       # --- LLM Release Notes Pipeline ---
 
@@ -398,9 +398,9 @@ jobs:
           DO_INFERENCE_KEY: ${{ secrets.DO_INFERENCE_KEY }}
         run: |
           if [ -n "$DO_INFERENCE_KEY" ]; then
-            echo "enabled=true" >> $GITHUB_OUTPUT
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
-            echo "enabled=false" >> $GITHUB_OUTPUT
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning::DO_INFERENCE_KEY is not set; release notes fall back to the commit list"
           fi
 
@@ -454,7 +454,7 @@ jobs:
           } > release-context.txt
 
           # Safety truncation at 200KB
-          if [ $(wc -c < release-context.txt) -gt 204800 ]; then
+          if [ "$(wc -c < release-context.txt)" -gt 204800 ]; then
             truncate -s 204800 release-context.txt
             echo "(truncated at 200KB)" >> release-context.txt
           fi
@@ -470,7 +470,7 @@ jobs:
           DO_INFERENCE_KEY: ${{ secrets.DO_INFERENCE_KEY }}
         run: |
           VERSION=${{ steps.version.outputs.version }}
-          echo "llm_success=false" >> $GITHUB_OUTPUT
+          echo "llm_success=false" >> "$GITHUB_OUTPUT"
 
           # Build the request in the Anthropic Messages format, which the
           # DigitalOcean serverless inference /v1/messages endpoint accepts.
@@ -537,7 +537,7 @@ jobs:
           # its own paragraph.
           if [ -s ai-release-notes.md ]; then
             echo >> ai-release-notes.md
-            echo "llm_success=true" >> $GITHUB_OUTPUT
+            echo "llm_success=true" >> "$GITHUB_OUTPUT"
             echo "LLM release notes generated ($(jq -c .usage llm-response.json))"
           else
             echo "::warning::LLM returned no text; using the fallback"

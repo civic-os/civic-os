@@ -146,7 +146,7 @@ jobs:
         id: version
         run: |
           VERSION=$(jq -r .version tools/mcp-server/package.json)
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Publishing MCP server version: $VERSION"
 
       - name: Set up Docker Buildx
