@@ -37,6 +37,9 @@ jobs:
       - name: Run frontend entrypoint escaping test (hostile env values, no Docker)
         run: ./tests/functional/frontend-entrypoint-test.sh
 
+      - name: Check the occurrence_date upgrade pre-flight shares the migration's code (no database)
+        run: ./tests/functional/v0-76-9-occurrence-date-preflight-sync-test.sh
+
       # The frontend image is nginx:alpine, whose sed and tr are busybox, not GNU
       - name: Run frontend entrypoint escaping test under busybox (Alpine)
         run: docker run --rm -v "$PWD":/repo:ro -w /repo node:22-alpine sh -c 'apk add -q --no-cache bash && bash tests/functional/frontend-entrypoint-test.sh'
@@ -151,6 +154,22 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/civic_os_test
           # no PostgREST or Keycloak in this job; the install path test's API section runs in E2E verification
           SKIP_API: "1"
+
+      - name: Verify maintenance mode enforcement, the admin escape valve in user management, instance config label translations, the translations cache version, and River unique jobs
+        run: |
+          ./tests/functional/maintenance-mode-test.sh
+          ./tests/functional/v0-80-2-admin-user-management-escape-valve-test.sh
+          ./tests/functional/v0-80-2-instance-config-label-i18n-test.sh
+          ./tests/functional/v0-81-1-translations-cache-version-test.sh
+          ./tests/functional/v0-86-4-river-unique-index-test.sh
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/civic_os_test
+          # maintenance-mode and river-unique-index read the PG* variables instead
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDB: civic_os_test
 
       # The menu tests compare the server's per-caller rows with @civic-os/core's buildMenu, so they need
       # the built package.
