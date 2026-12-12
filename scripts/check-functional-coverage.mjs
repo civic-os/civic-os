@@ -20,11 +20,16 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FUNCTIONAL_DIR = join(ROOT, 'tests', 'functional');
 const WORKFLOW_DIR = join(ROOT, '.github', 'workflows');
 
-/** A workflow's text without its YAML comment lines, so a commented-out script does not count. */
+/**
+ * A workflow's text without comments, so a commented-out script does not count: whole comment
+ * lines, and a trailing comment after whitespace (`run: x # y-test.sh`). `${#arr[@]}` and `"#"`
+ * have no whitespace before the `#`, so they are kept.
+ */
 export function stripComments(text) {
   return text
     .split('\n')
     .filter((line) => !line.trimStart().startsWith('#'))
+    .map((line) => line.replace(/\s#.*$/, ''))
     .join('\n');
 }
 

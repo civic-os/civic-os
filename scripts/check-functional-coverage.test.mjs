@@ -37,6 +37,11 @@ test('a script named only in a comment is not covered', () => {
   assert.ok(!stripComments(workflow).includes('commented-test.sh'));
 });
 
+test('a script named only in a trailing comment is not covered', () => {
+  assert.equal(names('run: ./other.sh # trailing-test.sh is off', 'trailing-test.sh'), false);
+  assert.equal(names('run: echo "${#arr[@]}" ./kept-test.sh', 'kept-test.sh'), true);
+});
+
 test('a name inside a longer name does not count', () => {
   assert.equal(names(workflow, 'test.sh'), false);
   assert.equal(names(workflow, 'her-test.sh'), false);
