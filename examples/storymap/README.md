@@ -118,7 +118,7 @@ docker-compose up -d
 ```
 
 This starts:
-- PostgreSQL 17 with PostGIS 3.5
+- PostgreSQL 17 with PostGIS 3.7
 - PostgREST API
 - Swagger UI (optional, http://localhost:8080)
 

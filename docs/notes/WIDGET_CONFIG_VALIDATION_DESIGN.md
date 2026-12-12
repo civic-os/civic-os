@@ -17,7 +17,7 @@
 | `metadata.translate_widget_config()` | `v0-62-0-dashboard-translations.sql`. Hard-codes translatable paths for three types (`markdown.content`, `nav_buttons.header/description/buttons[].text`, `dashboard_navigation.backward.text/forward.text/chips[].text`). Every other type falls to `ELSE NULL`. |
 | Key filters (v0.80.0) | Value-level semantics (`<column>.status_key`) resolved in the frontend; errors are translated at render (`dashboard.filter_unknown_key`). Shape validation never sees them. |
 | Instance Management MCP | `add_widget` plans per-type validation, but only for calls through that server. |
-| Database | `postgis/postgis:17-3.5` plus Sqitch (`docker/dev-postgres`); no JSON Schema extension. Production targets include managed Postgres. |
+| Database | `postgis/postgis:17-3.7` plus Sqitch (`docker/dev-postgres`); no JSON Schema extension. Production targets include managed Postgres. |
 
 Authors who bypass any single layer: hand-written SQL (every instance today), LLM-generated SQL (Schema Assistant), deployment scripts outside this repo, and future UI. Only the database sees all of them.
 

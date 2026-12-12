@@ -17,7 +17,7 @@ A meta-application framework that automatically generates CRUD (Create, Read, Up
 
 - **Frontend**: Angular 22 (with Signals and standalone components)
 - **Backend**: PostgREST API (auto-generated REST API from PostgreSQL)
-- **Database**: PostgreSQL 17 with PostGIS 3.5
+- **Database**: PostgreSQL 17 with PostGIS 3.7
 - **Authentication**: Keycloak (OAuth2/OIDC)
 - **Styling**: Tailwind CSS + DaisyUI (with theme support)
 - **Maps**: Leaflet.js for GeoPoint fields

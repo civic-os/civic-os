@@ -201,13 +201,15 @@ Validation-aware (respects `metadata.validations`). Each example has its own `mo
 
 ## Database Setup
 
-Docker Compose runs PostgreSQL 17 with PostGIS 3.5 and PostgREST locally with Keycloak authentication. The development environment uses **Sqitch migrations** (same as production) to set up the core Civic OS schema, ensuring dev/prod parity.
+Docker Compose runs PostgreSQL 17 with PostGIS 3.7 and PostgREST locally with Keycloak authentication. The development environment uses **Sqitch migrations** (same as production) to set up the core Civic OS schema, ensuring dev/prod parity.
 
 **Migration Flow**: On first `docker-compose up`, the Postgres container runs Sqitch migrations then example-specific init scripts automatically. See `postgres/migrations/README.md` for architecture details.
 
 **Important**: Schema changes should be made via migrations (see Database Migrations section below). To apply new migrations, recreate the database (`docker-compose down -v && docker-compose up -d`) or run migrations manually via the migrations container.
 
 **PostgREST + Keycloak JWK**: PostgREST uses a custom Docker image (`docker/postgrest/Dockerfile`) that automatically fetches Keycloak's JWKS on startup — no manual steps needed. PostgREST depends on `keycloak: service_healthy` so the signing keys are available when the entrypoint runs. Just `docker compose up -d --build`.
+
+**PostgreSQL Image** (v0.91.0): `docker/dev-postgres` and CI build on `postgis/postgis:17-3.7` (PostgreSQL 17.12, Debian 13) and `docker-compose.prod.yml` uses `17-3.7-alpine`, for the CVE-2026-6460 fix; the `17-3.5` tags are frozen at 17.5. An existing volume keeps working but needs `postgis.postgis_extensions_upgrade()` in each database and, on the Debian image only (glibc 2.31 → 2.41), `REINDEX DATABASE` plus `REFRESH COLLATION VERSION` in each connectable database. Managed databases get the binaries from the provider but not the extension update. See `docs/notes/CVE_2026_6460_RESPONSE.md` (Upgrading an Existing Database).
 
 **PostGIS**: Installed in dedicated `postgis` schema (not `public`) to keep the public schema clean. Functions accessible via `search_path`. Use schema-qualified references: `postgis.geography(Point, 4326)` and `postgis.ST_AsText()`.
 
@@ -236,7 +238,7 @@ Use templates in `postgres/migrations/templates/` as starting points for common 
 
 **Function Security** (v0.76.5+): All non-anonymous functions have PUBLIC EXECUTE revoked; `ALTER DEFAULT PRIVILEGES` prevents regression. New migrations must `REVOKE EXECUTE ... FROM PUBLIC` (not `FROM web_anon`, which is a no-op). SECURITY DEFINER functions must include in-body authorization guards. See `docs/notes/SECURITY_DEFINER_AUDIT_2026-10.md` for the full audit, `docs/INTEGRATOR_GUIDE.md` (Securing RPC Functions) for the integrator rules, and `postgres/migrations/templates/add_rpc_function.sql` for the corrected template.
 
-**Database Privileges** (v0.91.0): Core revokes `TEMPORARY` on the Civic OS database from `PUBLIC` (CVE-2026-6460 hardening; the fix is a PostgreSQL minor upgrade), so only the owner and superusers create temporary objects. The deploy fails with a hint when the deploying role cannot revoke it, and prints a notice naming other databases where `PUBLIC` still holds it, for the operator to revoke. Never grant `TEMPORARY` back to `PUBLIC`, an API role or a read-only role. CI runs `tests/functional/v0-91-0-revoke-public-temp-test.sh`. See `docs/notes/CVE_2026_6460_RESPONSE.md`.
+**Database Privileges** (v0.91.0): Core revokes `TEMPORARY` on the Civic OS database from `PUBLIC` (CVE-2026-6460 hardening; the fix, PostgreSQL 17.12, is the image change above), so only the owner and superusers create temporary objects. The deploy fails with a hint when the deploying role cannot revoke it, and prints a notice naming other databases where `PUBLIC` still holds it, for the operator to revoke. Never grant `TEMPORARY` back to `PUBLIC`, an API role or a read-only role. CI runs `tests/functional/v0-91-0-revoke-public-temp-test.sh`. See `docs/notes/CVE_2026_6460_RESPONSE.md`.
 
 **Future Direction**: Declarative schema management deferred to v1.0 milestone. See `docs/notes/DECLARATIVE_SCHEMA_MANAGEMENT.md`.
 
