@@ -528,7 +528,7 @@ The default configuration should work out of the box, but review these sections:
 #### PostgreSQL Service
 ```yaml
 postgres:
-  image: postgis/postgis:17-3.5-alpine
+  image: postgis/postgis:17-3.7-alpine
   platform: linux/amd64
   container_name: postgres_db  # Change if running multiple instances
   ports:
@@ -744,7 +744,7 @@ docker-compose ps
 Expected output:
 ```
 NAME                  IMAGE                          STATUS
-postgres_db           postgis/postgis:17-3.5-alpine  Up (healthy)
+postgres_db           postgis/postgis:17-3.7-alpine  Up (healthy)
 postgrest_api         postgrest/postgrest:latest     Up
 swagger_ui            swaggerapi/swagger-ui          Up
 s3_local              rustfs/rustfs:1.0.4           Up (healthy)

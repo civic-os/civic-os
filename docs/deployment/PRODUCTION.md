@@ -481,7 +481,7 @@ spec:
     spec:
       containers:
       - name: postgres
-        image: postgis/postgis:17-3.5-alpine
+        image: postgis/postgis:17-3.7-alpine
         env:
         - name: POSTGRES_DB
           value: civic_os_prod
@@ -871,6 +871,17 @@ docker-compose -f docker-compose.prod.yml up migrations
 # 4. Restart application services
 docker-compose -f docker-compose.prod.yml up -d postgrest frontend
 ```
+
+#### Upgrading to v0.91.0 (PostgreSQL 17.12, CVE-2026-6460)
+
+The database image moves from `postgis/postgis:17-3.5-alpine` (PostgreSQL 17.11) to `17-3.7-alpine` (17.12, PostGIS 3.7), which fixes CVE-2026-6460, and migration `v0-91-0-revoke-public-temp` revokes `TEMPORARY` on the database from `PUBLIC`. Civic OS does not need the new image, but the CVE does: upgrade any self-hosted database to 17.12 or later. On an existing volume:
+
+1. Snapshot the volume, change the image, and restart `postgres`.
+2. As a superuser, run `SELECT postgis.postgis_extensions_upgrade();` in each database that has PostGIS. Without it the 3.7 library runs over the 3.5 catalog with no error.
+3. Only if the volume was created on a Debian (non-Alpine) image: reindex for the new glibc, as `docs/notes/CVE_2026_6460_RESPONSE.md` (Upgrading an Existing Database) describes. Alpine images need no reindex.
+4. Run migrations as usual. The revoke needs the database owner or a superuser; another role gets a failed deploy with the command to run.
+
+On a managed database, apply the provider's minor update to 17.12 or later (check with `SELECT version();`) and step 2; on DigitalOcean-created databases `PUBLIC` already lacks `TEMPORARY`, so the migration changes nothing.
 
 #### Upgrading to v0.89.0 (recurring series sweep)
 

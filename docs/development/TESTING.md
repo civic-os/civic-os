@@ -494,7 +494,7 @@ Nothing enforces these app targets yet. For measured coverage per area (2026-10-
 `services/payment-worker` tests run in two tiers. Plain `go test ./...` runs the tests that need no database (fees, the Stripe adapter against an `httptest` server, webhook request rejection) and skips the rest. Setting `PAYMENT_TEST_DATABASE_URL` to a database with every core migration deployed also runs the workers and webhook processing against the real triggers. Any migrated database works. A disposable one:
 
 ```bash
-docker run -d --name payment-worker-testdb -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=civic_os_test -p 55433:5432 postgis/postgis:17-3.5
+docker run -d --name payment-worker-testdb -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=civic_os_test -p 55433:5432 postgis/postgis:17-3.7
 docker exec payment-worker-testdb psql -U postgres -d civic_os_test -c "CREATE ROLE authenticator NOINHERIT LOGIN PASSWORD 'test-password';"
 sqitch deploy db:pg://postgres:postgres@localhost:55433/civic_os_test   # from the repo root
 cd services/payment-worker && PAYMENT_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55433/civic_os_test go test -race -count=1 -cover ./...

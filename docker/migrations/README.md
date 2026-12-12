@@ -144,7 +144,7 @@ docker run --rm \
 ```yaml
 services:
   db:
-    image: postgis/postgis:17-3.5
+    image: postgis/postgis:17-3.7
     # ... database config
 
   migrations:
