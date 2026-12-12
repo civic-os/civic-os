@@ -886,7 +886,7 @@ Civic OS disables `checkLoginIframe` and relies on three redundant session-monit
 
 1. **`visibilitychange` listener** (`AuthService`) — validates the token when the user switches back to the tab
 2. **`withAutoRefreshToken`** (`app.config.ts`) — proactively refreshes the token before expiry
-3. **`authErrorInterceptor`** — safety net that redirects to login on any 401 response
+3. **`authErrorInterceptor`** — safety net that redirects to login on a 401 from PostgREST while the app thinks the user is signed in. Since v0.90.2 it skips a `42501` on a request that carried a bearer token: that is a permission refusal for a live session, which PostgREST also sends as 401 because tokens carry no `role` claim. An expired token (a `PGRST30x` code) or a request sent without one (refresh failed) still redirects.
 
 Configuration in `app.config.ts`:
 

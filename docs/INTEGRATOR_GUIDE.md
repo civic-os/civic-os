@@ -1184,6 +1184,8 @@ GRANT EXECUTE ON FUNCTION public.close_request(BIGINT) TO authenticated;
 
 Pick the guard that matches the audience: `current_user_id() IS NOT NULL` for any logged-in user, `has_permission()` for entity-level RBAC, `is_admin()` for admin-only functions. Add ownership checks (`created_by = current_user_id()`) where users act on their own records.
 
+**Refusals over PostgREST:** a guard that raises with `ERRCODE = '42501'` (`insufficient_privilege`, also what PostgreSQL raises for a missing GRANT or EXECUTE) reaches the browser as HTTP **401**, not 403, for signed-in callers too: Keycloak tokens carry no `role` claim, so PostgREST takes every caller for anonymous and `metadata.check_jwt()` sets the role afterwards. Since v0.90.2 the app shows a `42501` on a request that carried a token as a permission error and leaves the user signed in; before, it sent them to the Keycloak login page, as it still does for an expired or missing token. A guard raised with the default code (`P0001`, as above) returns 400 and never took this path.
+
 **Default privileges (v0.76.5+):** Civic OS runs `ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`, so functions you create as `postgres` start with no `PUBLIC` grant and are uncallable until you GRANT them. This is fail-closed, but it also means:
 - A function meant for anonymous callers (public lookups, helpers evaluated inside RLS policies for `web_anon`) needs an explicit `GRANT EXECUTE ... TO web_anon`.
 - Functions from extensions installed by `postgres` after the migration also start without `PUBLIC`; GRANT explicitly if anonymous callers need them.
