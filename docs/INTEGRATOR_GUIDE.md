@@ -3092,8 +3092,8 @@ Nothing stops a series whose dates overlap other bookings unless the entity itse
 The function must live in `public`, take `(p_template jsonb, p_occurrences tstzrange[])` and return `TABLE(occurrence_index int, display_name text, entity_type text, entity_id text)`:
 
 - `p_template` is the wizard's template form value, keyed by column name. Values arrive as the form holds them, so cast them (`(p_template->>'resource_id')::int`) and allow a missing key.
-- `p_occurrences` holds the series' dates in order, at most 100 (the wizard expands no further, so later dates of a longer series are not checked). `occurrence_index` is 1-based into it; `unnest(p_occurrences) WITH ORDINALITY` gives it.
-- Return one row per overlapping record. `display_name` is shown as given, so put anything the reader needs (a status, a hint) in it. Set `entity_type` (the table name) and `entity_id` to link the record, or leave them NULL for plain text.
+- `p_occurrences` holds the series' dates in order, at most 100. The wizard expands no further: for a longer series it says only the first 100 dates are shown and checked. `occurrence_index` is 1-based into it; `unnest(p_occurrences) WITH ORDINALITY` gives it.
+- Return one row per overlapping record. `display_name` is shown as given, so put anything the reader needs (a status, a hint) in it, in the instance's language: the wizard does not translate it. For several languages, build hints with `metadata.t()`, as the examples' English-only labels do not. Set `entity_type` (the table name) and `entity_id` to link the record, or leave them NULL for plain text.
 
 ```sql
 CREATE OR REPLACE FUNCTION public.check_reservation_request_conflicts(
@@ -3122,7 +3122,7 @@ Rules:
 
 - Declare it `SECURITY INVOKER` (the default). The wizard calls it with the user's token, so their RLS decides which records the list names. A `SECURITY DEFINER` function would name records the user cannot open; setting one is accepted with a NOTICE.
 - Revoke `PUBLIC` and grant `authenticated`, like every RPC (Securing RPC Functions).
-- Setting the column checks the function: a missing function, other argument types or another return shape raise `22023`. Create the function first. Clear the column before dropping the function; a dangling name makes every check fail, and the wizard shows its failed note. `upsert_entity_metadata()` has no parameter for it; use `UPDATE`.
+- Setting the column checks the function: a missing function, other argument types, other argument names (PostgREST calls it by name, so they must be `p_template` and `p_occurrences`) or another return shape raise `22023`. A function `authenticated` cannot execute is accepted with a NOTICE, since every check would fail until it is granted. Create the function first. Clear the column before dropping the function; a dangling name makes every check fail, and the wizard shows its failed note. `upsert_entity_metadata()` has no parameter for it; use `UPDATE`.
 - Keep it fast: it runs while the user waits. Index the columns it filters on, and the time slot (GiST).
 
 Working examples: `examples/community-center/init-scripts/25_recurring_conflict_check.sql` (requests on the same resource still Pending or Approved, with their status, and reservations made directly) and `examples/mottpark/init-scripts/33_recurring_conflict_check.sql` (a single venue: booked public calendar events, and requests still Pending or Approved, since the slot locks only at Secured). v0.92.0 removed `preview_recurring_conflicts()`, which nothing in the app called after the property-level recurring editor was removed.

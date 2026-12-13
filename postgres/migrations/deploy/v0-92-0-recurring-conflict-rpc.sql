@@ -52,6 +52,7 @@ DECLARE
   v_retset BOOLEAN;
   v_secdef BOOLEAN;
   v_out TEXT;
+  v_in TEXT;
   v_expected CONSTANT TEXT := 'occurrence_index integer, display_name text, entity_type text, entity_id text';
 BEGIN
   IF NEW.recurring_conflict_rpc IS NULL THEN
@@ -69,8 +70,12 @@ BEGIN
   SELECT p.proretset, p.prosecdef,
          (SELECT string_agg(format('%s %s', n, format_type(t, NULL)), ', ' ORDER BY i)
             FROM unnest(p.proargnames, p.proallargtypes, p.proargmodes) WITH ORDINALITY AS a(n, t, m, i)
-           WHERE m IN ('o', 't'))
-    INTO v_retset, v_secdef, v_out
+           WHERE m IN ('o', 't')),
+         -- PostgREST passes arguments by name, so the input names are part of the contract.
+         (SELECT string_agg(n, ', ' ORDER BY i)
+            FROM unnest(p.proargnames, p.proargmodes) WITH ORDINALITY AS a(n, m, i)
+           WHERE m IN ('i', 'b'))
+    INTO v_retset, v_secdef, v_out, v_in
     FROM pg_proc p
    WHERE p.oid = v_proc;
 
@@ -79,6 +84,17 @@ BEGIN
       NEW.recurring_conflict_rpc, NEW.recurring_conflict_rpc, v_expected,
       COALESCE('TABLE(' || v_out || ')', format_type((SELECT prorettype FROM pg_proc WHERE oid = v_proc), NULL))
       USING ERRCODE = '22023';
+  END IF;
+
+  IF v_in IS DISTINCT FROM 'p_template, p_occurrences' THEN
+    RAISE EXCEPTION 'recurring_conflict_rpc %: name the arguments p_template and p_occurrences (PostgREST calls by name), not %',
+      NEW.recurring_conflict_rpc, COALESCE(v_in, 'unnamed arguments')
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT has_function_privilege('authenticated', v_proc, 'EXECUTE') THEN
+    RAISE NOTICE 'recurring_conflict_rpc %: authenticated cannot execute the function, so every check will fail until it is granted',
+      NEW.recurring_conflict_rpc;
   END IF;
 
   IF v_secdef THEN
@@ -94,7 +110,8 @@ REVOKE EXECUTE ON FUNCTION metadata.check_recurring_conflict_rpc() FROM PUBLIC;
 
 COMMENT ON FUNCTION metadata.check_recurring_conflict_rpc() IS
   'Refuses a metadata.entities.recurring_conflict_rpc that names no function with the conflict '
-  'check signature and return columns (22023). Added in v0.92.0.';
+  'check signature, argument names and return columns (22023); notices a function authenticated '
+  'cannot execute or one that is SECURITY DEFINER. Added in v0.92.0.';
 
 CREATE TRIGGER check_recurring_conflict_rpc
   BEFORE INSERT OR UPDATE OF recurring_conflict_rpc ON metadata.entities
@@ -197,6 +214,12 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'series.preview_skip_note', 'de', 'Termine, die gegen eine Planungsregel verstoßen, werden beim Erstellen der Serie übersprungen.'),
 ('ui', 'series.preview_skip_note', 'ar', 'تُتخطّى التواريخ التي تخالف قاعدة جدولة عند إنشاء السلسلة.'),
 ('ui', 'series.preview_skip_note', 'ps', 'هغه نېټې چې د مهالوېش یو قاعده ماتوي، د لړۍ د جوړولو پر مهال پرېښودل کېږي.'),
+('ui', 'series.preview_limit_note', 'en', 'Only the first {{count}} dates are shown and checked. The series continues past them.'),
+('ui', 'series.preview_limit_note', 'es', 'Solo se muestran y se comprueban las primeras {{count}} fechas. La serie continúa después de ellas.'),
+('ui', 'series.preview_limit_note', 'fr', 'Seules les {{count}} premières dates sont affichées et vérifiées. La série continue au-delà.'),
+('ui', 'series.preview_limit_note', 'de', 'Nur die ersten {{count}} Termine werden angezeigt und geprüft. Die Serie geht darüber hinaus weiter.'),
+('ui', 'series.preview_limit_note', 'ar', 'تُعرض أول {{count}} تاريخًا فقط وتُفحص. تستمر السلسلة بعدها.'),
+('ui', 'series.preview_limit_note', 'ps', 'یوازې لومړۍ {{count}} نېټې ښودل کېږي او کتل کېږي. لړۍ له هغو وروسته هم دوام کوي.'),
 ('ui', 'series.template_help', 'en', 'Unchecked fields are left out of new occurrences: they get their default value, or stay empty. A checked field left blank is saved empty.'),
 ('ui', 'series.template_help', 'es', 'Los campos sin marcar no se incluyen en las nuevas repeticiones: toman su valor predeterminado o quedan vacíos. Un campo marcado que se deja en blanco se guarda vacío.'),
 ('ui', 'series.template_help', 'fr', 'Les champs non cochés ne sont pas repris dans les nouvelles occurrences : ils prennent leur valeur par défaut ou restent vides. Un champ coché laissé vide est enregistré vide.'),
@@ -211,7 +234,7 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'series.template_required_warning', 'ps', '{{field}} اړین دی او ډیفالټ ارزښت نه لري. که ونه ټاکل شي، هېڅ نوې پېښه به خوندي نه شي.'),
 ('ui', 'a11y.opens_new_tab', 'en', 'Opens in a new tab'),
 ('ui', 'a11y.opens_new_tab', 'es', 'Se abre en una pestaña nueva'),
-('ui', 'a11y.opens_new_tab', 'fr', 'Souvre dans un nouvel onglet'),
+('ui', 'a11y.opens_new_tab', 'fr', 'S''ouvre dans un nouvel onglet'),
 ('ui', 'a11y.opens_new_tab', 'de', 'Wird in einem neuen Tab geöffnet'),
 ('ui', 'a11y.opens_new_tab', 'ar', 'يُفتح في علامة تبويب جديدة'),
 ('ui', 'a11y.opens_new_tab', 'ps', 'په نوې ټب کې پرانیستل کېږي')

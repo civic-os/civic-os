@@ -270,7 +270,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                         </div>
                         <div>
                           <p class="text-xs text-base-content/60">Occurrences</p>
-                          <p class="font-medium">{{ previewOccurrences().length }}</p>
+                          <p class="font-medium">{{ previewOccurrences().length }}{{ previewTruncated() ? '+' : '' }}</p>
                         </div>
                       </div>
 
@@ -281,6 +281,12 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                       </div>
                     </div>
                   </div>
+
+                  @if (previewTruncated()) {
+                    <p class="text-sm text-base-content/70 m-0" data-testid="series-preview-limit">
+                      {{ 'series.preview_limit_note' | translate: { count: previewDateLimit } }}
+                    </p>
+                  }
 
                   <!-- The entity's conflict check (v0.92.0): an integrator function named in
                        recurring_conflict_rpc lists the records each date overlaps. It only reports:
@@ -432,6 +438,8 @@ export class CreateSeriesWizardComponent implements OnChanges {
 
   /** How many dates the preview lists before "+N more"; later dates that overlap are listed too. */
   static readonly PREVIEW_LIST_LIMIT = 20;
+  /** Dates expanded, and checked for conflicts, in step 4. A longer series is cut off here. */
+  static readonly PREVIEW_DATE_LIMIT = 100;
 
   @Input() isOpen = false;
   @Input() availableEntities: SchemaEntityTable[] = [];
@@ -477,6 +485,9 @@ export class CreateSeriesWizardComponent implements OnChanges {
   // Preview state
   loadingPreview = signal(false);
   previewError = signal<string | null>(null);
+  /** The series has more dates than step 4 expands (PREVIEW_DATE_LIMIT). */
+  previewTruncated = signal(false);
+  readonly previewDateLimit = CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT;
   previewOccurrences = signal<Array<{ start: string; end: string }>>([]);
 
   // Conflict check (v0.92.0): the selected entity's recurring_conflict_rpc, run on entering step 4.
@@ -539,6 +550,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
     this.cancelConflictCheck();
     this.previewOccurrences.set([]);
     this.previewError.set(null);
+    this.previewTruncated.set(false);
     this.createError.set(null);
   }
 
@@ -648,6 +660,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
     this.loadingPreview.set(true);
     this.previewError.set(null);
     this.previewOccurrences.set([]);
+    this.previewTruncated.set(false);
 
     const schedule = this.scheduleValue();
     if (!schedule.dtstart) {
@@ -663,12 +676,18 @@ export class CreateSeriesWizardComponent implements OnChanges {
         dtstart: schedule.dtstart,
         timeZone: this.timeZone,
         ...(schedule.dtend ? { end: schedule.dtend } : { durationMs: 60 * 60 * 1000 }),
-        limit: 100,
+        // One past the limit, to tell a series cut off at the limit from one that ends there.
+        limit: CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT + 1,
       });
-      this.previewOccurrences.set(occurrences.map(({ start, end }) => ({ start, end })));
+      this.previewTruncated.set(occurrences.length > CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT);
+      this.previewOccurrences.set(occurrences
+        .slice(0, CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT)
+        .map(({ start, end }) => ({ start, end })));
     } catch (e) {
-      // Only a rule, date or duration core cannot read is the user's to fix; anything else is a bug.
+      // Only a rule, date or duration core cannot read is the user's to fix; anything else is a bug,
+      // rethrown for the error handler after step 4 says something went wrong.
       if (!(e instanceof RecurrenceError)) {
+        this.previewError.set('error.generic');
         this.loadingPreview.set(false);
         throw e;
       }
