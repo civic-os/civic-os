@@ -182,7 +182,9 @@ func (c *FileReconcileCron) Start(ctx context.Context) {
 		log.Println("[FileReconcile] Disabled (FILE_RECONCILE_INTERVAL=0)")
 		return
 	}
-	c.done = make(chan bool)
+	// The goroutine keeps its own copy: Stop nils c.done after closing it.
+	done := make(chan bool)
+	c.done = done
 	go func() {
 		c.RunTick(ctx)
 		ticker := time.NewTicker(c.interval)
@@ -191,7 +193,7 @@ func (c *FileReconcileCron) Start(ctx context.Context) {
 			select {
 			case <-ticker.C:
 				c.RunTick(ctx)
-			case <-c.done:
+			case <-done:
 				return
 			case <-ctx.Done():
 				return
