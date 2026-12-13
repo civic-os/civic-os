@@ -256,6 +256,25 @@ describe('EditPropertyComponent', () => {
         });
     });
 
+    describe('RecurringTimeSlot Type', () => {
+        // v0.92.0: the property-level recurring editor could not save; a RecurringTimeSlot edits as one slot.
+        it('should render the time slot editor in a labelled group', () => {
+            const formGroup = new FormGroup({ time_slot: new FormControl('') });
+            fixture.componentRef.setInput('property', createMockProperty({
+                column_name: 'time_slot', display_name: 'When',
+                type: EntityPropertyType.RecurringTimeSlot
+            }));
+            fixture.componentRef.setInput('formGroup', formGroup);
+            component.ngOnInit();
+            fixture.detectChanges();
+
+            const group = fixture.debugElement.query(By.css('[role="group"]'));
+            expect(group.nativeElement.getAttribute('aria-label')).toBe('When');
+            expect(group.query(By.css('app-edit-time-slot'))).toBeTruthy();
+            expect(fixture.debugElement.query(By.css('app-edit-recurring-time-slot'))).toBeNull();
+        });
+    });
+
     describe('TextLong Type', () => {
         it('should render textarea', () => {
             const formGroup = new FormGroup({

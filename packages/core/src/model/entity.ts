@@ -1039,19 +1039,19 @@ export interface SeriesMembership {
 }
 
 /**
- * Conflict info returned by preview_recurring_conflicts RPC.
- * Shows which occurrences have conflicts before creating a series.
- * Added in v0.19.0.
+ * One overlap a new recurring series would have, as the entity's conflict check returns it: the function named in
+ * `metadata.entities.recurring_conflict_rpc` (`SchemaEntityTable.recurring_conflict_rpc`), called by the
+ * create-series wizard with the template and the occurrence ranges. `occurrence_index` is 1-based into the ranges
+ * sent. `entity_type` and `entity_id` name the overlapping record when it can be linked, else both are null.
+ * Added in v0.92.0, replacing `ConflictInfo` from the dropped `preview_recurring_conflicts()`.
  *
  * @consumer app
  */
-export interface ConflictInfo {
+export interface SeriesConflict {
     occurrence_index: number;
-    occurrence_start: string;
-    occurrence_end: string;
-    has_conflict: boolean;
-    conflicting_id?: number;
-    conflicting_display?: string;
+    display_name: string;
+    entity_type: string | null;
+    entity_id: string | null;
 }
 
 /**

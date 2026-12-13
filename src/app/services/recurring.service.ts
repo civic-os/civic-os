@@ -23,7 +23,7 @@ import {
   SeriesGroup,
   SeriesInstance,
   SeriesMembership,
-  ConflictInfo,
+  SeriesConflict,
   CreateSeriesResult,
   RRuleConfig
 } from '../interfaces/entity';
@@ -55,17 +55,6 @@ export interface SeriesSchedule {
   timezone: string | null;
   dtstart: string;
   time_slot_property: string;
-}
-
-/**
- * Parameters for previewing conflicts before creating a series.
- */
-export interface PreviewConflictsParams {
-  entityTable: string;
-  scopeColumn: string;      // e.g., 'resource_id'
-  scopeValue: string;       // e.g., '5'
-  timeSlotColumn: string;   // e.g., 'time_slot'
-  occurrences: Array<[string, string]>;  // Array of [start, end] ISO timestamps
 }
 
 /**
@@ -173,28 +162,30 @@ export class RecurringService {
   }
 
   // ============================================================================
-  // CONFLICT PREVIEW
+  // CONFLICT CHECK
   // ============================================================================
 
   /**
-   * Preview conflicts before creating a recurring series.
-   * Shows which occurrences overlap with existing records.
+   * Lists the records a new series would overlap, through the entity's conflict check: the function in `public`
+   * named by `recurring_conflict_rpc` (v0.92.0), called as `(p_template jsonb, p_occurrences tstzrange[])` with
+   * the caller's JWT. Each occurrence is sent as a half-open range `[start,end)`. Errors are not swallowed: the
+   * wizard tells a failed check apart from a check that found nothing.
    *
-   * @param params Conflict preview parameters
-   * @returns Observable<ConflictInfo[]>
+   * @param rpc Function name from `SchemaEntityTable.recurring_conflict_rpc`
+   * @param template The series template, as `createSeries()` sends it
+   * @param occurrences The expanded occurrences, ISO instants
    */
-  previewConflicts(params: PreviewConflictsParams): Observable<ConflictInfo[]> {
-    return this.http.post<ConflictInfo[]>(
-      `${getPostgrestUrl()}rpc/preview_recurring_conflicts`,
+  checkSeriesConflicts(
+    rpc: string,
+    template: Record<string, unknown>,
+    occurrences: ReadonlyArray<{ start: string; end: string }>
+  ): Observable<SeriesConflict[]> {
+    return this.http.post<SeriesConflict[]>(
+      `${getPostgrestUrl()}rpc/${encodeURIComponent(rpc)}`,
       {
-        p_entity_table: params.entityTable,
-        p_scope_column: params.scopeColumn,
-        p_scope_value: params.scopeValue,
-        p_time_slot_column: params.timeSlotColumn,
-        p_occurrences: params.occurrences
+        p_template: template,
+        p_occurrences: occurrences.map(o => `[${o.start},${o.end})`)
       }
-    ).pipe(
-      catchError(() => of([]))
     );
   }
 

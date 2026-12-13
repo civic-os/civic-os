@@ -31,9 +31,10 @@ BEGIN
       WHERE source_type = 'ui'
         AND source_key IN ('series.conflicts_checking', 'series.conflicts_summary', 'series.conflicts_none',
                            'series.conflicts_failed', 'series.conflicts_overlaps', 'series.preview_skip_note',
-                           'series.template_help', 'series.template_required_warning')
-        AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')) <> 48 THEN
-    RAISE EXCEPTION 'Expected 8 keys x 6 locales (48 rows)';
+                           'series.template_help', 'series.template_required_warning',
+                         'a11y.opens_new_tab')
+        AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')) <> 54 THEN
+    RAISE EXCEPTION 'Expected 9 keys x 6 locales (54 rows)';
   END IF;
 END $$;
 
