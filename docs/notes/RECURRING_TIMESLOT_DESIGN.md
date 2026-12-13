@@ -2673,6 +2673,8 @@ Rejected: a generic check of the entity's exclusion constraint (finds nothing fo
 
 **Not built (#207).** On-demand expansion from calendar navigation and the `metadata.settings` table were designed and never built; their sections above are marked. `expand_series_instances()` is callable by the series owner or an admin and has no app caller.
 
+**The wizard's own text is translated (#205, in part).** Its step names, labels, placeholders, step 2 and step 4 text, the labels it passes to the schedule form, the buttons and the create error are `series.*` keys (plus `action.next`), seeded for the six core locales by `v0-92-0-series-wizard-translations`. A create error shows the server's message as given, else `series.create_failed`. Back and Next swap their chevrons in RTL. Still English: the schedule form's own controls, `describeRRule()` ("Weekly on Tuesday"), the duration ("1h") and the series group pages; #205 keeps them. Dates follow the browser's locale.
+
 ## References
 
 - [RFC 5545 - iCalendar](https://datatracker.ietf.org/doc/html/rfc5545) - RRULE specification

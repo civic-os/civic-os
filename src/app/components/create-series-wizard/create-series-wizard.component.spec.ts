@@ -27,7 +27,7 @@ import { EntityPropertyType, SchemaEntityProperty } from '../../interfaces/entit
 import { createMockProperty, createMockEntity } from '../../testing';
 import { provideRouter } from '@angular/router';
 import { FormControl } from '@angular/forms';
-import { of, Subject, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 
 describe('CreateSeriesWizardComponent', () => {
     let component: CreateSeriesWizardComponent;
@@ -579,6 +579,37 @@ describe('CreateSeriesWizardComponent', () => {
 
             expect(component.conflicts()).toEqual([]);
             expect(component.conflictState()).toBe('done');
+        });
+    });
+
+    describe('create error', () => {
+        const errorText = () => (fixture.nativeElement as HTMLElement).querySelector('.alert-error span:not([aria-hidden])')?.textContent?.trim();
+
+        function createWith(reply: Observable<unknown>): void {
+            const entity = createMockEntity({ table_name: 'tasks', display_name: 'Tasks', recurring_property_name: 'time_slot' });
+            fixture.componentRef.setInput('availableEntities', [entity]);
+            fixture.componentRef.setInput('isOpen', true);
+            fixture.detectChanges();
+            component.infoForm.patchValue({ entity_table: 'tasks', display_name: 'Yoga' });
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00',
+                rrule: 'FREQ=WEEKLY;BYDAY=WE;COUNT=3', duration: 'PT1H', isValid: true
+            });
+            component.currentStep.set(3);
+            component.nextStep();
+            mockRecurringService.createSeries.mockReturnValue(reply);
+            component.createSeries();
+            fixture.detectChanges();
+        }
+
+        it('shows the translated fallback when the server gives no message', () => {
+            createWith(throwError(() => ({ error: {} })));
+            expect(errorText()).toBe('Could not create the series.');
+        });
+
+        it("shows the server's message as given", () => {
+            createWith(of({ success: false, message: 'Resource is closed on Wednesdays' }));
+            expect(errorText()).toBe('Resource is closed on Wednesdays');
         });
     });
 });

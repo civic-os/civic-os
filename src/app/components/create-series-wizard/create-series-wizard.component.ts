@@ -41,6 +41,7 @@ import { RecurringScheduleFormComponent, RecurringScheduleValue } from '../recur
 import { EditPropertyComponent } from '../edit-property/edit-property.component';
 import { CosModalComponent } from '../cos-modal/cos-modal.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
+import { LocaleService } from '../../services/locale.service';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
 import { catchError, of, map, Subscription } from 'rxjs';
 import { RecurrenceError, expandRecurrence } from '@civic-os/core';
@@ -86,7 +87,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
     <cos-modal [isOpen]="isOpen" (closed)="onCancel()" size="xl" [closeOnBackdrop]="!creating()" [label]="'a11y.create_recurring_series' | translate">
       <!-- Header with Steps -->
       <div class="flex items-center justify-between mb-6">
-        <h3 class="font-bold text-lg">Create Recurring Series</h3>
+        <h3 class="font-bold text-lg">{{ 'a11y.create_recurring_series' | translate }}</h3>
         <button type="button" class="btn btn-ghost btn-sm btn-circle" (click)="onCancel()" [disabled]="creating()" [attr.aria-label]="'action.close' | translate">
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -99,8 +100,8 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                 class="step"
                 [class.step-primary]="currentStep() >= i + 1"
               >
-                <span class="hidden sm:inline">{{ s.title }}</span>
-                <span class="sm:hidden">{{ s.short }}</span>
+                <span class="hidden sm:inline">{{ s.title | translate }}</span>
+                <span class="sm:hidden">{{ s.short | translate }}</span>
               </li>
             }
           </ul>
@@ -112,7 +113,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
               <form [formGroup]="infoForm" class="space-y-4">
                 <div class="form-control">
                   <label class="label" [for]="uid + '-entity-type'">
-                    <span class="label-text font-medium">Entity Type *</span>
+                    <span class="label-text font-medium">{{ 'series.entity_type' | translate }} *</span>
                   </label>
                   <select
                     class="select select-bordered w-full"
@@ -120,47 +121,47 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                     formControlName="entity_table"
                     (change)="onEntityTypeChange()"
                   >
-                    <option value="">Select entity type...</option>
+                    <option value="">{{ 'series.select_entity_type' | translate }}</option>
                     @for (entity of availableEntities; track entity.table_name) {
                       <option [value]="entity.table_name">{{ entity.display_name }}</option>
                     }
                   </select>
                   @if (availableEntities.length === 0) {
                     <p class="text-sm text-warning mt-1">
-                      No entities with recurring time slots found. Enable recurring on a TimeSlot property first.
+                      {{ 'series.no_recurring_entities' | translate }}
                     </p>
                   }
                 </div>
 
                 <div class="form-control">
                   <label class="label" [for]="uid + '-series-name'">
-                    <span class="label-text font-medium">Series Name *</span>
+                    <span class="label-text font-medium">{{ 'series.name' | translate }} *</span>
                   </label>
                   <input
                     type="text"
                     [id]="uid + '-series-name'"
                     class="input input-bordered w-full"
                     formControlName="display_name"
-                    placeholder="e.g., Weekly Yoga Class"
+                    [placeholder]="'series.name_placeholder' | translate"
                   />
                 </div>
 
                 <div class="form-control">
                   <label class="label" [for]="uid + '-description'">
-                    <span class="label-text">Description</span>
+                    <span class="label-text">{{ 'series.description' | translate }}</span>
                   </label>
                   <textarea
                     class="textarea textarea-bordered w-full"
                     [id]="uid + '-description'"
                     rows="3"
                     formControlName="description"
-                    placeholder="Brief description of this recurring schedule"
+                    [placeholder]="'series.description_placeholder' | translate"
                   ></textarea>
                 </div>
 
                 <div class="form-control">
                   <label class="label" [for]="uid + '-color'">
-                    <span class="label-text">Color</span>
+                    <span class="label-text">{{ 'series.color' | translate }}</span>
                   </label>
                   <div class="flex items-center gap-3">
                     <input
@@ -191,11 +192,11 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                 } @else if (templateProperties().length === 0) {
                   <div class="alert alert-info">
                     <span class="material-symbols-outlined" aria-hidden="true">info</span>
-                    <span>No configurable template fields found for this entity.</span>
+                    <span>{{ 'series.no_template_fields' | translate }}</span>
                   </div>
                 } @else {
                   <p class="text-sm text-base-content/70 mb-4">
-                    Configure default values for each occurrence. These fields will be applied to all generated records.
+                    {{ 'series.template_intro' | translate }}
                   </p>
                   <form [formGroup]="templateForm">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -219,8 +220,8 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                 [dtstart]="scheduleValue().dtstart"
                 [dtend]="scheduleValue().dtend"
                 [rrule]="scheduleValue().rrule"
-                timeSlotLabel="First Occurrence Time Slot"
-                recurrenceLabel="Recurrence Pattern"
+                [timeSlotLabel]="'series.first_time_slot' | translate"
+                [recurrenceLabel]="'series.recurrence_pattern' | translate"
                 (valueChange)="onScheduleChange($event)"
               ></app-recurring-schedule-form>
             }
@@ -231,7 +232,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                 @if (loadingPreview()) {
                   <div class="flex items-center justify-center py-12">
                     <span class="loading loading-spinner loading-lg" aria-hidden="true"></span>
-                    <span class="ms-3">Generating preview...</span>
+                    <span class="ms-3">{{ 'series.generating_preview' | translate }}</span>
                   </div>
                 } @else if (previewError()) {
                   <div class="alert alert-error">
@@ -257,25 +258,25 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 
                       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
                         <div>
-                          <p class="text-xs text-base-content/60">Entity Type</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.entity_type' | translate }}</p>
                           <p class="font-medium">{{ getEntityDisplayName() }}</p>
                         </div>
                         <div>
-                          <p class="text-xs text-base-content/60">First Occurrence</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.first_occurrence' | translate }}</p>
                           <p class="font-medium">{{ formatDateTime(scheduleValue().dtstart) }}</p>
                         </div>
                         <div>
-                          <p class="text-xs text-base-content/60">Duration</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.duration' | translate }}</p>
                           <p class="font-medium">{{ formatDuration() }}</p>
                         </div>
                         <div>
-                          <p class="text-xs text-base-content/60">Occurrences</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.occurrences' | translate }}</p>
                           <p class="font-medium">{{ previewOccurrences().length }}{{ previewTruncated() ? '+' : '' }}</p>
                         </div>
                       </div>
 
                       <div class="mt-4">
-                        <p class="text-xs text-base-content/60">Schedule</p>
+                        <p class="text-xs text-base-content/60">{{ 'series.schedule' | translate }}</p>
                         <p class="font-medium">{{ getRRuleDescription() }}</p>
                         <p class="text-xs text-base-content/50 font-mono mt-1">{{ scheduleValue().rrule }}</p>
                       </div>
@@ -328,7 +329,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                        skipped at creation (skipConflicts), which the note below says. -->
                   <div class="border rounded-lg">
                     <div class="p-3 bg-base-200 border-b">
-                      <span class="font-medium">Upcoming Occurrences</span>
+                      <span class="font-medium">{{ 'series.upcoming_occurrences' | translate }}</span>
                     </div>
                     <div class="max-h-72 overflow-y-auto">
                       @for (occ of listedOccurrences(); track occ.index) {
@@ -364,7 +365,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                       }
                       @if (hiddenOccurrenceCount() > 0) {
                         <div class="p-3 text-center text-sm text-base-content/50">
-                          +{{ hiddenOccurrenceCount() }} more occurrences
+                          {{ 'series.more_occurrences' | translate: { count: hiddenOccurrenceCount() } }}
                         </div>
                       }
                     </div>
@@ -374,7 +375,8 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                   @if (createError()) {
                     <div class="alert alert-error">
                       <span class="material-symbols-outlined" aria-hidden="true">error</span>
-                      <span>{{ createError() }}</span>
+                      <!-- The server's message, else the translated fallback key (the pipe returns non-keys as given) -->
+                      <span>{{ createError()! | translate }}</span>
                     </div>
                   }
                 }
@@ -385,15 +387,15 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
       <!-- Footer with Navigation -->
       <div class="cos-modal-action border-t pt-4 mt-4">
         <button type="button" class="btn btn-ghost" (click)="onCancel()" [disabled]="creating()">
-          Cancel
+          {{ 'action.cancel' | translate }}
         </button>
 
         <div class="flex-1"></div>
 
         @if (currentStep() > 1) {
           <button type="button" class="btn btn-outline" (click)="prevStep()" [disabled]="creating()">
-            <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
-            Back
+            <span class="material-symbols-outlined" aria-hidden="true">{{ isRtl() ? 'chevron_right' : 'chevron_left' }}</span>
+            {{ 'action.back' | translate }}
           </button>
         }
 
@@ -404,8 +406,8 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
             (click)="nextStep()"
             [disabled]="!canProceed()"
           >
-            Next
-            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            {{ 'action.next' | translate }}
+            <span class="material-symbols-outlined" aria-hidden="true">{{ isRtl() ? 'chevron_left' : 'chevron_right' }}</span>
           </button>
         } @else {
           <button
@@ -417,7 +419,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
             @if (creating()) {
               <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
             }
-            Create Series
+            {{ 'series.create' | translate }}
           </button>
         }
       </div>
@@ -435,6 +437,8 @@ export class CreateSeriesWizardComponent implements OnChanges {
   /** The zone the series is stored in and its preview expands in. */
   private timeZone = inject(BROWSER_TIME_ZONE);
   private destroyRef = inject(DestroyRef);
+  /** Back and Next point the reading direction's way (docs/development/ANGULAR.md, Directional Icons). */
+  readonly isRtl = inject(LocaleService).isRtl;
 
   /** How many dates the preview lists before "+N more"; later dates that overlap are listed too. */
   static readonly PREVIEW_LIST_LIMIT = 20;
@@ -452,10 +456,10 @@ export class CreateSeriesWizardComponent implements OnChanges {
   // Wizard state
   currentStep = signal(1);
   steps = [
-    { id: 1, title: 'Series Info', short: 'Info' },
-    { id: 2, title: 'Template', short: 'Fields' },
-    { id: 3, title: 'Schedule', short: 'Time' },
-    { id: 4, title: 'Preview', short: 'Done' }
+    { id: 1, title: 'series.series_info', short: 'series.series_info_short' },
+    { id: 2, title: 'series.template', short: 'series.template_short' },
+    { id: 3, title: 'series.schedule', short: 'series.schedule_short' },
+    { id: 4, title: 'series.preview', short: 'series.preview_short' }
   ];
 
   // Forms
@@ -751,12 +755,12 @@ export class CreateSeriesWizardComponent implements OnChanges {
         if (result.success) {
           this.created.emit(result);
         } else {
-          this.createError.set(result.message || 'Failed to create series');
+          this.createError.set(result.message || 'series.create_failed');
         }
       },
       error: (err) => {
         this.creating.set(false);
-        this.createError.set(err?.error?.message || 'Failed to create series');
+        this.createError.set(err?.error?.message || 'series.create_failed');
       }
     });
   }
