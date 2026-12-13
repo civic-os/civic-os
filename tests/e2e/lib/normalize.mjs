@@ -513,6 +513,8 @@ const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export const READ_ONLY_RPCS = new Set([
   'admin_get_user_bulk_subscriptions',
+  'check_clubhouse_request_conflicts', // examples/mottpark only (recurring_conflict_rpc)
+  'check_reservation_request_conflicts', // examples/community-center only (recurring_conflict_rpc)
   'get_borrowers_for_reservation', // examples/neighborhood-hub only
   'get_categories_for_entity',
   'get_category_entity_types',
