@@ -43,6 +43,10 @@ Phone number requires custom user attribute and JWT mapper configuration. See `d
 
 **Display** (`DisplayPropertyComponent`, `dimensionText`): a link to the record. Detail passes `showPath` to `DisplayPropertyComponent`, which shows "Shovels (Hand Tools › Digging & Soil)": the label renders at once and the ancestors follow from `DimensionService.getAncestorLabels()`, one flat request for the dimension table resolved by `buildTree()` (no recursive query, no cache; a flat dimension makes no request). List and other contexts show `display_name` alone.
 
+## RecurringTimeSlot Type (deprecated)
+
+A `time_slot` column whose `metadata.properties.is_recurring` is true is typed `RecurringTimeSlot` (core `getPropertyType()`). The flag predates entity-level recurring and no example sets it. Since v0.92.0 the type displays and edits exactly like `TimeSlot`: the property-level recurring editor it used to open could not save and was removed. Make an entity recurring with `supports_recurring` and `recurring_property_name` on `metadata.entities` instead; series are created in the create-series wizard and edited on the series group page. See `docs/INTEGRATOR_GUIDE.md` (Recurring Time Slots).
+
 ## Geography (GeoPoint) Type
 
 **Detection**: `geography(Point, 4326)`

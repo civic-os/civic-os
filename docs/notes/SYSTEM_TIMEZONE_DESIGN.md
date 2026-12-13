@@ -140,7 +140,7 @@ Add `{ timeZone: getSystemTimezone() }` option to ~15 call sites:
 | File | Lines | Current | Change |
 |------|-------|---------|--------|
 | `display-time-slot.component.ts` | 74-81 | `toLocaleDateString('en-US', opts)` | Add `timeZone` to opts |
-| `conflict-preview.component.ts` | 189-194 | `toLocaleDateString(undefined, opts)` | Add `timeZone` to opts |
+| `conflict-preview.component.ts` | — | — | Removed in v0.92.0 |
 | `exception-editor.component.ts` | 228 | `toLocaleDateString(undefined, opts)` | Add `timeZone` to opts |
 | `series-version-timeline.component.ts` | 151 | `toLocaleDateString(undefined, opts)` | Add `timeZone` to opts |
 | `series-editor-modal.component.ts` | 382 | `toLocaleString(undefined, opts)` | Add `timeZone` to opts |
