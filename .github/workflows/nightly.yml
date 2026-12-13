@@ -118,6 +118,7 @@ jobs:
               recurring-series-split-test.sh
               recurring-dst-agreement-test.sh
               recurring-until-local-test.sh
+              recurring-conflict-check-test.sh
               recurring-sweep-test.sh
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'

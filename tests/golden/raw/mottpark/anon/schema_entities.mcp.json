@@ -47,7 +47,7 @@
     "map_property_name": null,
     "payment_capture_mode": "immediate",
     "payment_initiation_rpc": null,
-    "recurring_conflict_rpc": null,
+    "recurring_conflict_rpc": "check_clubhouse_request_conflicts",
     "recurring_property_name": "time_slot",
     "search_fields": null,
     "select": false,
