@@ -19,7 +19,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
 import { provideTranslationTesting } from '../../testing/translation-testing';
 import { SeriesGroupDetailComponent } from './series-group-detail.component';
 import { SchemaService } from '../../services/schema.service';
@@ -73,7 +73,10 @@ const recurringMock = (): Record<string, ReturnType<typeof vi.fn>> => ({
   splitSeries: vi.fn()
 });
 
-async function createComponent(recurring: Record<string, ReturnType<typeof vi.fn>>) {
+async function createComponent(
+  recurring: Record<string, ReturnType<typeof vi.fn>>,
+  properties: () => Observable<SchemaEntityProperty[]> = () => of(PROPERTIES)
+) {
   await TestBed.configureTestingModule({
     imports: [SeriesGroupDetailComponent],
     providers: [
@@ -85,7 +88,7 @@ async function createComponent(recurring: Record<string, ReturnType<typeof vi.fn
         provide: SchemaService,
         useValue: {
           getEntities: () => of([{ table_name: 'reservation_requests', recurring_property_name: 'time_slot' }]),
-          getProperties: () => of(PROPERTIES)
+          getProperties: properties
         }
       },
       { provide: RecurringService, useValue: recurring },
@@ -215,5 +218,28 @@ describe('SeriesGroupDetailComponent template inclusion (#206)', () => {
     await toggle('attendee_count');
     expect(row('attendee_count').querySelector('.alert')).toBeNull();
     expect(component.isPropertyIncluded('attendee_count')).toBe(false);
+  });
+});
+
+describe('SeriesGroupDetailComponent template editor opened before properties load', () => {
+  it('builds a control for each property when they arrive, so every row renders its named checkbox', async () => {
+    const properties$ = new Subject<SchemaEntityProperty[]>();
+    const { fixture, component } = await createComponent(recurringMock(), () => properties$);
+    component.openEditModal('template');
+    fixture.detectChanges();
+    expect(Object.keys(component.templateFormGroup().controls)).toEqual([]);
+
+    properties$.next(PROPERTIES);
+    properties$.complete();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(Object.keys(component.templateFormGroup().controls)).toEqual(['purpose', 'attendee_count']);
+    expect(component.templateFormGroup().get('purpose')!.value).toBe('Yoga');
+    const boxes = Array.from(fixture.nativeElement.querySelectorAll('dialog input[type="checkbox"]')) as HTMLInputElement[];
+    expect(boxes.map(b => [b.getAttribute('aria-label'), b.checked])).toEqual([
+      ['Include in template: purpose', true],
+      ['Include in template: attendee_count', true]
+    ]);
   });
 });
