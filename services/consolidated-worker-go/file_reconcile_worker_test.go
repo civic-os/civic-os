@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -361,4 +362,35 @@ func TestDisabledCronNeverStarts(t *testing.T) {
 		t.Error("a disabled cron started its goroutine")
 	}
 	c.Stop()
+}
+
+// tickCountingDB counts ticks; the goroutine is its only caller, the test reads the counter.
+type tickCountingDB struct {
+	fakeReconcileDB
+	ticks atomic.Int64
+}
+
+func (f *tickCountingDB) UnclaimedReferences(ctx context.Context, n int) ([]unclaimedReference, error) {
+	f.ticks.Add(1)
+	return f.fakeReconcileDB.UnclaimedReferences(ctx, n)
+}
+
+// Issue #204: Stop closed c.done and then set it to nil while the goroutine read the field
+// on every loop, a data race; a goroutine that read the nil channel kept ticking forever.
+func TestFileReconcileStopDuringTick(t *testing.T) {
+	db := &tickCountingDB{fakeReconcileDB: fakeReconcileDB{states: map[string]bool{}}}
+	c := newCron(&db.fakeReconcileDB, newFakeStore())
+	c.db = db
+	c.interval = time.Millisecond
+	c.Start(context.Background())
+	for db.ticks.Load() < 5 {
+		time.Sleep(time.Millisecond)
+	}
+	c.Stop()
+	time.Sleep(20 * time.Millisecond) // a tick already running ends
+	after := db.ticks.Load()
+	time.Sleep(50 * time.Millisecond)
+	if got := db.ticks.Load(); got != after {
+		t.Errorf("the cron ticked %d more times after Stop", got-after)
+	}
 }
