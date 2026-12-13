@@ -38,11 +38,12 @@ const prop = (column_name: string, type: EntityPropertyType, extra: Partial<Sche
     ...extra
   }) as SchemaEntityProperty;
 
+// purpose and attendee_count mirror community-center: both NOT NULL, purpose without a default.
 const PROPERTIES = [
-  prop('purpose', EntityPropertyType.TextShort),
+  prop('purpose', EntityPropertyType.TextShort, { is_nullable: false, column_default: null as unknown as string }),
   prop('status_id', EntityPropertyType.Status, { status_entity_type: 'reservation_request' }),
   prop('time_slot', EntityPropertyType.TimeSlot),
-  prop('attendee_count', EntityPropertyType.IntegerNumber)
+  prop('attendee_count', EntityPropertyType.IntegerNumber, { is_nullable: false, column_default: '1' })
 ];
 
 const group = (): SeriesGroup =>
@@ -64,50 +65,57 @@ const group = (): SeriesGroup =>
     instances: []
   }) as unknown as SeriesGroup;
 
+const recurringMock = (): Record<string, ReturnType<typeof vi.fn>> => ({
+  describeRRule: vi.fn().mockReturnValue('Weekly on Wednesday'),
+  updateSeriesGroupInfo: vi.fn().mockReturnValue(of({ success: true })),
+  updateSeriesTemplate: vi.fn().mockReturnValue(of({ success: true })),
+  updateSeriesSchedule: vi.fn().mockReturnValue(of({ success: true })),
+  splitSeries: vi.fn()
+});
+
+async function createComponent(recurring: Record<string, ReturnType<typeof vi.fn>>) {
+  await TestBed.configureTestingModule({
+    imports: [SeriesGroupDetailComponent],
+    providers: [
+      provideTranslationTesting(),
+      provideZonelessChangeDetection(),
+      provideHttpClient(withXhr()),
+      provideRouter([]),
+      {
+        provide: SchemaService,
+        useValue: {
+          getEntities: () => of([{ table_name: 'reservation_requests', recurring_property_name: 'time_slot' }]),
+          getProperties: () => of(PROPERTIES)
+        }
+      },
+      { provide: RecurringService, useValue: recurring },
+      {
+        provide: DataService,
+        useValue: { getData: () => of([{ id: 5, display_name: 'Approved', color: '#22C55E' }]) }
+      }
+    ]
+  }).compileComponents();
+
+  const fixture = TestBed.createComponent(SeriesGroupDetailComponent);
+  const component = fixture.componentInstance;
+  component.group = group();
+  component.ngOnChanges({
+    group: { currentValue: component.group, previousValue: undefined, firstChange: true, isFirstChange: () => true }
+  });
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return { fixture, component };
+}
+
 describe('SeriesGroupDetailComponent template Status', () => {
   let fixture: ComponentFixture<SeriesGroupDetailComponent>;
   let component: SeriesGroupDetailComponent;
   let recurring: Record<string, ReturnType<typeof vi.fn>>;
 
   beforeEach(async () => {
-    recurring = {
-      describeRRule: vi.fn().mockReturnValue('Weekly on Wednesday'),
-      updateSeriesGroupInfo: vi.fn().mockReturnValue(of({ success: true })),
-      updateSeriesTemplate: vi.fn().mockReturnValue(of({ success: true })),
-      updateSeriesSchedule: vi.fn().mockReturnValue(of({ success: true })),
-      splitSeries: vi.fn()
-    };
-    await TestBed.configureTestingModule({
-      imports: [SeriesGroupDetailComponent],
-      providers: [
-        provideTranslationTesting(),
-        provideZonelessChangeDetection(),
-        provideHttpClient(withXhr()),
-        provideRouter([]),
-        {
-          provide: SchemaService,
-          useValue: {
-            getEntities: () => of([{ table_name: 'reservation_requests', recurring_property_name: 'time_slot' }]),
-            getProperties: () => of(PROPERTIES)
-          }
-        },
-        { provide: RecurringService, useValue: recurring },
-        {
-          provide: DataService,
-          useValue: { getData: () => of([{ id: 5, display_name: 'Approved', color: '#22C55E' }]) }
-        }
-      ]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(SeriesGroupDetailComponent);
-    component = fixture.componentInstance;
-    component.group = group();
-    component.ngOnChanges({
-      group: { currentValue: component.group, previousValue: undefined, firstChange: true, isFirstChange: () => true }
-    });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    recurring = recurringMock();
+    ({ fixture, component } = await createComponent(recurring));
   });
 
   it('leaves Status out of the editable template properties', () => {
@@ -148,5 +156,64 @@ describe('SeriesGroupDetailComponent template Status', () => {
     component.templateFormGroup().get('attendee_count')!.setValue(6);
     component.saveEdit();
     expect(recurring['updateSeriesTemplate']).toHaveBeenCalledWith(53, { purpose: 'Yoga', attendee_count: 6 });
+  });
+});
+
+describe('SeriesGroupDetailComponent template inclusion (#206)', () => {
+  let fixture: ComponentFixture<SeriesGroupDetailComponent>;
+  let component: SeriesGroupDetailComponent;
+
+  const row = (column: string): HTMLElement =>
+    fixture.nativeElement.querySelector(`[data-template-row="${column}"]`) as HTMLElement;
+  const box = (column: string): HTMLInputElement => row(column).querySelector('input[type="checkbox"]') as HTMLInputElement;
+  const toggle = async (column: string) => {
+    box(column).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  beforeEach(async () => {
+    ({ fixture, component } = await createComponent(recurringMock()));
+    component.openEditModal('template');
+    fixture.detectChanges();
+    await fixture.whenStable();
+  });
+
+  it('says what unchecked and blank fields get', () => {
+    const help = fixture.nativeElement.querySelector('[data-testid="template-help"]') as HTMLElement;
+    expect(help.textContent?.trim()).toBe(
+      'Unchecked fields are left out of new occurrences: they get their default value, or stay empty. A checked field left blank is saved empty.'
+    );
+  });
+
+  it('counts a property as required without a default only when it is NOT NULL and has no default', () => {
+    const p = (extra: Partial<SchemaEntityProperty>) => prop('x', EntityPropertyType.TextShort, extra);
+    expect(component.isRequiredWithoutDefault(p({ is_nullable: false, column_default: null as unknown as string }))).toBe(true);
+    expect(component.isRequiredWithoutDefault(p({ is_nullable: false, column_default: '' }))).toBe(true);
+    expect(component.isRequiredWithoutDefault(p({ is_nullable: false, column_default: "'none'::text" }))).toBe(false);
+    expect(component.isRequiredWithoutDefault(p({ is_nullable: true, column_default: null as unknown as string }))).toBe(false);
+    expect(component.isRequiredWithoutDefault(p({}))).toBe(false);
+  });
+
+  it('warns when a required field without a default is unchecked, and clears the warning when it is checked again', async () => {
+    expect(row('purpose').querySelector('.alert')).toBeNull();
+    expect(row('purpose').querySelector('[aria-live="polite"]')).not.toBeNull();
+
+    await toggle('purpose');
+    const warning = row('purpose').querySelector('[aria-live="polite"] .alert') as HTMLElement;
+    const text = Array.from(warning.querySelectorAll('span:not([aria-hidden])')).map(e => e.textContent?.trim()).join('');
+    expect(text).toBe('purpose is required and has no default value. Unchecked, every new occurrence will fail to save.');
+    expect(box('purpose').getAttribute('aria-describedby')).toBe(warning.id);
+
+    await toggle('purpose');
+    expect(row('purpose').querySelector('.alert')).toBeNull();
+    expect(box('purpose').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('does not warn for a required field that has a default', async () => {
+    expect(row('attendee_count').querySelector('[aria-live]')).toBeNull();
+    await toggle('attendee_count');
+    expect(row('attendee_count').querySelector('.alert')).toBeNull();
+    expect(component.isPropertyIncluded('attendee_count')).toBe(false);
   });
 });

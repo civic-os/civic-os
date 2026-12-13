@@ -505,27 +505,44 @@ type EditTab = 'info' | 'schedule' | 'template';
           <!-- Template Tab -->
           @if (editTab() === 'template') {
             <div class="space-y-4">
-              <p class="text-sm text-base-content/70">
-                Check properties to include in template. Unchecked properties use database defaults.
+              <!-- #206: the worker inserts only the template's keys, so an unchecked column gets its
+                   default or NULL, and a checked blank one is saved as NULL. -->
+              <p class="text-sm text-base-content/70" data-testid="template-help">
+                {{ 'series.template_help' | translate }}
               </p>
               @for (prop of allEditableProperties(); track prop.column_name) {
-                <div class="flex items-start gap-3">
-                  <label class="cursor-pointer mt-8">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm"
-                      [attr.aria-label]="('a11y.include_in_template' | translate) + ': ' + prop.display_name"
-                      [checked]="isPropertyIncluded(prop.column_name)"
-                      (change)="togglePropertyInclusion(prop.column_name)"
-                    />
-                  </label>
-                  <div class="flex-1" [class.opacity-50]="!isPropertyIncluded(prop.column_name)">
-                    <app-edit-property
-                      [property]="prop"
-                      [formGroup]="templateFormGroup()"
-                      [class.pointer-events-none]="!isPropertyIncluded(prop.column_name)"
-                    ></app-edit-property>
+                <div [attr.data-template-row]="prop.column_name">
+                  <div class="flex items-start gap-3">
+                    <label class="cursor-pointer mt-8">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm"
+                        [attr.aria-label]="('a11y.include_in_template' | translate) + ': ' + prop.display_name"
+                        [attr.aria-describedby]="isRequiredWithoutDefault(prop) && !isPropertyIncluded(prop.column_name) ? 'template-required-' + prop.column_name : null"
+                        [checked]="isPropertyIncluded(prop.column_name)"
+                        (change)="togglePropertyInclusion(prop.column_name)"
+                      />
+                    </label>
+                    <div class="flex-1" [class.opacity-50]="!isPropertyIncluded(prop.column_name)">
+                      <app-edit-property
+                        [property]="prop"
+                        [formGroup]="templateFormGroup()"
+                        [class.pointer-events-none]="!isPropertyIncluded(prop.column_name)"
+                      ></app-edit-property>
+                    </div>
                   </div>
+                  <!-- Outside the dimmed field, so it stays readable. The live region exists before
+                       the warning does, so unchecking the box announces it. -->
+                  @if (isRequiredWithoutDefault(prop)) {
+                    <div aria-live="polite" class="ms-8">
+                      @if (!isPropertyIncluded(prop.column_name)) {
+                        <div class="alert alert-warning py-2 mt-2 text-sm" [id]="'template-required-' + prop.column_name">
+                          <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                          <span>{{ 'series.template_required_warning' | translate: { field: prop.display_name } }}</span>
+                        </div>
+                      }
+                    </div>
+                  }
                 </div>
               }
             </div>
@@ -1041,6 +1058,14 @@ export class SeriesGroupDetailComponent implements OnChanges {
   }
 
   /**
+   * True when leaving the property out of the template makes every occurrence fail to save: the
+   * column is NOT NULL and has no default, so the worker's insert gets NULL for it (#206).
+   */
+  isRequiredWithoutDefault(prop: SchemaEntityProperty): boolean {
+    return prop.is_nullable === false && !prop.column_default;
+  }
+
+  /**
    * Toggle whether a property is included in the template.
    */
   togglePropertyInclusion(columnName: string): void {
@@ -1056,7 +1081,8 @@ export class SeriesGroupDetailComponent implements OnChanges {
 
   /**
    * Get template values, filtered to only include checked properties.
-   * Unchecked properties are excluded from the template (will use DB defaults).
+   * Unchecked properties are left out of the template, so new occurrences get the column's
+   * default, or NULL when it has none.
    */
   private getFilteredTemplateValue(): Record<string, any> {
     const allValues = this.templateFormGroup().value;
