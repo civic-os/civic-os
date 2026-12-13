@@ -1480,6 +1480,11 @@
     "translated_text": "Cerrar Sesión"
   },
   {
+    "source_key": "action.next",
+    "source_type": "ui",
+    "translated_text": "Siguiente"
+  },
+  {
     "source_key": "action.pay_now",
     "source_type": "ui",
     "translated_text": "Pagar Ahora"
@@ -4330,6 +4335,11 @@
     "translated_text": "Recargar"
   },
   {
+    "source_key": "series.color",
+    "source_type": "ui",
+    "translated_text": "Color"
+  },
+  {
     "source_key": "series.conflicts_checking",
     "source_type": "ui",
     "translated_text": "Buscando superposiciones con registros existentes…"
@@ -4355,9 +4365,94 @@
     "translated_text": "Fechas que se superponen: {{count}} de {{total}}"
   },
   {
+    "source_key": "series.create",
+    "source_type": "ui",
+    "translated_text": "Crear serie"
+  },
+  {
+    "source_key": "series.create_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudo crear la serie."
+  },
+  {
+    "source_key": "series.description",
+    "source_type": "ui",
+    "translated_text": "Descripción"
+  },
+  {
+    "source_key": "series.description_placeholder",
+    "source_type": "ui",
+    "translated_text": "Una breve descripción de esta programación"
+  },
+  {
+    "source_key": "series.duration",
+    "source_type": "ui",
+    "translated_text": "Duración"
+  },
+  {
+    "source_key": "series.entity_type",
+    "source_type": "ui",
+    "translated_text": "Tipo de entidad"
+  },
+  {
+    "source_key": "series.first_occurrence",
+    "source_type": "ui",
+    "translated_text": "Primera repetición"
+  },
+  {
+    "source_key": "series.first_time_slot",
+    "source_type": "ui",
+    "translated_text": "Horario de la primera repetición"
+  },
+  {
+    "source_key": "series.generating_preview",
+    "source_type": "ui",
+    "translated_text": "Generando la vista previa…"
+  },
+  {
+    "source_key": "series.more_occurrences",
+    "source_type": "ui",
+    "translated_text": "+{{count}} repeticiones más"
+  },
+  {
+    "source_key": "series.name",
+    "source_type": "ui",
+    "translated_text": "Nombre de la serie"
+  },
+  {
+    "source_key": "series.name_placeholder",
+    "source_type": "ui",
+    "translated_text": "Por ejemplo, Clase semanal de yoga"
+  },
+  {
+    "source_key": "series.no_recurring_entities",
+    "source_type": "ui",
+    "translated_text": "Ninguna entidad admite programaciones periódicas. Un integrador las activa con supports_recurring."
+  },
+  {
+    "source_key": "series.no_template_fields",
+    "source_type": "ui",
+    "translated_text": "Esta entidad no tiene campos que definir para cada repetición."
+  },
+  {
+    "source_key": "series.occurrences",
+    "source_type": "ui",
+    "translated_text": "Repeticiones"
+  },
+  {
+    "source_key": "series.preview",
+    "source_type": "ui",
+    "translated_text": "Vista previa"
+  },
+  {
     "source_key": "series.preview_limit_note",
     "source_type": "ui",
     "translated_text": "Solo se muestran y se comprueban las primeras {{count}} fechas. La serie continúa después de ellas."
+  },
+  {
+    "source_key": "series.preview_short",
+    "source_type": "ui",
+    "translated_text": "Revisar"
   },
   {
     "source_key": "series.preview_skip_note",
@@ -4365,9 +4460,49 @@
     "translated_text": "Las fechas que incumplan una regla de programación se omiten al crear la serie."
   },
   {
+    "source_key": "series.recurrence_pattern",
+    "source_type": "ui",
+    "translated_text": "Patrón de repetición"
+  },
+  {
+    "source_key": "series.schedule",
+    "source_type": "ui",
+    "translated_text": "Programación"
+  },
+  {
+    "source_key": "series.schedule_short",
+    "source_type": "ui",
+    "translated_text": "Hora"
+  },
+  {
+    "source_key": "series.select_entity_type",
+    "source_type": "ui",
+    "translated_text": "Seleccione el tipo de entidad…"
+  },
+  {
+    "source_key": "series.series_info",
+    "source_type": "ui",
+    "translated_text": "Información de la serie"
+  },
+  {
+    "source_key": "series.series_info_short",
+    "source_type": "ui",
+    "translated_text": "Información"
+  },
+  {
+    "source_key": "series.template",
+    "source_type": "ui",
+    "translated_text": "Plantilla"
+  },
+  {
     "source_key": "series.template_help",
     "source_type": "ui",
     "translated_text": "Los campos sin marcar no se incluyen en las nuevas repeticiones: toman su valor predeterminado o quedan vacíos. Un campo marcado que se deja en blanco se guarda vacío."
+  },
+  {
+    "source_key": "series.template_intro",
+    "source_type": "ui",
+    "translated_text": "Defina los valores que recibe cada repetición. Se copian en cada registro que crea la serie."
   },
   {
     "source_key": "series.template_required_warning",
@@ -4375,9 +4510,19 @@
     "translated_text": "{{field}} es obligatorio y no tiene valor predeterminado. Si no se marca, ninguna repetición nueva podrá guardarse."
   },
   {
+    "source_key": "series.template_short",
+    "source_type": "ui",
+    "translated_text": "Campos"
+  },
+  {
     "source_key": "series.template_status_note",
     "source_type": "ui",
     "translated_text": "Se fijó al crear el calendario. Cambie el estado de una ocurrencia mediante sus acciones."
+  },
+  {
+    "source_key": "series.upcoming_occurrences",
+    "source_type": "ui",
+    "translated_text": "Próximas repeticiones"
   },
   {
     "source_key": "settings.analytics_description",

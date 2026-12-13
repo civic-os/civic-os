@@ -12,7 +12,7 @@
 #   D3  public.schema_entities serves the column last, NULL by default, keeps its grants and has no
 #       reloptions; the views built on it (schema_properties, schema_menu_nodes) still answer;
 #   D4  preview_recurring_conflicts() is gone;
-#   D12 each new UI key has its six core-locale rows.
+#   D12 each new UI key, the conflict hook's and the wizard's, has its six core-locale rows.
 #
 # Cases report through WARNINGs, so every case reports its own result.
 #
@@ -166,6 +166,22 @@ SELECT pg_temp.expect('D12 each new key has the six core locales',
                          'a11y.opens_new_tab')
       AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')));
 
+-- D12, wizard text (v0-92-0-series-wizard-translations): 29 keys x 6 locales
+SELECT pg_temp.expect('D12 each wizard key has the six core locales',
+  (SELECT count(*) = 174 FROM metadata.translations
+    WHERE source_type = 'ui'
+      AND (source_key = 'action.next'
+           OR source_key IN ('series.series_info', 'series.series_info_short', 'series.template', 'series.template_short',
+                             'series.schedule', 'series.schedule_short', 'series.preview', 'series.preview_short',
+                             'series.entity_type', 'series.select_entity_type', 'series.no_recurring_entities',
+                             'series.name', 'series.name_placeholder', 'series.description',
+                             'series.description_placeholder', 'series.color', 'series.no_template_fields',
+                             'series.template_intro', 'series.first_time_slot', 'series.recurrence_pattern',
+                             'series.generating_preview', 'series.first_occurrence', 'series.duration',
+                             'series.occurrences', 'series.upcoming_occurrences', 'series.more_occurrences',
+                             'series.create', 'series.create_failed'))
+      AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')));
+
 ROLLBACK;
 SQL
 PSQL_EXIT=$?
@@ -191,8 +207,8 @@ if grep -q 'recurring_conflict_rpc rcr_out: authenticated cannot execute' "$OUT"
 else
   echo "ok: D2 naming a granted function raises no grant NOTICE"
 fi
-if [ "$(grep -c '^NOTICE:  ok:' "$OUT")" -ne 22 ]; then
-  echo "FAIL: expected 22 cases to pass, got $(grep -c '^NOTICE:  ok:' "$OUT")"
+if [ "$(grep -c '^NOTICE:  ok:' "$OUT")" -ne 23 ]; then
+  echo "FAIL: expected 23 cases to pass, got $(grep -c '^NOTICE:  ok:' "$OUT")"
   FAILED=1
 fi
 
