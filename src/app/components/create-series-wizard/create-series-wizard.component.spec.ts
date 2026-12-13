@@ -383,6 +383,7 @@ describe('CreateSeriesWizardComponent', () => {
             preview();
 
             expect(component.previewOccurrences()).toHaveLength(100);
+            expect(component.previewTruncated()).toBe(true);
         });
 
         it('reports a missing start date', () => {
@@ -403,6 +404,18 @@ describe('CreateSeriesWizardComponent', () => {
             preview();
 
             expect(component.previewError()).toBe('error.recurrence_rule_unreadable');
+            expect(component.previewOccurrences()).toEqual([]);
+            expect(component.loadingPreview()).toBe(false);
+        });
+
+        it('says something went wrong, and rethrows, on an error that is not the rule\'s', () => {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00', duration: 'PT1H', isValid: true,
+                get rrule(): string { throw new TypeError('boom'); }
+            });
+
+            expect(() => preview()).toThrow('boom');
+            expect(component.previewError()).toBe('error.generic');
             expect(component.previewOccurrences()).toEqual([]);
             expect(component.loadingPreview()).toBe(false);
         });
@@ -438,6 +451,35 @@ describe('CreateSeriesWizardComponent', () => {
             component.nextStep();
             fixture.detectChanges();
         }
+
+        /** Reloads step 4's preview with another rule. */
+        function reloadWith(rrule: string): void {
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00', rrule, duration: 'PT1H', isValid: true
+            });
+            (component as any).loadPreview();
+            fixture.detectChanges();
+        }
+        const limitNote = () => el().querySelector('[data-testid="series-preview-limit"]');
+
+        it('says only the first 100 dates are shown and checked when the series goes past them', () => {
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(of([]));
+            openStep4(room);
+            reloadWith('FREQ=DAILY');
+
+            expect(limitNote()?.textContent?.trim()).toBe('Only the first 100 dates are shown and checked. The series continues past them.');
+            expect(mockRecurringService.checkSeriesConflicts).toHaveBeenLastCalledWith(
+                'check_room_conflicts', { resource_id: 5 }, component.previewOccurrences());
+            expect(component.previewOccurrences()).toHaveLength(100);
+        });
+
+        it('says nothing of a limit for a series of exactly 100 dates', () => {
+            openStep4(plain);
+            reloadWith('FREQ=DAILY;COUNT=100');
+
+            expect(component.previewOccurrences()).toHaveLength(100);
+            expect(limitNote()).toBeNull();
+        });
 
         it('shows no section and sends no call when the entity names no check', () => {
             openStep4(plain);

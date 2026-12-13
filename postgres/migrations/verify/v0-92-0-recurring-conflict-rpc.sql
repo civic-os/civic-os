@@ -26,15 +26,16 @@ BEGIN
     RAISE EXCEPTION 'preview_recurring_conflicts() should have been dropped';
   END IF;
 
-  -- Existence only: an integrator may have customized the text
-  IF (SELECT COUNT(*) FROM metadata.translations
+  -- Existence only: an integrator may have customized the text, or deleted a locale's row to fall
+  -- back to English, so each key needs a row, not all six (the functional test checks all 54).
+  IF (SELECT COUNT(DISTINCT source_key) FROM metadata.translations
       WHERE source_type = 'ui'
         AND source_key IN ('series.conflicts_checking', 'series.conflicts_summary', 'series.conflicts_none',
-                           'series.conflicts_failed', 'series.conflicts_overlaps', 'series.preview_skip_note',
+                           'series.conflicts_failed', 'series.conflicts_overlaps', 'series.preview_skip_note', 'series.preview_limit_note',
                            'series.template_help', 'series.template_required_warning',
                          'a11y.opens_new_tab')
-        AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')) <> 54 THEN
-    RAISE EXCEPTION 'Expected 9 keys x 6 locales (54 rows)';
+        AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')) <> 10 THEN
+    RAISE EXCEPTION 'Expected a translation row for each of the 10 v0.92.0 keys';
   END IF;
 END $$;
 

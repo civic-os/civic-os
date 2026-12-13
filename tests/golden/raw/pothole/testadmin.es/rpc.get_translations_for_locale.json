@@ -4355,6 +4355,11 @@
     "translated_text": "Fechas que se superponen: {{count}} de {{total}}"
   },
   {
+    "source_key": "series.preview_limit_note",
+    "source_type": "ui",
+    "translated_text": "Solo se muestran y se comprueban las primeras {{count}} fechas. La serie continúa después de ellas."
+  },
+  {
     "source_key": "series.preview_skip_note",
     "source_type": "ui",
     "translated_text": "Las fechas que incumplan una regla de programación se omiten al crear la serie."

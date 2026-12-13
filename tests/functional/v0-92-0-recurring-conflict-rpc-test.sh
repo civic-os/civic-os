@@ -6,9 +6,9 @@
 # series' overlaps (issue #203). This test checks, in one rolled-back transaction:
 #
 #   D2  the trigger refuses a name with no function public.<name>(jsonb, tstzrange[]), a function with
-#       other argument types, one returning another shape (columns, types or a scalar), each with
-#       22023, on UPDATE and on INSERT; it accepts a correct function (a SECURITY DEFINER one with a
-#       NOTICE) and NULL;
+#       other argument types or names, one returning another shape (columns, types or a scalar), each
+#       with 22023 and its own message, on UPDATE and on INSERT; it accepts a correct function (a
+#       SECURITY DEFINER one with a NOTICE) and NULL, with a NOTICE when authenticated cannot execute it;
 #   D3  public.schema_entities serves the column last, NULL by default, keeps its grants and has no
 #       reloptions; the views built on it (schema_properties, schema_menu_nodes) still answer;
 #   D4  preview_recurring_conflicts() is gone;
@@ -35,16 +35,17 @@ FAILED=0
 
 set +e
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null >"$OUT" 2>&1 <<'SQL'
-CREATE FUNCTION pg_temp.expect_error(p_label text, p_sql text, p_state text) RETURNS void
+-- p_like tells the refusals apart: they share SQLSTATE 22023.
+CREATE FUNCTION pg_temp.expect_error(p_label text, p_sql text, p_state text, p_like text DEFAULT '%') RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
   EXECUTE p_sql;
   RAISE WARNING 'FAIL: % (expected SQLSTATE %, the statement succeeded)', p_label, p_state;
 EXCEPTION WHEN OTHERS THEN
-  IF SQLSTATE = p_state THEN
+  IF SQLSTATE = p_state AND SQLERRM LIKE p_like THEN
     RAISE NOTICE 'ok: % (% %)', p_label, SQLSTATE, SQLERRM;
   ELSE
-    RAISE WARNING 'FAIL: % (expected SQLSTATE %, got % %)', p_label, p_state, SQLSTATE, SQLERRM;
+    RAISE WARNING 'FAIL: % (expected SQLSTATE % like %, got % %)', p_label, p_state, p_like, SQLSTATE, SQLERRM;
   END IF;
 END $$;
 CREATE FUNCTION pg_temp.expect(p_label text, p_ok boolean) RETURNS void
@@ -77,6 +78,12 @@ LANGUAGE sql STABLE SECURITY DEFINER AS $$ SELECT 1, 'x', NULL::text, NULL::text
 CREATE FUNCTION public.rcr_args(p_template jsonb, p_occurrences timestamptz[])
 RETURNS TABLE(occurrence_index int, display_name text, entity_type text, entity_id text)
 LANGUAGE sql STABLE AS $$ SELECT 1, 'x', NULL::text, NULL::text WHERE false $$;
+-- Right types, other argument names (PostgREST calls by name)
+CREATE FUNCTION public.rcr_names(a jsonb, b tstzrange[])
+RETURNS TABLE(occurrence_index int, display_name text, entity_type text, entity_id text)
+LANGUAGE sql STABLE AS $$ SELECT 1, 'x', NULL::text, NULL::text WHERE false $$;
+-- Granted, so naming it raises no grant NOTICE (rcr_good is not: default privileges revoke PUBLIC)
+GRANT EXECUTE ON FUNCTION public.rcr_out(jsonb, tstzrange[]) TO authenticated;
 -- Wrong columns, wrong column type, scalar result
 CREATE FUNCTION public.rcr_cols(p_template jsonb, p_occurrences tstzrange[])
 RETURNS TABLE(occurrence_index int, label text)
@@ -93,19 +100,21 @@ LANGUAGE sql STABLE AS $$ SELECT 1, 'x', NULL::text, NULL::text WHERE false $$;
 
 -- D2: refusals
 SELECT pg_temp.expect_error('D2 a name with no function is refused',
-  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_missing' WHERE table_name = 'rcr_bookings'$q$, '22023');
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_missing' WHERE table_name = 'rcr_bookings'$q$, '22023', '%no function%');
 SELECT pg_temp.expect_error('D2 a function outside public is refused',
-  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_elsewhere' WHERE table_name = 'rcr_bookings'$q$, '22023');
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_elsewhere' WHERE table_name = 'rcr_bookings'$q$, '22023', '%no function%');
 SELECT pg_temp.expect_error('D2 other argument types are refused',
-  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_args' WHERE table_name = 'rcr_bookings'$q$, '22023');
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_args' WHERE table_name = 'rcr_bookings'$q$, '22023', '%no function%');
+SELECT pg_temp.expect_error('D2 other argument names are refused',
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_names' WHERE table_name = 'rcr_bookings'$q$, '22023', '%name the arguments p_template and p_occurrences%not a, b');
 SELECT pg_temp.expect_error('D2 other result columns are refused',
-  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_cols' WHERE table_name = 'rcr_bookings'$q$, '22023');
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_cols' WHERE table_name = 'rcr_bookings'$q$, '22023', '%must return TABLE%');
 SELECT pg_temp.expect_error('D2 another result column type is refused',
-  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_types' WHERE table_name = 'rcr_bookings'$q$, '22023');
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_types' WHERE table_name = 'rcr_bookings'$q$, '22023', '%must return TABLE%');
 SELECT pg_temp.expect_error('D2 a scalar result is refused',
-  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_scalar' WHERE table_name = 'rcr_bookings'$q$, '22023');
+  $q$UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_scalar' WHERE table_name = 'rcr_bookings'$q$, '22023', '%must return TABLE%');
 SELECT pg_temp.expect_error('D2 an INSERT naming a missing function is refused',
-  $q$INSERT INTO metadata.entities (table_name, recurring_conflict_rpc) VALUES ('rcr_other', 'rcr_missing')$q$, '22023');
+  $q$INSERT INTO metadata.entities (table_name, recurring_conflict_rpc) VALUES ('rcr_other', 'rcr_missing')$q$, '22023', '%no function%');
 
 -- D2: accepted values
 UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_good' WHERE table_name = 'rcr_bookings';
@@ -149,11 +158,11 @@ SELECT pg_temp.expect('D4 preview_recurring_conflicts() is gone',
 
 -- D12: translations
 SELECT pg_temp.expect('D12 each new key has the six core locales',
-  (SELECT count(*) = 54 FROM metadata.translations
+  (SELECT count(*) = 60 FROM metadata.translations
     WHERE source_type = 'ui'
       AND source_key IN ('series.conflicts_checking', 'series.conflicts_summary', 'series.conflicts_none',
                          'series.conflicts_failed', 'series.conflicts_overlaps', 'series.preview_skip_note',
-                         'series.template_help', 'series.template_required_warning',
+                         'series.preview_limit_note', 'series.template_help', 'series.template_required_warning',
                          'a11y.opens_new_tab')
       AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')));
 
@@ -171,8 +180,19 @@ fi
 if grep -q '^WARNING:  FAIL:' "$OUT"; then
   FAILED=1
 fi
-if [ "$(grep -c '^NOTICE:  ok:' "$OUT")" -ne 21 ]; then
-  echo "FAIL: expected 21 cases to pass, got $(grep -c '^NOTICE:  ok:' "$OUT")"
+# The grant NOTICE fires for rcr_good (not granted to authenticated) and not for rcr_out (granted).
+if grep -q 'recurring_conflict_rpc rcr_good: authenticated cannot execute' "$OUT"; then
+  echo "ok: D2 naming a function authenticated cannot execute raises a NOTICE"
+else
+  echo "FAIL: D2 no NOTICE for rcr_good, which authenticated cannot execute"; FAILED=1
+fi
+if grep -q 'recurring_conflict_rpc rcr_out: authenticated cannot execute' "$OUT"; then
+  echo "FAIL: D2 a NOTICE for rcr_out, which is granted to authenticated"; FAILED=1
+else
+  echo "ok: D2 naming a granted function raises no grant NOTICE"
+fi
+if [ "$(grep -c '^NOTICE:  ok:' "$OUT")" -ne 22 ]; then
+  echo "FAIL: expected 22 cases to pass, got $(grep -c '^NOTICE:  ok:' "$OUT")"
   FAILED=1
 fi
 

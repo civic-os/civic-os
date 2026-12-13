@@ -573,6 +573,7 @@ export const EN_TRANSLATIONS: Record<string, string> = {
   'series.conflicts_failed': 'Could not check for overlaps. You can still create the series.',
   'series.conflicts_overlaps': 'Overlaps',
   'series.preview_skip_note': 'Dates that break a scheduling rule are skipped when the series is created.',
+  'series.preview_limit_note': 'Only the first {{count}} dates are shown and checked. The series continues past them.',
   'series.template_help': 'Unchecked fields are left out of new occurrences: they get their default value, or stay empty. A checked field left blank is saved empty.',
   'series.template_required_warning': '{{field}} is required and has no default value. Unchecked, every new occurrence will fail to save.',
   'error.attachment_expired': '{{field}}: this attachment is no longer available. Upload the file again.',
