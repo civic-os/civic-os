@@ -41,6 +41,9 @@ export interface SchemaEntityTable {
     // Explicit column names that tell the frontend how to search
     fulltext_search_column?: string | null,    // tsvector column for FTS (wfts operator)
     substring_search_column?: string | null,   // column for ILIKE substring search (pg_trgm)
+    // Recurring conflict check (v0.92.0): a function in public the create-series wizard calls,
+    // (p_template jsonb, p_occurrences tstzrange[]), to list a new series' overlaps
+    recurring_conflict_rpc?: string | null,
 }
 
 /** @consumer app */

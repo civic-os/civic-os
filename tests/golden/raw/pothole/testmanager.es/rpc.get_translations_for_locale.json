@@ -4325,6 +4325,46 @@
     "translated_text": "Recargar"
   },
   {
+    "source_key": "series.conflicts_checking",
+    "source_type": "ui",
+    "translated_text": "Buscando superposiciones con registros existentes…"
+  },
+  {
+    "source_key": "series.conflicts_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudieron comprobar las superposiciones. Aún puede crear la serie."
+  },
+  {
+    "source_key": "series.conflicts_none",
+    "source_type": "ui",
+    "translated_text": "Ninguna fecha se superpone con registros existentes."
+  },
+  {
+    "source_key": "series.conflicts_overlaps",
+    "source_type": "ui",
+    "translated_text": "Se superpone"
+  },
+  {
+    "source_key": "series.conflicts_summary",
+    "source_type": "ui",
+    "translated_text": "Fechas que se superponen: {{count}} de {{total}}"
+  },
+  {
+    "source_key": "series.preview_skip_note",
+    "source_type": "ui",
+    "translated_text": "Las fechas que incumplan una regla de programación se omiten al crear la serie."
+  },
+  {
+    "source_key": "series.template_help",
+    "source_type": "ui",
+    "translated_text": "Los campos sin marcar no se incluyen en las nuevas repeticiones: toman su valor predeterminado o quedan vacíos. Un campo marcado que se deja en blanco se guarda vacío."
+  },
+  {
+    "source_key": "series.template_required_warning",
+    "source_type": "ui",
+    "translated_text": "{{field}} es obligatorio y no tiene valor predeterminado. Si no se marca, ninguna repetición nueva podrá guardarse."
+  },
+  {
     "source_key": "series.template_status_note",
     "source_type": "ui",
     "translated_text": "Se fijó al crear el calendario. Cambie el estado de una ocurrencia mediante sus acciones."

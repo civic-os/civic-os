@@ -20,7 +20,7 @@ const ENTITY_DEFAULTS: Row = {
   calendar_color_property: null, calendar_property_name: null, delete: true, description: null, enable_notes: false,
   fulltext_search_column: null, guided_form_key: null, insert: true, is_rich_junction: false, is_view: false,
   map_color_property: null, map_property_name: null, payment_capture_mode: null, payment_initiation_rpc: null,
-  recurring_property_name: null, search_fields: null, select: true, show_calendar: false,
+  recurring_conflict_rpc: null, recurring_property_name: null, search_fields: null, select: true, show_calendar: false,
   show_map: false, sort_order: 0, substring_search_column: null, supports_recurring: false, update: true,
 };
 
