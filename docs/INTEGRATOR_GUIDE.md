@@ -2993,7 +2993,7 @@ Enable RFC 5545 RRULE-compliant recurring schedules for time-slotted entities. S
 - Entity-level configuration via `supports_recurring` and `recurring_property_name`
 - RRULE validation with DoS prevention (max 1000 occurrences); bounded series expand to their end (capped), open-ended ones on a rolling horizon, kept current by a sweep (v0.89.0)
 - Series management UI at `/admin/recurring-schedules` (editor/admin only)
-- Conflict preview before series creation (available on single-event edit; not yet wired into create-series-wizard)
+- Conflict check before series creation (v0.92.0): the create wizard lists each date's overlapping records, from a function you name per entity
 - Edit and delete scope dialogs: "This only", "This and future", "All"
 - Exception handling (cancel, reschedule, modify individual occurrences)
 - Go worker for background instance expansion
@@ -3085,6 +3085,50 @@ SELECT create_recurring_series(
 -- p_expand_horizon_days := 365
 ```
 
+#### Checking a New Series for Conflicts (v0.92.0)
+
+Nothing stops a series whose dates overlap other bookings unless the entity itself has an exclusion constraint, and request-style entities usually do not: the constraint sits on the table a request is copied into later in its workflow (at approval, say). To show those overlaps when a series is created, write a function that lists them and name it in `metadata.entities.recurring_conflict_rpc`. The create wizard calls it on its last step, after the dates are expanded, and lists each overlapping date's records under it, linked to their Detail page. The list is a warning: the series is still created, and if the call fails the wizard says so and leaves Create enabled.
+
+The function must live in `public`, take `(p_template jsonb, p_occurrences tstzrange[])` and return `TABLE(occurrence_index int, display_name text, entity_type text, entity_id text)`:
+
+- `p_template` is the wizard's template form value, keyed by column name. Values arrive as the form holds them, so cast them (`(p_template->>'resource_id')::int`) and allow a missing key.
+- `p_occurrences` holds the series' dates in order, at most 100 (the wizard expands no further, so later dates of a longer series are not checked). `occurrence_index` is 1-based into it; `unnest(p_occurrences) WITH ORDINALITY` gives it.
+- Return one row per overlapping record. `display_name` is shown as given, so put anything the reader needs (a status, a hint) in it. Set `entity_type` (the table name) and `entity_id` to link the record, or leave them NULL for plain text.
+
+```sql
+CREATE OR REPLACE FUNCTION public.check_reservation_request_conflicts(
+  p_template JSONB, p_occurrences TSTZRANGE[]
+)
+RETURNS TABLE(occurrence_index INT, display_name TEXT, entity_type TEXT, entity_id TEXT)
+LANGUAGE sql STABLE SECURITY INVOKER
+SET search_path = public, metadata, pg_catalog
+AS $$
+  SELECT o.idx::int, r.display_name, 'reservation_requests', r.id::text
+  FROM unnest(p_occurrences) WITH ORDINALITY AS o(slot, idx)
+  JOIN reservation_requests r ON r.time_slot && o.slot
+  WHERE r.resource_id = NULLIF(p_template->>'resource_id', '')::int
+  ORDER BY 1, 2
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.check_reservation_request_conflicts(JSONB, TSTZRANGE[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_reservation_request_conflicts(JSONB, TSTZRANGE[]) TO authenticated;
+
+UPDATE metadata.entities
+   SET recurring_conflict_rpc = 'check_reservation_request_conflicts'
+ WHERE table_name = 'reservation_requests';
+```
+
+Rules:
+
+- Declare it `SECURITY INVOKER` (the default). The wizard calls it with the user's token, so their RLS decides which records the list names. A `SECURITY DEFINER` function would name records the user cannot open; setting one is accepted with a NOTICE.
+- Revoke `PUBLIC` and grant `authenticated`, like every RPC (Securing RPC Functions).
+- Setting the column checks the function: a missing function, other argument types or another return shape raise `22023`. Create the function first. Clear the column before dropping the function; a dangling name makes every check fail, and the wizard shows its failed note. `upsert_entity_metadata()` has no parameter for it; use `UPDATE`.
+- Keep it fast: it runs while the user waits. Index the columns it filters on, and the time slot (GiST).
+
+Working examples: `examples/community-center/init-scripts/25_recurring_conflict_check.sql` (requests on the same resource still Pending or Approved, with their status, and reservations made directly) and `examples/mottpark/init-scripts/33_recurring_conflict_check.sql` (a single venue: booked public calendar events, and requests still Pending or Approved, since the slot locks only at Secured). v0.92.0 removed `preview_recurring_conflicts()`, which nothing in the app called after the property-level recurring editor was removed.
+
+**Template fields (v0.92.0)**: a series group's template tab includes a field only when its box is checked. The worker inserts just the included fields, so an unchecked column gets its default value, or NULL when it has none, and a checked field left blank is saved as NULL. Unchecking a `NOT NULL` column without a default shows a warning, since every new occurrence would fail to save. Give such columns a default, or keep them checked.
+
 #### Core Tables
 
 | Table | Purpose |
@@ -3098,8 +3142,7 @@ SELECT create_recurring_series(
 | Function | Purpose |
 |----------|---------|
 | `create_recurring_series()` | Create group + series + expand instances |
-| `expand_series_instances()` | On-demand expansion with conflict detection |
-| `preview_recurring_conflicts()` | Check conflicts before creation |
+| `expand_series_instances()` | Queue expansion to a date (series owner or admin; the app does not call it, the recurring sweep keeps series filled) |
 | `split_series_from_date()` | "This and future" edits: new version from the split date, saved with the edited occurrence in one transaction; following non-exception occurrences move to the new time/template in place, COUNT stays a series total (v0.76.9) |
 | `update_series_template()` | "All" edits (non-exception occurrences only) |
 | `cancel_series_occurrence()` | "This only" delete: deletes the record, keeps a `cancelled` tombstone for the date |
