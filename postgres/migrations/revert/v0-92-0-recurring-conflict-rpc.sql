@@ -312,7 +312,13 @@ USING (VALUES
   ('series.template_required_warning', 'fr', '{{field}} est obligatoire et n''a pas de valeur par défaut. S''il n''est pas coché, aucune nouvelle occurrence ne pourra être enregistrée.'),
   ('series.template_required_warning', 'de', '{{field}} ist ein Pflichtfeld ohne Standardwert. Ohne Haken kann kein neuer Termin gespeichert werden.'),
   ('series.template_required_warning', 'ar', '{{field}} مطلوب وليس له قيمة افتراضية. إذا لم يُحدَّد، فسيفشل حفظ كل تكرار جديد.'),
-  ('series.template_required_warning', 'ps', '{{field}} اړین دی او ډیفالټ ارزښت نه لري. که ونه ټاکل شي، هېڅ نوې پېښه به خوندي نه شي.')
+  ('series.template_required_warning', 'ps', '{{field}} اړین دی او ډیفالټ ارزښت نه لري. که ونه ټاکل شي، هېڅ نوې پېښه به خوندي نه شي.'),
+  ('a11y.opens_new_tab', 'en', 'Opens in a new tab'),
+  ('a11y.opens_new_tab', 'es', 'Se abre en una pestaña nueva'),
+  ('a11y.opens_new_tab', 'fr', 'Souvre dans un nouvel onglet'),
+  ('a11y.opens_new_tab', 'de', 'Wird in einem neuen Tab geöffnet'),
+  ('a11y.opens_new_tab', 'ar', 'يُفتح في علامة تبويب جديدة'),
+  ('a11y.opens_new_tab', 'ps', 'په نوې ټب کې پرانیستل کېږي')
 ) AS seeded(source_key, locale, translated_text)
 WHERE t.source_type = 'ui'
   AND t.source_key = seeded.source_key

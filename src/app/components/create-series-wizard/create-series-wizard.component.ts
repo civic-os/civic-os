@@ -27,19 +27,23 @@ import {
   SimpleChanges,
   ChangeDetectionStrategy,
   ViewChild,
-  ElementRef
+  ElementRef,
+  DestroyRef
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SchemaService } from '../../services/schema.service';
 import { RecurringService, CreateSeriesParams } from '../../services/recurring.service';
-import { SchemaEntityTable, SchemaEntityProperty, CreateSeriesResult } from '../../interfaces/entity';
+import { SchemaEntityTable, SchemaEntityProperty, CreateSeriesResult, SeriesConflict } from '../../interfaces/entity';
 import { RecurringScheduleFormComponent, RecurringScheduleValue } from '../recurring-schedule-form/recurring-schedule-form.component';
 import { EditPropertyComponent } from '../edit-property/edit-property.component';
 import { CosModalComponent } from '../cos-modal/cos-modal.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { catchError, of, map } from 'rxjs';
-import { expandRecurrence } from '@civic-os/core';
+import { ContrastTextDirective } from '../../directives/contrast-text.directive';
+import { catchError, of, map, Subscription } from 'rxjs';
+import { RecurrenceError, expandRecurrence } from '@civic-os/core';
 import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 
 /**
@@ -50,7 +54,7 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
  * 1. Series Info - Name, description, color, entity type
  * 2. Entity Template - Configure default values for generated entities
  * 3. Schedule - RRULE pattern, start time, duration
- * 4. Preview & Create - Conflict check and confirmation
+ * 4. Preview & Create - Dates, the entity's conflict check (v0.92.0) and confirmation
  *
  * Usage:
  * ```html
@@ -73,7 +77,9 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
     RecurringScheduleFormComponent,
     EditPropertyComponent,
     CosModalComponent,
-    TranslatePipe
+    TranslatePipe,
+    RouterLink,
+    ContrastTextDirective
 ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -225,12 +231,12 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                 @if (loadingPreview()) {
                   <div class="flex items-center justify-center py-12">
                     <span class="loading loading-spinner loading-lg" aria-hidden="true"></span>
-                    <span class="ml-3">Generating preview...</span>
+                    <span class="ms-3">Generating preview...</span>
                   </div>
                 } @else if (previewError()) {
                   <div class="alert alert-error">
                     <span class="material-symbols-outlined" aria-hidden="true">error</span>
-                    <span>{{ previewError() }}</span>
+                    <span>{{ previewError()! | translate }}</span>
                   </div>
                 } @else {
                   <!-- Summary Card -->
@@ -276,27 +282,88 @@ import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
                     </div>
                   </div>
 
-                  <!-- Occurrences Preview -->
-                  <!-- Note: Conflicts are enforced server-side via GIST exclusion constraints.
-                       Preview shows scheduled dates only; conflicting slots are skipped at creation time. -->
+                  <!-- The entity's conflict check (v0.92.0): an integrator function named in
+                       recurring_conflict_rpc lists the records each date overlaps. It only reports:
+                       Create stays enabled whatever it returns, and when it fails. -->
+                  @if (conflictRpc()) {
+                    <div role="status" data-testid="series-conflicts">
+                      @switch (conflictState()) {
+                        @case ('checking') {
+                          <div class="flex items-center gap-2 text-sm text-base-content/70">
+                            <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+                            <span>{{ 'series.conflicts_checking' | translate }}</span>
+                          </div>
+                        }
+                        @case ('failed') {
+                          <div class="alert alert-warning">
+                            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                            <span>{{ 'series.conflicts_failed' | translate }}</span>
+                          </div>
+                        }
+                        @case ('done') {
+                          @if (overlappingCount() > 0) {
+                            <div class="alert alert-warning">
+                              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                              <span>{{ 'series.conflicts_summary' | translate: { count: overlappingCount(), total: previewOccurrences().length } }}</span>
+                            </div>
+                          } @else {
+                            <div class="alert alert-success">
+                              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                              <span>{{ 'series.conflicts_none' | translate }}</span>
+                            </div>
+                          }
+                        }
+                      }
+                    </div>
+                  }
+
+                  <!-- Occurrences Preview: the first PREVIEW_LIST_LIMIT dates, plus every later date that
+                       overlaps. Rows the database refuses (an exclusion constraint on the entity itself) are
+                       skipped at creation (skipConflicts), which the note below says. -->
                   <div class="border rounded-lg">
                     <div class="p-3 bg-base-200 border-b">
                       <span class="font-medium">Upcoming Occurrences</span>
                     </div>
-                    <div class="max-h-48 overflow-y-auto">
-                      @for (occ of previewOccurrences().slice(0, 20); track occ.start) {
-                        <div class="flex items-center gap-3 p-3 border-b last:border-b-0">
-                          <span class="material-symbols-outlined text-base-content/40 text-sm" aria-hidden="true">event</span>
-                          <span class="text-sm flex-1">{{ formatDateTime(occ.start) }}</span>
+                    <div class="max-h-72 overflow-y-auto">
+                      @for (occ of listedOccurrences(); track occ.index) {
+                        <div class="p-3 border-b last:border-b-0" [attr.data-occurrence]="occ.index">
+                          <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-base-content/40 text-sm" aria-hidden="true">event</span>
+                            <span class="text-sm flex-1">{{ formatDateTime(occ.start) }}</span>
+                          </div>
+                          @if (occ.conflicts.length > 0) {
+                            <ul class="list-none m-0 mt-1 ps-8 text-sm space-y-1">
+                              @for (conflict of occ.conflicts; track $index) {
+                                <!-- Inline flow, not flex: the badge starts the line and a long name wraps under it,
+                                     so on a phone the badge stays with its record and the icon after the last word. -->
+                                <li class="m-0 p-0">
+                                  <span appContrastText class="badge badge-warning badge-sm align-middle me-1">{{ 'series.conflicts_overlaps' | translate }}</span>
+                                  @if (conflict.entity_type && conflict.entity_id) {
+                                    <!-- Only the name is underlined (the link is not marked by color alone); the icon
+                                         font's own 24px rule outranks text-sm, hence the important modifier. -->
+                                    <a class="link no-underline"
+                                       [routerLink]="['/view', conflict.entity_type, conflict.entity_id]"
+                                       target="_blank" rel="noopener">
+                                      <span class="underline">{{ conflict.display_name }}</span><span class="sr-only"> ({{ 'a11y.opens_new_tab' | translate }})</span>
+                                      <span class="material-symbols-outlined !text-sm align-middle ms-1" aria-hidden="true">open_in_new</span>
+                                    </a>
+                                  } @else {
+                                    <span>{{ conflict.display_name }}</span>
+                                  }
+                                </li>
+                              }
+                            </ul>
+                          }
                         </div>
                       }
-                      @if (previewOccurrences().length > 20) {
+                      @if (hiddenOccurrenceCount() > 0) {
                         <div class="p-3 text-center text-sm text-base-content/50">
-                          +{{ previewOccurrences().length - 20 }} more occurrences
+                          +{{ hiddenOccurrenceCount() }} more occurrences
                         </div>
                       }
                     </div>
                   </div>
+                  <p class="text-xs text-base-content/60 m-0">{{ 'series.preview_skip_note' | translate }}</p>
 
                   @if (createError()) {
                     <div class="alert alert-error">
@@ -361,6 +428,10 @@ export class CreateSeriesWizardComponent implements OnChanges {
   private recurringService = inject(RecurringService);
   /** The zone the series is stored in and its preview expands in. */
   private timeZone = inject(BROWSER_TIME_ZONE);
+  private destroyRef = inject(DestroyRef);
+
+  /** How many dates the preview lists before "+N more"; later dates that overlap are listed too. */
+  static readonly PREVIEW_LIST_LIMIT = 20;
 
   @Input() isOpen = false;
   @Input() availableEntities: SchemaEntityTable[] = [];
@@ -408,6 +479,28 @@ export class CreateSeriesWizardComponent implements OnChanges {
   previewError = signal<string | null>(null);
   previewOccurrences = signal<Array<{ start: string; end: string }>>([]);
 
+  // Conflict check (v0.92.0): the selected entity's recurring_conflict_rpc, run on entering step 4.
+  conflictRpc = signal<string | null>(null);
+  conflictState = signal<'idle' | 'checking' | 'done' | 'failed'>('idle');
+  conflicts = signal<SeriesConflict[]>([]);
+  /** The in-flight check; unsubscribing cancels the request, so a reply for an older preview never lands. */
+  private conflictSub: Subscription | null = null;
+
+  /** The listed dates, 1-based like the function's occurrence_index, each with the records it overlaps. */
+  listedOccurrences = computed(() => {
+    const byOccurrence = new Map<number, SeriesConflict[]>();
+    for (const conflict of this.conflicts()) {
+      const index = Number(conflict.occurrence_index);
+      byOccurrence.set(index, [...(byOccurrence.get(index) ?? []), conflict]);
+    }
+    return this.previewOccurrences()
+      .map((occ, i) => ({ ...occ, index: i + 1, conflicts: byOccurrence.get(i + 1) ?? [] }))
+      .filter(occ => occ.index <= CreateSeriesWizardComponent.PREVIEW_LIST_LIMIT || occ.conflicts.length > 0);
+  });
+  hiddenOccurrenceCount = computed(() => this.previewOccurrences().length - this.listedOccurrences().length);
+  /** Dates with at least one overlap; rows whose index names no previewed date are ignored. */
+  overlappingCount = computed(() => this.listedOccurrences().filter(occ => occ.conflicts.length > 0).length);
+
   // Creation state
   creating = signal(false);
   createError = signal<string | null>(null);
@@ -442,6 +535,8 @@ export class CreateSeriesWizardComponent implements OnChanges {
       isValid: false
     });
     this.entityProperties.set([]);
+    this.conflictRpc.set(null);
+    this.cancelConflictCheck();
     this.previewOccurrences.set([]);
     this.previewError.set(null);
     this.createError.set(null);
@@ -456,6 +551,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
     if (selectedEntity?.recurring_property_name) {
       this.timeSlotPropertyName.set(selectedEntity.recurring_property_name);
     }
+    this.conflictRpc.set(selectedEntity?.recurring_conflict_rpc || null);
 
     this.loadingSchema.set(true);
     this.schemaService.getProperties().pipe(
@@ -533,6 +629,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
   prevStep(): void {
     const prev = this.currentStep() - 1;
     if (prev >= 1) {
+      this.cancelConflictCheck();
       this.currentStep.set(prev);
       this.scrollContentToTop();
     }
@@ -547,13 +644,14 @@ export class CreateSeriesWizardComponent implements OnChanges {
   }
 
   private loadPreview(): void {
+    this.cancelConflictCheck();
     this.loadingPreview.set(true);
     this.previewError.set(null);
     this.previewOccurrences.set([]);
 
     const schedule = this.scheduleValue();
     if (!schedule.dtstart) {
-      this.previewError.set('Invalid start date');
+      this.previewError.set('error.recurrence_rule_unreadable');
       this.loadingPreview.set(false);
       return;
     }
@@ -568,10 +666,42 @@ export class CreateSeriesWizardComponent implements OnChanges {
         limit: 100,
       });
       this.previewOccurrences.set(occurrences.map(({ start, end }) => ({ start, end })));
-    } catch {
-      this.previewError.set('Failed to generate preview. Please check your schedule settings.');
+    } catch (e) {
+      // Only a rule, date or duration core cannot read is the user's to fix; anything else is a bug.
+      if (!(e instanceof RecurrenceError)) {
+        this.loadingPreview.set(false);
+        throw e;
+      }
+      this.previewError.set('error.recurrence_rule_unreadable');
     }
     this.loadingPreview.set(false);
+    this.checkConflicts();
+  }
+
+  /** Runs the entity's conflict check over the previewed dates, with the template as createSeries() sends it. */
+  private checkConflicts(): void {
+    this.cancelConflictCheck();
+    const rpc = this.conflictRpc();
+    const occurrences = this.previewOccurrences();
+    if (!rpc || occurrences.length === 0) return;
+
+    this.conflictState.set('checking');
+    this.conflictSub = this.recurringService.checkSeriesConflicts(rpc, this.templateForm.value, occurrences)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: rows => {
+          this.conflicts.set(Array.isArray(rows) ? rows : []);
+          this.conflictState.set('done');
+        },
+        error: () => this.conflictState.set('failed')
+      });
+  }
+
+  private cancelConflictCheck(): void {
+    this.conflictSub?.unsubscribe();
+    this.conflictSub = null;
+    this.conflicts.set([]);
+    this.conflictState.set('idle');
   }
 
   createSeries(): void {

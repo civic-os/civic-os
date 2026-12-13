@@ -294,18 +294,11 @@
     </div>
   }
 
-  @if (propType() == EntityPropertyType.TimeSlot) {
+  <!-- A RecurringTimeSlot (deprecated is_recurring flag) edits as one time slot; series are made in the
+       create-series wizard (v0.92.0). -->
+  @if (propType() == EntityPropertyType.TimeSlot || propType() == EntityPropertyType.RecurringTimeSlot) {
     <div role="group" [attr.aria-label]="prop().display_name">
       <app-edit-time-slot [formControl]="$any(form().controls[prop().column_name])" />
-    </div>
-  }
-
-  @if (propType() == EntityPropertyType.RecurringTimeSlot) {
-    <div role="group" [attr.aria-label]="prop().display_name">
-      <app-edit-recurring-time-slot
-        [formControl]="$any(form().controls[prop().column_name])"
-        [entityTable]="entityType()"
-      />
     </div>
   }
 

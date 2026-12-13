@@ -25,7 +25,9 @@ import { RecurringService } from '../../services/recurring.service';
 import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 import { EntityPropertyType, SchemaEntityProperty } from '../../interfaces/entity';
 import { createMockProperty, createMockEntity } from '../../testing';
-import { of } from 'rxjs';
+import { provideRouter } from '@angular/router';
+import { FormControl } from '@angular/forms';
+import { of, Subject, throwError } from 'rxjs';
 
 describe('CreateSeriesWizardComponent', () => {
     let component: CreateSeriesWizardComponent;
@@ -99,7 +101,8 @@ describe('CreateSeriesWizardComponent', () => {
         };
         mockRecurringService = {
             describeRRule: vi.fn().mockName("RecurringService.describeRRule"),
-            createSeries: vi.fn().mockName("RecurringService.createSeries")
+            createSeries: vi.fn().mockName("RecurringService.createSeries"),
+            checkSeriesConflicts: vi.fn().mockName("RecurringService.checkSeriesConflicts")
         };
 
         mockSchemaService.getProperties.mockReturnValue(of(mockProperties));
@@ -111,6 +114,7 @@ describe('CreateSeriesWizardComponent', () => {
                 provideTranslationTesting(),
                 provideZonelessChangeDetection(),
                 provideHttpClient(withXhr()),
+                provideRouter([]),
                 { provide: SchemaService, useValue: mockSchemaService },
                 { provide: RecurringService, useValue: mockRecurringService },
                 { provide: BROWSER_TIME_ZONE, useValue: 'America/Detroit' }
@@ -386,7 +390,7 @@ describe('CreateSeriesWizardComponent', () => {
 
             preview();
 
-            expect(component.previewError()).toBe('Invalid start date');
+            expect(component.previewError()).toBe('error.recurrence_rule_unreadable');
             expect(component.previewOccurrences()).toEqual([]);
         });
 
@@ -398,9 +402,141 @@ describe('CreateSeriesWizardComponent', () => {
 
             preview();
 
-            expect(component.previewError()).toContain('Failed to generate preview');
+            expect(component.previewError()).toBe('error.recurrence_rule_unreadable');
             expect(component.previewOccurrences()).toEqual([]);
             expect(component.loadingPreview()).toBe(false);
+        });
+    });
+
+    describe('conflict check (v0.92.0)', () => {
+        const room = createMockEntity({ table_name: 'reservation_requests', display_name: 'Reservation Requests',
+            recurring_property_name: 'time_slot', recurring_conflict_rpc: 'check_room_conflicts' });
+        const plain = createMockEntity({ table_name: 'tasks', display_name: 'Tasks', recurring_property_name: 'time_slot' });
+        const el = () => fixture.nativeElement as HTMLElement;
+        /** The status region's text as assistive technology reads it (icons are aria-hidden). */
+        const statusText = () => {
+            const region = el().querySelector('[data-testid="series-conflicts"]')?.cloneNode(true) as HTMLElement | undefined;
+            region?.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove());
+            return region?.textContent?.replace(/\s+/g, ' ').trim();
+        };
+        const createButton = () => Array.from(el().querySelectorAll('button'))
+            .find(b => b.textContent?.includes('Create Series')) as HTMLButtonElement;
+
+        /** Opens the wizard on step 4 for the entity, with a weekly schedule of `count` dates. */
+        function openStep4(entity: ReturnType<typeof createMockEntity>, count = 3): void {
+            fixture.componentRef.setInput('availableEntities', [entity]);
+            fixture.componentRef.setInput('isOpen', true);
+            fixture.detectChanges();
+            component.infoForm.patchValue({ entity_table: entity.table_name, display_name: 'Yoga' });
+            component.onEntityTypeChange();
+            component.templateForm.addControl('resource_id', new FormControl(5));
+            component.scheduleValue.set({
+                dtstart: '2027-03-03T18:00', dtend: '2027-03-03T19:00',
+                rrule: `FREQ=WEEKLY;BYDAY=WE;COUNT=${count}`, duration: 'PT1H', isValid: true
+            });
+            component.currentStep.set(3);
+            component.nextStep();
+            fixture.detectChanges();
+        }
+
+        it('shows no section and sends no call when the entity names no check', () => {
+            openStep4(plain);
+
+            expect(mockRecurringService.checkSeriesConflicts).not.toHaveBeenCalled();
+            expect(el().querySelector('[data-testid="series-conflicts"]')).toBeNull();
+            expect(createButton().disabled).toBe(false);
+        });
+
+        it('sends the template and the previewed dates to the named function', () => {
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(of([]));
+            openStep4(room);
+
+            expect(mockRecurringService.checkSeriesConflicts).toHaveBeenCalledWith(
+                'check_room_conflicts', { resource_id: 5 }, component.previewOccurrences());
+        });
+
+        it('says it is checking, then lists each overlap under its date with a link to the record', () => {
+            const reply = new Subject<any[]>();
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(reply);
+            openStep4(room);
+
+            expect(statusText()).toBe('Checking for overlaps with existing records…');
+            expect(createButton().disabled).toBe(false);
+
+            reply.next([
+                { occurrence_index: 2, display_name: 'Request #7 - Book club (Pending)', entity_type: 'reservation_requests', entity_id: '7' },
+                { occurrence_index: 2, display_name: 'Private Event', entity_type: null, entity_id: null },
+            ]);
+            fixture.detectChanges();
+
+            expect(el().querySelector('[data-testid="series-conflicts"]')?.getAttribute('role')).toBe('status');
+            expect(statusText()).toBe('Overlapping dates: 1 of 3');
+            const second = el().querySelector('[data-occurrence="2"]')!;
+            expect(second.querySelector('.badge')?.textContent?.trim()).toBe('Overlaps');
+            const link = second.querySelector('a')!;
+            expect(link.getAttribute('href')).toBe('/view/reservation_requests/7');
+            expect(link.getAttribute('target')).toBe('_blank');
+            expect(link.textContent).toContain('(Opens in a new tab)');
+            expect(second.textContent).toContain('Private Event');
+            expect(second.querySelectorAll('a')).toHaveLength(1);
+            expect(el().querySelector('[data-occurrence="1"] .badge')).toBeNull();
+            expect(createButton().disabled).toBe(false);
+        });
+
+        it('says no date overlaps when the check returns nothing', () => {
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(of([]));
+            openStep4(room);
+
+            expect(statusText()).toBe('No dates overlap existing records.');
+        });
+
+        it('shows a note and leaves Create enabled when the check fails', () => {
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(throwError(() => ({ status: 500 })));
+            openStep4(room);
+
+            expect(statusText()).toBe('Could not check for overlaps. You can still create the series.');
+            expect(createButton().disabled).toBe(false);
+        });
+
+        it('lists a later overlapping date beyond the first 20 and counts the rest', () => {
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(of([
+                { occurrence_index: 25, display_name: 'Reservation #4', entity_type: 'reservations', entity_id: '4' },
+                { occurrence_index: 99, display_name: 'Outside the preview', entity_type: null, entity_id: null },
+            ]));
+            openStep4(room, 30);
+
+            expect(component.listedOccurrences().map(o => o.index)).toEqual([...Array.from({ length: 20 }, (_, i) => i + 1), 25]);
+            expect(component.hiddenOccurrenceCount()).toBe(9);
+            expect(component.overlappingCount()).toBe(1);
+            expect(el().textContent).toContain('+9 more occurrences');
+        });
+
+        it('ignores a reply for an older preview after Back', () => {
+            const reply = new Subject<any[]>();
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(reply);
+            openStep4(room);
+
+            component.prevStep();
+            expect(reply.observed).toBe(false);
+            reply.next([{ occurrence_index: 1, display_name: 'Stale', entity_type: null, entity_id: null }]);
+
+            expect(component.conflicts()).toEqual([]);
+            expect(component.conflictState()).toBe('idle');
+        });
+
+        it('drops the first check when the preview reloads', () => {
+            const first = new Subject<any[]>();
+            const second = new Subject<any[]>();
+            mockRecurringService.checkSeriesConflicts.mockReturnValueOnce(first).mockReturnValueOnce(second);
+            openStep4(room);
+
+            (component as any).loadPreview();
+            first.next([{ occurrence_index: 1, display_name: 'Stale', entity_type: null, entity_id: null }]);
+            expect(component.conflictState()).toBe('checking');
+            second.next([]);
+
+            expect(component.conflicts()).toEqual([]);
+            expect(component.conflictState()).toBe('done');
         });
     });
 });

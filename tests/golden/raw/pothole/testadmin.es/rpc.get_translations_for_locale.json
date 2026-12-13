@@ -1070,6 +1070,11 @@
     "translated_text": "Página siguiente"
   },
   {
+    "source_key": "a11y.opens_new_tab",
+    "source_type": "ui",
+    "translated_text": "Se abre en una pestaña nueva"
+  },
+  {
     "source_key": "a11y.ordered_list",
     "source_type": "ui",
     "translated_text": "Lista numerada"

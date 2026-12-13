@@ -72,7 +72,7 @@ export type {
   Series,
   SeriesInstance,
   SeriesMembership,
-  ConflictInfo,
+  SeriesConflict,
   CreateSeriesResult,
   SeriesEditScope,
   RRuleFrequency,

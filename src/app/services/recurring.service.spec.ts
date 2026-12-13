@@ -392,27 +392,30 @@ describe('RecurringService', () => {
 
         });
 
-        it('should POST to rpc/preview_recurring_conflicts', async () => {
-            const params = {
-                entityTable: 'reservations',
-                scopeColumn: 'resource_id',
-                scopeValue: '5',
-                timeSlotColumn: 'time_slot',
-                occurrences: [['2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z']] as [
-                    string,
-                    string
-                ][]
-            };
+        it('should POST the template and half-open ranges to the named conflict check', async () => {
+            const result$ = firstValueFrom(service.checkSeriesConflicts(
+                'check_room_conflicts',
+                { resource_id: 5, purpose: 'Yoga' },
+                [{ start: '2026-01-01T10:00:00.000Z', end: '2026-01-01T11:00:00.000Z' }]
+            ));
 
-            const result$ = firstValueFrom(service.previewConflicts(params));
-
-            const req = httpMock.expectOne('http://test/rpc/preview_recurring_conflicts');
+            const req = httpMock.expectOne('http://test/rpc/check_room_conflicts');
             expect(req.request.method).toBe('POST');
-            expect(req.request.body.p_entity_table).toBe('reservations');
-            expect(req.request.body.p_scope_column).toBe('resource_id');
-            req.flush([]);
-            await result$;
+            expect(req.request.body).toEqual({
+                p_template: { resource_id: 5, purpose: 'Yoga' },
+                p_occurrences: ['[2026-01-01T10:00:00.000Z,2026-01-01T11:00:00.000Z)']
+            });
+            const rows = [{ occurrence_index: 1, display_name: 'Request #3', entity_type: 'reservation_requests', entity_id: '3' }];
+            req.flush(rows);
+            expect(await result$).toEqual(rows);
+        });
 
+        it('should pass a failed conflict check on to the caller', async () => {
+            const result$ = firstValueFrom(service.checkSeriesConflicts('check_room_conflicts', {}, []));
+
+            httpMock.expectOne('http://test/rpc/check_room_conflicts')
+                .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+            await expect(result$).rejects.toMatchObject({ status: 500 });
         });
 
         it('should POST to rpc/update_series_schedule', async () => {

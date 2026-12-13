@@ -149,11 +149,12 @@ SELECT pg_temp.expect('D4 preview_recurring_conflicts() is gone',
 
 -- D12: translations
 SELECT pg_temp.expect('D12 each new key has the six core locales',
-  (SELECT count(*) = 48 FROM metadata.translations
+  (SELECT count(*) = 54 FROM metadata.translations
     WHERE source_type = 'ui'
       AND source_key IN ('series.conflicts_checking', 'series.conflicts_summary', 'series.conflicts_none',
                          'series.conflicts_failed', 'series.conflicts_overlaps', 'series.preview_skip_note',
-                         'series.template_help', 'series.template_required_warning')
+                         'series.template_help', 'series.template_required_warning',
+                         'a11y.opens_new_tab')
       AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps')));
 
 ROLLBACK;

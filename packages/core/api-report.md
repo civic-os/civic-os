@@ -470,21 +470,6 @@ Kind: function. Consumer: custom-app.
 function compileWith(entity: string, query: WithQueryInput, schema: WithSchemaContext): CompiledWith;
 ```
 
-### `ConflictInfo`
-
-Kind: interface. Consumer: app.
-
-```ts
-interface ConflictInfo {
-  occurrence_index: number;
-  occurrence_start: string;
-  occurrence_end: string;
-  has_conflict: boolean;
-  conflicting_id?: number | undefined;
-  conflicting_display?: string | undefined;
-}
-```
-
 ### `ConstraintMessage`
 
 Kind: interface. Consumer: app.
@@ -3917,6 +3902,19 @@ interface Series {
   created_at: string;
   template_updated_at?: string | null | undefined;
   template_updated_by?: string | null | undefined;
+}
+```
+
+### `SeriesConflict`
+
+Kind: interface. Consumer: app.
+
+```ts
+interface SeriesConflict {
+  occurrence_index: number;
+  display_name: string;
+  entity_type: string | null;
+  entity_id: string | null;
 }
 ```
 

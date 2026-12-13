@@ -33,7 +33,6 @@ import { CommonModule } from '@angular/common';
 import { GeoPointMapComponent } from '../geo-point-map/geo-point-map.component';
 import { GeoPolygonMapComponent } from '../geo-polygon-map/geo-polygon-map.component';
 import { EditTimeSlotComponent } from '../edit-time-slot/edit-time-slot.component';
-import { EditRecurringTimeSlotComponent } from '../edit-recurring-time-slot/edit-recurring-time-slot.component';
 import { PaymentBadgeComponent } from '../payment-badge/payment-badge.component';
 import { FkSearchModalComponent } from '../fk-search-modal/fk-search-modal.component';
 import { MarkdownEditorComponent } from '../markdown-editor/markdown-editor.component';
@@ -60,7 +59,6 @@ import { switchMap } from 'rxjs/operators';
     GeoPointMapComponent,
     GeoPolygonMapComponent,
     EditTimeSlotComponent,
-    EditRecurringTimeSlotComponent,
     PaymentBadgeComponent,
     FkSearchModalComponent,
     PhotoGalleryEditorComponent,
