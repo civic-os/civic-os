@@ -513,7 +513,8 @@ type EditTab = 'info' | 'schedule' | 'template';
               @for (prop of allEditableProperties(); track prop.column_name) {
                 <div [attr.data-template-row]="prop.column_name">
                   <div class="flex items-start gap-3">
-                    <label class="cursor-pointer mt-8">
+                    <!-- Named by aria-label; a wrapping <label> would have no text of its own. -->
+                    <div class="mt-8">
                       <input
                         type="checkbox"
                         class="checkbox checkbox-sm"
@@ -522,7 +523,7 @@ type EditTab = 'info' | 'schedule' | 'template';
                         [checked]="isPropertyIncluded(prop.column_name)"
                         (change)="togglePropertyInclusion(prop.column_name)"
                       />
-                    </label>
+                    </div>
                     <div class="flex-1" [class.opacity-50]="!isPropertyIncluded(prop.column_name)">
                       <app-edit-property
                         [property]="prop"
@@ -729,6 +730,11 @@ export class SeriesGroupDetailComponent implements OnChanges {
 
       // Track which properties are currently in the template
       this.includedInTemplate.set(templateKeys);
+      // Opened before the properties arrived: its form has no controls, and each field's editor
+      // would throw "Cannot find control" and stop the rows after it from rendering.
+      if (this.showEditModal()) {
+        this.buildTemplateForm();
+      }
 
       // For read-only display, only show properties that ARE in the template (Status included)
       const inTemplate = templatable.filter(p => templateKeys.has(p.column_name));
@@ -1098,6 +1104,20 @@ export class SeriesGroupDetailComponent implements OnChanges {
     return filtered;
   }
 
+  /**
+   * Build the template editor's form: a control for every editable property, filled from the
+   * current version's template, and the include checkboxes from its keys.
+   */
+  private buildTemplateForm(): void {
+    const template = this.currentVersion()?.entity_template || {};
+    const group: Record<string, FormControl> = {};
+    for (const prop of this.allEditableProperties()) {
+      group[prop.column_name] = new FormControl(template[prop.column_name] ?? null);
+    }
+    this.templateFormGroup.set(new FormGroup(group));
+    this.includedInTemplate.set(new Set(Object.keys(template)));
+  }
+
   openEditModal(tab: EditTab): void {
     if (this.group) {
       const cv = this.currentVersion();
@@ -1132,18 +1152,7 @@ export class SeriesGroupDetailComponent implements OnChanges {
         isValid: !!dtstart && !!dtend
       });
 
-      // Build reactive FormGroup for ALL editable properties
-      // Pre-populate with existing template values where they exist
-      const template = cv?.entity_template || {};
-      const templateKeys = new Set(Object.keys(template));
-      const group: Record<string, FormControl> = {};
-      for (const prop of this.allEditableProperties()) {
-        group[prop.column_name] = new FormControl(template[prop.column_name] ?? null);
-      }
-      this.templateFormGroup.set(new FormGroup(group));
-
-      // Initialize inclusion state from existing template
-      this.includedInTemplate.set(templateKeys);
+      this.buildTemplateForm();
 
       this.editTab.set(tab);
       this.showEditModal.set(true);
