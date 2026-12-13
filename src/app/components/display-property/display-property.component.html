@@ -137,7 +137,8 @@
         {{ formatPhoneNumber(datum()) }}
       </a>
     }
-    @if (propType() == EntityPropertyType.TimeSlot) {
+    <!-- A RecurringTimeSlot (deprecated is_recurring flag) is one time slot; it showed nothing before v0.92.0. -->
+    @if (propType() == EntityPropertyType.TimeSlot || propType() == EntityPropertyType.RecurringTimeSlot) {
       <app-display-time-slot [datum]="datum()" />
     }
     @if (propType() == EntityPropertyType.ManyToMany) {

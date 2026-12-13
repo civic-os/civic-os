@@ -530,6 +530,22 @@ describe('DisplayPropertyComponent', () => {
         });
     });
 
+    describe('RecurringTimeSlot Type', () => {
+        // v0.92.0: the deprecated is_recurring type matched no display branch and showed nothing.
+        it('displays the value through the time slot display, as TimeSlot does', () => {
+            fixture.componentRef.setInput('property', createMockProperty({
+                column_name: 'time_slot',
+                udt_name: 'time_slot',
+                is_recurring: true,
+                type: EntityPropertyType.RecurringTimeSlot
+            }));
+            fixture.componentRef.setInput('datum', '["2026-07-04 15:00:00+00","2026-07-04 17:00:00+00")');
+            fixture.detectChanges();
+
+            expect(fixture.debugElement.query(By.css('app-display-time-slot'))).toBeTruthy();
+        });
+    });
+
     describe('Unknown Type', () => {
         it('should render raw datum value for unknown types', () => {
             fixture.componentRef.setInput('property', MOCK_PROPERTIES.unknown);
