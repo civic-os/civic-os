@@ -67,8 +67,10 @@ WHERE table_schema = 'public' AND table_name = 'schema_series_groups';
 -- (e.g. create_recurring_series gained p_expand_horizon_days), so exact
 -- argument lists would fail on a fully deployed database.
 
+-- preview_recurring_conflicts was dropped in v0.92.0, which added metadata.entities.recurring_conflict_rpc
 SELECT 1/(COUNT(*))::int FROM pg_proc
-WHERE proname = 'preview_recurring_conflicts' AND pronamespace = 'public'::regnamespace;
+WHERE (proname = 'preview_recurring_conflicts' AND pronamespace = 'public'::regnamespace)
+   OR (proname = 'check_recurring_conflict_rpc' AND pronamespace = 'metadata'::regnamespace);
 
 SELECT 1/(COUNT(*))::int FROM pg_proc
 WHERE proname = 'create_recurring_series' AND pronamespace = 'public'::regnamespace;

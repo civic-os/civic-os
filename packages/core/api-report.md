@@ -3762,6 +3762,7 @@ interface SchemaEntityTable {
   is_rich_junction?: boolean | undefined;
   fulltext_search_column?: string | null | undefined;
   substring_search_column?: string | null | undefined;
+  recurring_conflict_rpc?: string | null | undefined;
 }
 ```
 

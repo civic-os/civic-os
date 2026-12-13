@@ -538,7 +538,6 @@ export const READ_ONLY_RPCS = new Set([
   'get_translations_for_locale',
   'get_user_bulk_subscriptions',
   'is_admin',
-  'preview_recurring_conflicts',
 ]);
 
 /** True for a POST to exactly `/rpc/<name>` where `name` is in READ_ONLY_RPCS. Matches the URL's pathname only. */
