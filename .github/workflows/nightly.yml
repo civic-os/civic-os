@@ -119,6 +119,7 @@ jobs:
               recurring-dst-agreement-test.sh
               recurring-until-local-test.sh
               recurring-conflict-check-test.sh
+              payment-events-fullstack-test.sh
               recurring-sweep-test.sh
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
