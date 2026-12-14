@@ -3760,7 +3760,7 @@ CREATE POLICY "Users see own payments" ON payments.transactions
 5. **Worker updates with client_secret** - Status changes to `pending`, UI opens payment modal
 6. **User completes payment** - Stripe Elements collects card details
 7. **Stripe webhook updates status** - `succeeded`, `failed`, or `canceled`
-8. **Domain logic runs** - Your app approves request, sends confirmation, etc.
+8. **Domain logic runs** - The entity's payment event handler (v0.93.0, see Payment Events) marks the record paid, sends confirmation, etc.
 
 #### Payment Capture Modes
 
@@ -4445,6 +4445,98 @@ Since v0.90.1 the payment worker sends Stripe **metadata** with every PaymentInt
 - `civic_os_record_url` is written once, when the PaymentIntent or Refund is created. A later domain change leaves old Stripe objects pointing at the old host, and a deleted record's link leads to a not-found page. The link points at the record named by `entity_type`, which for a payment made through a view or a child table may not be the record finance staff want.
 
 See `docs/notes/STRIPE_METADATA_DESIGN.md` for the design and the later phases (integrator-supplied keys, stored provider data).
+
+#### Payment Events
+
+Since v0.93.0 an entity can name a **payment event handler**: a function core calls when one of the entity's payments or refunds succeeds or fails. Use it to mark the record paid, release a hold, record a refund or add a note. Before v0.93.0 each instance wrote its own trigger on `payments.transactions` or `payments.refunds`; replace such a trigger with a handler.
+
+**Writing a handler.** A function `public.<name>(p_event jsonb)` (the return value is ignored). Core calls it once per event for payments whose `payments.transactions.entity_type` is the entity's table:
+
+| `event` | When |
+|---|---|
+| `payment_succeeded` | the payment's status becomes `succeeded` |
+| `payment_failed` | the payment's status becomes `failed` |
+| `payment_canceled` | the payment's status becomes `canceled` |
+| `refund_succeeded` | a refund is recorded as, or becomes, `succeeded` |
+| `refund_failed` | a refund is recorded as, or becomes, `failed` |
+
+The event (version 1):
+
+| Key | Value |
+|---|---|
+| `version` | `1`; new keys may be added within a version |
+| `event` | one of the names above |
+| `entity_type`, `entity_id` | the paid record (`entity_id` is text) |
+| `transaction_id` | `payments.transactions.id` |
+| `refund_id` | `payments.refunds.id`, NULL for payment events |
+| `amount`, `currency` | the payment's base amount (numeric dollars) and currency |
+| `refund_amount` | this refund's amount, NULL for payment events |
+| `total_refunded` | sum of the payment's succeeded refunds, this one included |
+| `max_refundable` | the most the payment can refund |
+| `fully_refunded` | `total_refunded >= amount` |
+| `error_message` | for refund events the refund's error, else the payment's |
+| `occurred_at` | when the event was built |
+
+```sql
+CREATE OR REPLACE FUNCTION public.handle_order_payment_event(p_event JSONB)
+RETURNS VOID
+LANGUAGE plpgsql
+SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_order public.orders%ROWTYPE;
+BEGIN
+  SELECT * INTO v_order FROM public.orders
+   WHERE id = (p_event->>'entity_id')::BIGINT
+   FOR UPDATE;
+  -- A payer who retried links a new payment: ignore events for the old one
+  IF NOT FOUND OR v_order.payment_transaction_id IS DISTINCT FROM (p_event->>'transaction_id')::UUID THEN
+    RETURN;
+  END IF;
+
+  CASE p_event->>'event'
+    WHEN 'payment_succeeded' THEN
+      UPDATE public.orders SET paid_at = COALESCE(paid_at, now()) WHERE id = v_order.id;
+    WHEN 'payment_failed', 'payment_canceled' THEN
+      UPDATE public.orders SET payment_transaction_id = NULL WHERE id = v_order.id AND paid_at IS NULL;
+    WHEN 'refund_succeeded' THEN
+      IF (p_event->>'fully_refunded')::BOOLEAN THEN
+        UPDATE public.orders SET refunded_at = COALESCE(refunded_at, now()) WHERE id = v_order.id;
+      END IF;
+    ELSE
+      NULL;  -- refund_failed: the badge and an email already tell staff
+  END CASE;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.handle_order_payment_event(JSONB) FROM PUBLIC;
+
+UPDATE metadata.entities
+   SET payment_event_rpc = 'handle_order_payment_event'
+ WHERE table_name = 'orders';
+```
+
+**Rules**:
+
+- **Register from an install script.** Only the deployment role (a session with no JWT that is a superuser or has CREATEROLE) may set `payment_event_rpc`; an API admin gets `42501`, because the handler runs with the payment worker's rights. A name that is not a function `public.<name>(jsonb)` raises `22023`.
+- **Make handlers idempotent.** Check the record's current state before changing it, and that the event's `transaction_id` is still the record's payment.
+- **No hand-written trigger beside a handler.** Drop any trigger of your own on `payments.transactions` or `payments.refunds` that does the same work, or the record is written twice.
+- **A handler error never blocks the payment.** Core runs the handler in a subtransaction: on an error its changes roll back, the payment or refund status still commits, the error is recorded and logged as a `WARNING`, and the worker does not retry. The next event the handler handles for that payment clears the error.
+- **No `SECURITY DEFINER` needed.** Core's dispatch is a definer function owned by the migration role, so the handler already runs with its rights, whoever changed the payment. Set `search_path` and revoke `EXECUTE` from `PUBLIC`: nothing but core calls it.
+
+**Handler errors.** Admins read them in `payment_event_failures` (event, transaction, refund, entity, handler, SQLSTATE message and detail, `resolved_at`), and `/admin/payments` shows the latest unresolved one in the payment's Entity column ("Record not updated: ..."). Fix the handler, then repair the record by hand: events are not replayed.
+
+**Failed refunds.** Three columns on `payment_transactions` describe the payment's newest refund (a later successful refund clears them):
+
+| Column | Who sees a value |
+|---|---|
+| `last_refund_failed` | anyone who sees the payment |
+| `last_refund_error` | callers with `payment_refunds:read` |
+| `entity_event_error` | callers with `payment_transactions:read` |
+
+The payment badge shows a "Refund failed" marker; on Detail and Edit pages its help toggletip also gives the refund breakdown and, for staff, the error. `/admin/payments` filters on "Refund Failed". MCP appends "refund failed" to the payment value. Core emails the user who started the refund (`payments.refunds.initiated_by`) with template `payment_refund_failed`; edit that template to change the wording. Templates are not translated yet, so it is sent in English.
+
+See `docs/notes/PAYMENT_EVENTS_DESIGN.md` for the design and `examples/mottpark/init-scripts/34_mpra_payment_event_handler.sql` for a complete handler (status, method, auto-secure, refunds and staff notes).
 
 ### Scheduled Jobs System
 

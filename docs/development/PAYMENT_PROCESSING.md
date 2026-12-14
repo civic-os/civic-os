@@ -24,13 +24,13 @@
 | Processing fees | ✅ Implemented | v0.14.0 | Configurable fee % + flat rate |
 | Email notifications | ✅ Implemented | v0.14.0 | `payment_succeeded`, `payment_refunded` templates |
 | Metadata-driven initiation | ✅ Implemented | v0.14.0 | `payment_initiation_rpc` column in `metadata.entities` |
-| Generic entity sync trigger | 🔜 Planned | — | Currently requires domain-specific triggers |
+| Payment event handlers | ✅ Implemented | v0.93.0 | `payment_event_rpc` on `metadata.entities`; core calls it on payment and refund success or failure |
 | Deferred capture mode | 🔜 Planned | — | Only immediate capture implemented |
 | Conditional payment button | 🔜 Planned | — | `payment_show_condition` (like action buttons) |
 | PayPal integration | 🔜 Planned | — | Only Stripe implemented |
 | Multi-currency support | 🔜 Planned | — | Single currency per instance |
 
-> **Note on Entity Sync:** The generic `update_entity_payment_status()` trigger described in this document is not yet implemented. You must create domain-specific trigger functions to sync payment status to your entities. See `examples/mottpark/init-scripts/09_mpra_payment_status_sync.sql` for a working pattern.
+> **Note on Entity Sync:** Since v0.93.0 an entity names a payment event handler (`metadata.entities.payment_event_rpc`), which core calls when one of its payments or refunds succeeds or fails. The generic `update_entity_payment_status()` trigger this document once planned was never built; handlers replace it and the domain-specific sync triggers instances wrote before. See `docs/INTEGRATOR_GUIDE.md` (Payment Events), `docs/notes/PAYMENT_EVENTS_DESIGN.md` and `examples/mottpark/init-scripts/34_mpra_payment_event_handler.sql`.
 
 **Changelog:**
 - v3.0 (2025-12-31): Documentation consolidation
@@ -348,7 +348,7 @@ CREATE TRIGGER enqueue_payment_status_job
   WHEN (NEW.status IN ('capturing', 'canceling'))
   EXECUTE FUNCTION enqueue_payment_status_job();
 
--- Trigger: Sync entity payment_status automatically
+-- Trigger: Sync entity payment_status automatically (never built; v0.93.0 payment event handlers replace it)
 CREATE TRIGGER sync_entity_payment_status
   AFTER UPDATE OF status ON payments.transactions
   FOR EACH ROW
@@ -367,7 +367,7 @@ CREATE TRIGGER enqueue_payment_event
 
 #### Trigger Function: Entity Payment Status Sync
 
-> **⚠️ Not Yet Implemented**: This generic trigger function is part of the future polymorphic design. Current implementations require **domain-specific triggers** that map payment status to entity-specific fields. See `examples/mottpark/init-scripts/09_mpra_payment_status_sync.sql` for the current pattern.
+> **Superseded (v0.93.0)**: This generic trigger was never built. Core calls each entity's payment event handler instead (`payment_event_rpc`), and the handler maps payment and refund outcomes to the entity's fields. The design below is kept for history; see `docs/INTEGRATOR_GUIDE.md` (Payment Events).
 
 This trigger automatically updates the entity's `payment_status` column when payment completes.
 
@@ -603,16 +603,7 @@ CREATE INDEX idx_event_registrations_payment_id ON event_registrations(payment_i
 
 ### Automatic Status Sync
 
-> **⚠️ Current Implementation**: The generic `update_entity_payment_status()` trigger described below is **not yet implemented**. You must create domain-specific trigger functions. See `examples/mottpark/init-scripts/09_mpra_payment_status_sync.sql` for a working pattern.
-
-The target design would have `update_entity_payment_status()` trigger automatically update these columns when payment status changes:
-
-- `succeeded` → `payment_status = 'paid'`
-- `failed` → `payment_status = 'payment_failed'`
-- `refunded` → `payment_status = 'refunded'`
-- `canceled` → `payment_status = 'canceled'`
-
-**Future goal**: No additional code needed - happens atomically in the same transaction as payment status update.
+Since v0.93.0 core calls the entity's payment event handler (`payment_event_rpc`) in the same transaction as the payment or refund status change, for `payment_succeeded`, `payment_failed`, `payment_canceled`, `refund_succeeded` and `refund_failed`. The handler decides what the record stores: a `payment_status` column, a workflow status, a paid date, a note. A handler error rolls back only the handler's changes, never the payment's, and is listed in `payment_event_failures`. See `docs/INTEGRATOR_GUIDE.md` (Payment Events) for the event payload and an example handler.
 
 ### Integration Steps for New Payable Entity
 
@@ -634,7 +625,7 @@ The target design would have `update_entity_payment_status()` trigger automatica
 
 3. **Add UI button** to trigger payment (see Integration Examples section)
 
-4. **Done!** Payment status syncs automatically.
+4. **Write and register a payment event handler** (`payment_event_rpc`, from an install script) that sets `payment_status`; see `docs/INTEGRATOR_GUIDE.md` (Payment Events).
 
 ---
 
@@ -2086,10 +2077,10 @@ func (w *ProcessWebhookWorker) Work(ctx context.Context, job *river.Job[ProcessW
 
 | Stripe Event Type | Handler Action |
 |-------------------|----------------|
-| `payment_intent.succeeded` | Update status to 'succeeded', set completed_at, trigger entity sync + email |
-| `payment_intent.payment_failed` | Update status to 'failed', log error, trigger email notification |
-| `payment_intent.canceled` | Update status to 'canceled', trigger entity sync |
-| `charge.refunded` | Update refund record, update payment status to 'refunded', trigger email |
+| `payment_intent.succeeded` | Update status to 'succeeded', set completed_at; core calls the entity's handler (`payment_succeeded`) and sends the email |
+| `payment_intent.payment_failed` | Update status to 'failed', log error; core calls the entity's handler (`payment_failed`) and sends the email |
+| `payment_intent.canceled` | Update status to 'canceled'; core calls the entity's handler (`payment_canceled`) |
+| `charge.refunded` | Update refund record, update payment status to 'refunded'; core calls the entity's handler (`refund_succeeded`) and sends the email. A failed refund calls `refund_failed` and emails the refund's initiator |
 | `charge.dispute.created` | Log dispute (future: notification system) |
 
 ---

@@ -310,6 +310,10 @@ The posting rules stay in Accounting Attribution. This design only makes sure th
 
 Phase 1 is independent of everything else and gives Stripe admins most of the value. Phase 2 comes before integrator keys because it fixes two gaps that make Civic OS's own records wrong: refunds made outside Civic OS, and payments that stay `succeeded` after a chargeback (Phase 3).
 
+### Amendment (v0.93.0): payment events
+
+v0.93.0 added payment events (`docs/notes/PAYMENT_EVENTS_DESIGN.md`): core calls an entity's `payment_event_rpc` from triggers on `payments.transactions` and `payments.refunds` when a payment or refund succeeds or fails. They fire on row changes, not on webhooks, so they do not depend on Phase 2's event layer and need no change from it. Phase 2 feeds them: a refund made in the Stripe Dashboard, once inserted as a `payments.refunds` row with `origin = 'provider'`, reaches the entity's handler as `refund_succeeded` like any other. A dispute (Phase 3) would add an event name; the payload's `version` and its rule that a version only gains keys leave room for that.
+
 ## Open questions
 
 1. Should Phase 1 ship with a deployment-run backfill (a CLI in the payment worker image) that sets reserved keys on existing PaymentIntents? Reports read the PaymentIntent's metadata, so a backfill would make historical payout reports joinable, even though historical Charges keep their empty snapshot.
