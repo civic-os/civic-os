@@ -13,7 +13,7 @@
  * `timezone` beside it): never a UTC ISO string (shifted by the zone's offset) and never the
  * browser's wall clock (wrong whenever the browser's zone is not the series' zone). Each case
  * creates its own series with fixed dates, types the edit through the UI as testadmin in a
- * browser pinned to America/New_York or Asia/Kolkata, and reads what PostgreSQL stored with
+ * browser pinned to America/New_York or Asia/Kolkata (Asia/Tokyo for case H), and reads what PostgreSQL stored with
  * psql. Every expected value is derived by hand below; nothing is read from the app's own
  * output and fed back as an expectation. The cases pin the page as it is today; they must
  * keep passing unchanged when the page is rebuilt on the SDK.
@@ -48,6 +48,7 @@
  *   America/New_York: EST = UTC-05:00, EDT = UTC-04:00. In 2026 DST ends on Sunday
  *     2026-11-01 at 02:00 EDT (clocks fall back to 01:00 EST; 01:00-01:59 happens twice).
  *   Asia/Kolkata: IST = UTC+05:30 all year.
+ *   Asia/Tokyo: JST = UTC+09:00 all year.
  * A repeated local time typed into the browser resolves to the EARLIER instant (EDT, UTC-4):
  * ECMA-262 LocalTime -> UTC(t) "compatible" disambiguation, which V8 implements. PostgreSQL's
  * `timestamp AT TIME ZONE` takes the LATER one (EST); the worker agrees with PostgreSQL.
@@ -56,6 +57,14 @@
  * p_expand_now), exactly as flow 05 of the equivalence flows does: it runs under testadmin's
  * real JWT, so created_by and the owner-or-admin check behave as in the app, and the
  * consolidated worker expands them (polled with psql).
+ *
+ * Series templates (cases G, H and I, v0.92.1, #216, #217): the create-series wizard and the
+ * series page's template tab must store each template value in its API shape (a timestamptz as
+ * the UTC instant the browser's zone gives the typed time), leave a blank wizard field out so the
+ * column default applies, send a chosen Status, and refuse a checked required field left blank.
+ * G and H drive the wizard and read the stored template and the created records; I edits a
+ * series created through PostgREST. Each deletes its leftovers from an earlier run first. H runs
+ * from Tokyo (UTC+09:00 all year): see TOKYO below for why not Kolkata.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -66,6 +75,12 @@ import { CLOCK_T0 } from './lib/config.mjs';
 
 const NY = 'America/New_York';
 const KOLKATA = 'Asia/Kolkata';
+/**
+ * Chromium reports Asia/Kolkata as the legacy "Asia/Calcutta", and the wizard sends the browser's
+ * zone as the series zone; the Debian dev and CI image has no tzdata-legacy, so the database
+ * rejects it. Wizard cases run from Tokyo, whose ICU name is the current one.
+ */
+const TOKYO = 'Asia/Tokyo';
 /** tzdb backward links that ICU may report instead of the canonical name. */
 const ZONE_ALIASES: Record<string, string> = { 'Asia/Calcutta': KOLKATA, 'US/Eastern': NY };
 
@@ -174,7 +189,7 @@ test.beforeEach(async ({ context, page, timezoneId }) => {
     jul: new Date(Date.UTC(2026, 6, 15, 12)).getTimezoneOffset(),
   }));
   // getTimezoneOffset() is UTC minus local, in minutes.
-  const expected = { [NY]: { jan: 300, jul: 240 }, [KOLKATA]: { jan: -330, jul: -330 } }[timezoneId!];
+  const expected = { [NY]: { jan: 300, jul: 240 }, [KOLKATA]: { jan: -330, jul: -330 }, [TOKYO]: { jan: -540, jul: -540 } }[timezoneId!];
   const zone = ZONE_ALIASES[offsets.zone] ?? offsets.zone;
   expect({ ...offsets, zone }, `browser time zone ${timezoneId}`).toEqual({ zone: timezoneId, ...expected });
 });
@@ -391,6 +406,234 @@ async function runDeleteFollowing(page: Page, c: DeleteCase) {
 }
 
 // ---------------------------------------------------------------------------
+// Series templates: the create-series wizard and the series page's template editor (#216, #217)
+// ---------------------------------------------------------------------------
+
+/** testadmin's user id, which the worker's insert resolves `DEFAULT current_user_id()` to. */
+async function testadminId(): Promise<string> {
+  const api = await Api.forRole('testadmin');
+  const [me] = await api.get<Array<{ id: string }>>('civic_os_users?select=id&email=eq.testadmin%40example.com');
+  return me.id;
+}
+
+/** The Approved status id, as the Status select's option value (a string). */
+const approvedId = () =>
+  sqlOne(`SELECT id FROM metadata.statuses WHERE entity_type = 'reservation_request' AND status_key = 'approved'`);
+
+/**
+ * Deletes the groups an earlier run left under `name` (the runner does not reset a kept stack),
+ * with the reservations their Approved records booked: deleting a request leaves its booking,
+ * and deleting the booking first would make the sync trigger book it again.
+ */
+function deleteGroupsNamed(name: string) {
+  const booked = sqlRows(
+    `SELECT r.reservation_id FROM public.reservation_requests r
+       JOIN metadata.time_slot_instances i ON i.entity_id = r.id
+       JOIN metadata.time_slot_series s ON s.id = i.series_id
+       JOIN metadata.time_slot_series_groups g ON g.id = s.group_id
+      WHERE g.display_name = '${name}' AND r.reservation_id IS NOT NULL`,
+  ).map((r) => r[0]);
+  sqlRows(`SELECT delete_series_group(id) FROM metadata.time_slot_series_groups WHERE display_name = '${name}'`);
+  if (booked.length) sqlRows(`DELETE FROM public.reservations WHERE id = ANY('{${booked.join(',')}}'::bigint[])`);
+}
+
+const groupIdByName = (name: string) => sqlOneOrNone(`SELECT id FROM metadata.time_slot_series_groups WHERE display_name = '${name}'`);
+const storedTemplate = (groupId: string | number) =>
+  sqlOne(`SELECT entity_template::text FROM metadata.time_slot_series WHERE group_id = ${groupId} AND version_number = 1`);
+
+/**
+ * Every occurrence of the group with the template-filled columns, one string per row:
+ * `<occurrence_date> <slot start UTC> requested_by=<id> status=<status_key> reviewed_at=<UTC> reservation=<t|f>`.
+ */
+function templateRows(groupId: string | number): string[] {
+  return sqlRows(
+    `SELECT i.occurrence_date::text, to_char(lower(r.time_slot) AT TIME ZONE 'UTC', ${UTC_ISO}),
+            'requested_by=' || r.requested_by, 'status=' || st.status_key,
+            'reviewed_at=' || coalesce(to_char(r.reviewed_at AT TIME ZONE 'UTC', ${UTC_ISO}), 'NULL'),
+            'reservation=' || CASE WHEN r.reservation_id IS NULL THEN 'f' ELSE 't' END
+       FROM metadata.time_slot_instances i
+       JOIN metadata.time_slot_series s ON s.id = i.series_id
+       JOIN public.reservation_requests r ON r.id = i.entity_id
+       JOIN metadata.statuses st ON st.id = r.status_id
+      WHERE s.group_id = ${groupId}
+      ORDER BY i.occurrence_date`,
+  ).map((r) => r.join(' '));
+}
+
+interface WizardCase {
+  name: string;
+  /** Also the group name and the template's purpose. */
+  purpose: string;
+  facility: string;
+  /** Typed into Review Date (a timestamptz field, so DateTimeLocal), in the browser's zone. */
+  reviewDate: string;
+  /** A Status label to choose; omitted, Status and Requested By are left blank. */
+  status?: string;
+  /** The template the create call sends, derived by hand. */
+  template: (adminId: string) => Record<string, unknown>;
+  /** Occurrences after the worker's expansion, as templateRows() renders them. */
+  rows: (adminId: string) => string[];
+}
+
+/**
+ * Creates a series through the wizard on /admin/recurring-schedules: weekly from Tuesday
+ * 2027-03-16, 18:00 to 20:00 in the browser's zone (the wizard stores the browser's zone),
+ * three dates. Captures the conflict check's and the create call's bodies, then checks the
+ * stored template and the worker's occurrences.
+ */
+async function runWizard(page: Page, c: WizardCase) {
+  deleteGroupsNamed(c.purpose);
+  const adminId = await testadminId();
+  await page.goto('/admin/recurring-schedules');
+  await page.getByRole('button', { name: /Create Series/ }).first().click();
+  const modal = page.locator('app-create-series-wizard .cos-modal-box').first();
+  await expect(modal).toBeVisible();
+  const next = modal.getByRole('button', { name: /^Next/ });
+
+  // Step 1
+  await modal.locator('select[formcontrolname="entity_table"]').selectOption('reservation_requests');
+  await modal.locator('input[formcontrolname="display_name"]').fill(c.purpose);
+  await next.click();
+
+  // Step 2: the template. Requested By and Status are NOT NULL with defaults: left blank,
+  // occurrences get the defaults; a chosen Status is sent.
+  const facility = modal.locator('select#resource_id');
+  await expect(facility.locator('option', { hasText: c.facility })).toBeAttached();
+  await facility.selectOption({ label: c.facility });
+  await modal.locator('#purpose').fill(c.purpose);
+  await modal.locator('#attendee_count').fill('12');
+  await modal.locator('input#reviewed_at').fill(c.reviewDate);
+  if (c.status) {
+    const status = modal.locator('select#status_id');
+    await expect(status.locator('option', { hasText: c.status })).toBeAttached();
+    await status.selectOption({ label: c.status });
+  }
+  await expect(next, `${c.name}: step 2 is valid with ${c.status ? 'Requested By' : 'Requested By and Status'} blank`).toBeEnabled();
+  await next.click();
+
+  // Step 3: the schedule.
+  const sched = modal.locator('app-recurring-schedule-form');
+  await sched.locator('input[type="datetime-local"]').nth(0).fill('2027-03-16T18:00');
+  await sched.locator('input[type="datetime-local"]').nth(1).fill('2027-03-16T20:00');
+  await sched.locator('app-recurrence-rule-editor select').first().selectOption('WEEKLY');
+  await sched.locator('input[name="endType"][value="count"]').check();
+  await sched.locator('input[type="number"]').last().fill('3');
+
+  // Step 4: the conflict check runs on entering it, with the template createSeries() sends.
+  const conflictCall = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/rpc/check_reservation_request_conflicts'));
+  await next.click();
+  const conflictTemplate = (await conflictCall).postDataJSON().p_template;
+
+  const createCall = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/rpc/create_recurring_series'));
+  await modal.getByRole('button', { name: /Create Series/ }).click();
+  const body = (await createCall).postDataJSON();
+
+  expect(body.p_entity_template, `${c.name}: the template the create call sends`).toEqual(c.template(adminId));
+  expect(conflictTemplate, `${c.name}: the conflict check gets the same template`).toEqual(body.p_entity_template);
+
+  await expect
+    .poll(() => groupIdByName(c.purpose), { message: `${c.name}: the group exists`, timeout: 30_000 })
+    .not.toBe('NONE');
+  const groupId = groupIdByName(c.purpose);
+  expect(JSON.parse(storedTemplate(groupId)), `${c.name}: the stored template is the one sent`).toEqual(body.p_entity_template);
+  await expect
+    .poll(() => templateRows(groupId), { message: `${c.name}: the worker's occurrences`, timeout: 60_000 })
+    .toEqual(c.rows(adminId));
+}
+
+/**
+ * Case I: a series created through the API, as flow 05 does, with a timestamptz template value,
+ * then edited on the series page.
+ */
+async function runTemplateEditor(page: Page) {
+  const purpose = 'Integrity Series I';
+  deleteGroupsNamed(purpose);
+  const adminId = await testadminId();
+  const api = await Api.forRole('testadmin');
+  const created = await api.rpc<{ group_id: number }>('create_recurring_series', {
+    p_group_name: purpose,
+    p_group_description: 'Created by the data-integrity suite',
+    p_group_color: '#7C3AED',
+    p_entity_table: 'reservation_requests',
+    p_entity_template: { resource_id: 3, purpose, requested_by: adminId, attendee_count: 9, reviewed_at: '2027-03-16T23:00:00.000Z' },
+    p_rrule: 'FREQ=WEEKLY;BYDAY=TU;COUNT=3',
+    p_dtstart: '2027-03-16T18:00:00',
+    p_duration: 'PT2H',
+    p_timezone: NY,
+    p_time_slot_property: 'time_slot',
+    p_expand_now: true,
+    p_skip_conflicts: true,
+    p_expand_horizon_days: 3650,
+  });
+  const groupId = created.group_id;
+  // 18:00 EDT (UTC-4; DST began 2027-03-14) is 22:00Z. Status is the column default, Pending.
+  const rowsAt = (reviewedAt: string) =>
+    ['2027-03-16 2027-03-16T22:00:00Z', '2027-03-23 2027-03-23T22:00:00Z', '2027-03-30 2027-03-30T22:00:00Z'].map(
+      (d) => `${d} requested_by=${adminId} status=pending reviewed_at=${reviewedAt} reservation=f`,
+    );
+  await expect
+    .poll(() => templateRows(groupId), { message: 'I: initial expansion', timeout: 60_000 })
+    .toEqual(rowsAt('2027-03-16T23:00:00Z'));
+  const templateBefore = storedTemplate(groupId);
+
+  const openEditor = async () => {
+    await page.goto(`/admin/recurring-schedules/${groupId}`);
+    const card = page.locator('div.bg-base-200', { has: page.getByRole('heading', { name: 'Template' }) });
+    await card.getByRole('button', { name: 'Edit' }).click();
+    const reviewed = page.locator('[data-template-row="reviewed_at"] input#reviewed_at');
+    await expect(reviewed).toBeVisible();
+    return reviewed;
+  };
+  const saveCall = () => page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/rpc/update_series_template'));
+  const save = page.getByRole('button', { name: 'Save Changes' });
+
+  // The stored instant shows as New York wall clock: 23:00Z is 19:00 EDT.
+  let reviewed = await openEditor();
+  await expect(reviewed, 'I: Review Date shows the stored instant in the browser zone').toHaveValue('2027-03-16T19:00');
+
+  // Saved unchanged, it goes back as the same instant and changes nothing.
+  let call = saveCall();
+  await save.click();
+  expect((await call).postDataJSON().p_new_template.reviewed_at, 'I: unchanged save sends the same instant').toBe('2027-03-16T23:00:00.000Z');
+  await expect(save).toBeHidden();
+  expect(
+    sqlOne(`SELECT entity_template = '${templateBefore}'::jsonb FROM metadata.time_slot_series WHERE group_id = ${groupId}`),
+    'I: the stored template is unchanged',
+  ).toBe('t');
+  expect(templateRows(groupId), 'I: the occurrences are unchanged').toEqual(rowsAt('2027-03-16T23:00:00Z'));
+
+  // A checked required field left blank blocks Save: nothing is sent.
+  reviewed = await openEditor();
+  const purposeInput = page.locator('[data-template-row="purpose"] #purpose');
+  await purposeInput.fill('');
+  const rpcs: string[] = [];
+  const onRequest = (r: { method(): string; url(): string }) => {
+    if (r.method() === 'POST' && r.url().includes('/rpc/')) rpcs.push(r.url());
+  };
+  page.on('request', onRequest);
+  await save.click();
+  await expect(purposeInput, 'I: the blank required field shows its error').toHaveAttribute('aria-invalid', 'true');
+  await page.waitForTimeout(1_500);
+  page.off('request', onRequest);
+  expect(rpcs, 'I: Save sends nothing while a checked field is invalid').toEqual([]);
+  await expect(save, 'I: the editor stays open').toBeVisible();
+
+  // Restored, and Review Date moved to 20:00 EDT: 00:00Z the next day, in the template and in
+  // every non-exception occurrence; Status stays Pending.
+  await purposeInput.fill(purpose);
+  await reviewed.fill('2027-03-16T20:00');
+  call = saveCall();
+  await save.click();
+  expect((await call).postDataJSON().p_new_template.reviewed_at, 'I: the edited instant is sent in UTC').toBe('2027-03-17T00:00:00.000Z');
+  await expect
+    .poll(() => JSON.parse(storedTemplate(groupId)).reviewed_at, { message: 'I: the stored template holds the new instant', timeout: 30_000 })
+    .toBe('2027-03-17T00:00:00.000Z');
+  await expect
+    .poll(() => templateRows(groupId), { message: 'I: the occurrences hold the new instant', timeout: 30_000 })
+    .toEqual(rowsAt('2027-03-17T00:00:00Z'));
+}
+
+// ---------------------------------------------------------------------------
 // Cases
 // ---------------------------------------------------------------------------
 
@@ -604,6 +847,29 @@ test.describe('America/New_York browser', () => {
         '2027-02-03 until=2027-02-09 FREQ=WEEKLY;BYDAY=WE;UNTIL=20270209T235959 dtstart=2027-02-03 18:00:00 duration=01:00:00 tz=America/New_York active',
     });
   });
+
+  test('G: wizard, Requested By and Status left blank, Review Date from a New York browser', async ({ page }) => {
+    // The series zone is the browser's, America/New_York: 18:00 EDT (UTC-4; DST began
+    // 2027-03-14) is 22:00Z. Review Date 19:00 EDT is 23:00Z. The blank fields are left out of
+    // the template, so the worker's insert takes the column defaults: requested_by =
+    // current_user_id(), which the worker sets to the series' creator (testadmin), and the
+    // initial status, Pending. Every other blank field is left out too.
+    await runWizard(page, {
+      name: 'G',
+      purpose: 'Integrity Series G',
+      facility: 'Club House',
+      reviewDate: '2027-03-16T19:00',
+      template: () => ({ resource_id: '1', purpose: 'Integrity Series G', attendee_count: '12', reviewed_at: '2027-03-16T23:00:00.000Z' }),
+      rows: (adminId) =>
+        ['2027-03-16 2027-03-16T22:00:00Z', '2027-03-23 2027-03-23T22:00:00Z', '2027-03-30 2027-03-30T22:00:00Z'].map(
+          (d) => `${d} requested_by=${adminId} status=pending reviewed_at=2027-03-16T23:00:00Z reservation=f`,
+        ),
+    });
+  });
+
+  test('I: series page template editor, Review Date round trip from a New York browser', async ({ page }) => {
+    await runTemplateEditor(page);
+  });
 });
 
 test.describe('Asia/Kolkata browser', () => {
@@ -680,6 +946,35 @@ test.describe('Asia/Kolkata browser', () => {
       ],
       version1:
         '2027-01-11 until=2027-01-12 FREQ=DAILY;UNTIL=20270112T235959 dtstart=2027-01-11 01:00:00 duration=01:00:00 tz=Asia/Kolkata active',
+    });
+  });
+});
+
+test.describe('Asia/Tokyo browser', () => {
+  test.use({ timezoneId: TOKYO });
+
+  test('H: wizard, chosen status, Review Date from a Tokyo browser', async ({ page }) => {
+    // The series zone is the browser's, Asia/Tokyo (UTC+09:00, no DST): 18:00 JST is 09:00Z.
+    // Review Date 19:00 JST is 10:00Z. Status Approved is sent and kept; its trigger books each date
+    // (reservation_id set), and trg_set_reviewed_at keeps a reviewed_at that is already set.
+    // Requested By is left blank: the worker's insert defaults it to the series' creator.
+    await runWizard(page, {
+      name: 'H',
+      purpose: 'Integrity Series H',
+      facility: 'Meeting Room',
+      reviewDate: '2027-03-16T19:00',
+      status: 'Approved',
+      template: () => ({
+        resource_id: '2',
+        purpose: 'Integrity Series H',
+        attendee_count: '12',
+        reviewed_at: '2027-03-16T10:00:00.000Z',
+        status_id: approvedId(),
+      }),
+      rows: (adminId) =>
+        ['2027-03-16 2027-03-16T09:00:00Z', '2027-03-23 2027-03-23T09:00:00Z', '2027-03-30 2027-03-30T09:00:00Z'].map(
+          (d) => `${d} requested_by=${adminId} status=approved reviewed_at=2027-03-16T10:00:00Z reservation=t`,
+        ),
     });
   });
 });
