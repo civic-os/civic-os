@@ -149,6 +149,12 @@ describe('propsForFilter', () => {
 describe('defaults and spans', () => {
   it('default value is false for Boolean and null otherwise', () => {
     expect(getDefaultValueForProperty(prop('b', { type: EntityPropertyType.Boolean }))).toBe(false);
+    const bool = (column_default: string) => getDefaultValueForProperty(prop('b', { type: EntityPropertyType.Boolean, column_default }));
+    expect(bool('true')).toBe(true);
+    expect(bool(' TRUE ')).toBe(true);
+    expect(bool("'t'::boolean")).toBe(true);
+    expect(bool('false')).toBe(false);
+    expect(bool('is_weekend(now())')).toBe(false);
     expect(getDefaultValueForProperty(prop('t'))).toBeNull();
     expect(getDefaultValueForProperty(prop('n', { type: EntityPropertyType.IntegerNumber }))).toBeNull();
   });

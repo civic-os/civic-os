@@ -19,7 +19,7 @@ import { FormControl } from '@angular/forms';
 import { ValueTransformError } from '@civic-os/core';
 import { EntityPropertyType, SchemaEntityProperty } from '../interfaces/entity';
 import { createMockProperty } from '../testing';
-import { templateControlValue, templateInitialValue, templateProperties, templateValidators, templateValuesForApi } from './series-template';
+import { templateControlValue, templateProperties, templateValidators, templateValuesForApi } from './series-template';
 
 const NY = 'America/New_York';
 const prop = (over: Partial<SchemaEntityProperty>) =>
@@ -71,21 +71,6 @@ describe('series template helpers', () => {
       const editor = templateProperties(props, 'reservation_requests', 'time_slot', { defaultsOptional: false });
       expect(editor.map((p) => p.column_name)).toEqual(names());
       expect(editor.find((p) => p.column_name === 'requested_by')?.is_nullable).toBe(false);
-    });
-  });
-
-  describe('templateInitialValue', () => {
-    it('starts a Boolean at its column default, and false without one', () => {
-      const bool = (column_default: string | undefined) =>
-        templateInitialValue(prop({ column_name: 'is_public', type: EntityPropertyType.Boolean, column_default: column_default as string }));
-      expect(bool('true')).toBe(true);
-      expect(bool(' TRUE ')).toBe(true);
-      expect(bool('false')).toBe(false);
-      expect(bool(undefined)).toBe(false);
-    });
-
-    it('starts any other field blank', () => {
-      expect(templateInitialValue(props.find((p) => p.column_name === 'requested_by')!)).toBeNull();
     });
   });
 
