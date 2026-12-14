@@ -338,10 +338,11 @@ describe('SeriesGroupDetailComponent template values (#216)', () => {
     expect('requested_by' in sent).toBe(false);
   });
 
-  it('D6b: saves a checked blank column that has a default, as null', () => {
+  it('D6b: blocks Save while a checked NOT NULL column that has a default is blank, since NULL would replace the stored value', () => {
     control('attendee_count').setValue(null);
     component.saveEdit();
-    expect(recurring['updateSeriesTemplate'].mock.calls[0][1].attendee_count).toBeNull();
+    expect(recurring['updateSeriesTemplate']).not.toHaveBeenCalled();
+    expect(control('attendee_count').invalid).toBe(true);
   });
 
   it('D6b: re-checking a field validates it again', async () => {
