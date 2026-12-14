@@ -730,13 +730,14 @@ reservations their Approved records booked, so the cases rerun on a kept stack.
 | Case | Browser, series zone | What is checked |
 |---|---|---|
 | G | New York, New York | Requested By and Status left blank: step 2 is valid, neither key is in the template, records get testadmin and Pending (the column defaults); Review Date 19:00 is stored as `23:00:00.000Z` |
-| H | Tokyo, Tokyo | Status Approved chosen: its id is in the template, records are Approved and booked; Review Date 19:00 is stored as `10:00:00.000Z`, slots at 09:00Z |
+| H | Kolkata, `Asia/Calcutta` | Status Approved chosen: its id is in the template, records are Approved and booked; Review Date 19:00 is stored as `13:30:00.000Z`, slots at 12:30Z |
 | I | New York, New York | A stored `23:00:00.000Z` shows as 19:00 and an unchanged save sends the same instant; a blank checked Purpose blocks Save and sends nothing; 20:00 saves as `2027-03-17T00:00:00.000Z` and the records follow |
 
-H runs from Tokyo, not Kolkata: Chromium reports Asia/Kolkata as the legacy
-`Asia/Calcutta`, the wizard sends the browser's zone as the series zone, and
-the Debian dev and CI database image has no `tzdata-legacy`, so it rejects the
-name (the Alpine production image accepts it).
+Chromium reports Asia/Kolkata as the legacy `Asia/Calcutta`, and the wizard
+sends the browser's zone as the series zone, so H also checks that the database
+accepts the legacy name: the dev image installs `tzdata-legacy` for that, which
+Debian 13 split out of `tzdata` (#220; the Alpine production image has the
+names).
 
 ## Layout
 
