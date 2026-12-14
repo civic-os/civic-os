@@ -1,8 +1,8 @@
 {
   "example": "community-center",
-  "baseSha": "6ca5b34153f7ace110ba835a566c9aeb4cf027f5",
-  "exampleTree": "7cd7e56646662df91a913483e828566bb1bdb60a",
-  "migrationsTree": "a1741575ed4a98cebd263813765b560af37e5f8e",
+  "baseSha": "c354b5a9904c7adc7fa70bbe91f493cc868625db",
+  "exampleTree": "8fdc9547064e2db967fe1d7e22afcd9223e04e9e",
+  "migrationsTree": "56fea7117ecbf46e4ae661037ee4e3e7483cd2a4",
   "appSourceDirty": false,
   "clockT0": "2026-10-20T09:30:00-04:00",
   "timezone": "America/New_York",
