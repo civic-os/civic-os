@@ -38,6 +38,7 @@ schema_cache_versions|Cache-version timestamps aggregated from metadata tables w
 constraint_messages|Metadata bridge for the frontend; no RLS-protected base table.
 payment_transactions|NOT security_invoker by design: the payments schema is unreachable by API roles and payers cannot read the refunds the view aggregates, so the view filters per caller in its own body (security_barrier). Covered by v0-76-9-view-rls-test.sh.
 payment_refunds|NOT security_invoker by design for the same reason; filters per caller in its own body (security_barrier). Covered by v0-76-9-view-rls-test.sh.
+payment_event_failures|NOT security_invoker by design: the payments schema is unreachable by API roles, so the view admits admins only in its own body (security_barrier). Covered by payment-entity-events-test.sh.
 '
 
 ALLOWLIST_FILE="${1:-${ALLOWLIST_FILE:-}}"
