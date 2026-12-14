@@ -82,17 +82,6 @@ export function templateProperties(
 }
 
 /**
- * A wizard field's starting value: a Boolean starts at its column default (`DEFAULT true` is
- * checked), since a checkbox is never blank and so never left out; any other field starts blank.
- */
-export function templateInitialValue(prop: SchemaEntityProperty): unknown {
-  if (prop.type === EntityPropertyType.Boolean) {
-    return prop.column_default?.trim().toLowerCase() === 'true';
-  }
-  return SchemaService.getDefaultValueForProperty(prop);
-}
-
-/**
  * Template control values in the shape the API stores: a DateTimeLocal becomes a UTC instant
  * read in `timeZone`, a DateTime gains seconds (core's `transformValuesForApi`, edit mode).
  * A select's blank option ("null") becomes null. A blank field (null, undefined or '') is left out

@@ -156,14 +156,19 @@ export function propsForFilter(props: readonly SchemaEntityProperty[]): SchemaEn
   });
 }
 
+/** A Boolean column default that reads as true: `true`, or the literal `'t'::boolean` form. */
+const TRUE_DEFAULT = /^'?(true|t)'?(::boolean)?$/;
+
 /**
- * Default form value for a property: `false` for Boolean, otherwise `null`.
+ * Default form value for a property: for Boolean, its column default when that is a true literal
+ * (`DEFAULT true` starts checked) and `false` otherwise, since a checkbox is never blank and an
+ * expression default cannot be read here; otherwise `null`.
  *
  * @consumer app
  */
 export function getDefaultValueForProperty(prop: SchemaEntityProperty): boolean | null {
   if(prop.type == EntityPropertyType.Boolean) {
-    return false;
+    return TRUE_DEFAULT.test(prop.column_default?.trim().toLowerCase() ?? '');
   }
   return null;
 }

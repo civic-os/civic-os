@@ -108,7 +108,7 @@
       {"column": "color", "columnSpan": 1, "defaultValue": null, "select": "color", "selectForEdit": "=", "selectForList": "=", "type": "Color", "typeId": 13},
       {"column": "capacity", "columnSpan": 1, "defaultValue": null, "select": "capacity", "selectForEdit": "=", "selectForList": "=", "type": "IntegerNumber", "typeId": 8},
       {"column": "hourly_rate", "columnSpan": 1, "defaultValue": null, "select": "hourly_rate", "selectForEdit": "=", "selectForList": "=", "type": "Money", "typeId": 7},
-      {"column": "active", "columnSpan": 1, "defaultValue": false, "select": "active", "selectForEdit": "=", "selectForList": "=", "type": "Boolean", "typeId": 3},
+      {"column": "active", "columnSpan": 1, "defaultValue": true, "select": "active", "selectForEdit": "=", "selectForList": "=", "type": "Boolean", "typeId": 3},
       {"column": "created_at", "columnSpan": 1, "defaultValue": null, "select": "created_at", "selectForEdit": "=", "selectForList": "=", "type": "DateTimeLocal", "typeId": 6},
       {"column": "updated_at", "columnSpan": 1, "defaultValue": null, "select": "updated_at", "selectForEdit": "=", "selectForList": "=", "type": "DateTimeLocal", "typeId": 6},
       {"column": "civic_os_text_search", "columnSpan": 1, "defaultValue": null, "select": "civic_os_text_search", "selectForEdit": "=", "selectForList": "=", "type": "Unknown", "typeId": 0}
