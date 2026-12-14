@@ -26,6 +26,7 @@ import { SchemaService } from '../../services/schema.service';
 import { RecurringService } from '../../services/recurring.service';
 import { DataService } from '../../services/data.service';
 import { EntityPropertyType, SchemaEntityProperty, SeriesGroup } from '../../interfaces/entity';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
 
 const prop = (column_name: string, type: EntityPropertyType, extra: Partial<SchemaEntityProperty> = {}) =>
   ({
@@ -46,7 +47,9 @@ const PROPERTIES = [
   prop('attendee_count', EntityPropertyType.IntegerNumber, { is_nullable: false, column_default: '1' })
 ];
 
-const group = (): SeriesGroup =>
+const TEMPLATE: Record<string, unknown> = { purpose: 'Yoga', status_id: 5, attendee_count: 4 };
+
+const group = (entity_template: Record<string, unknown> = TEMPLATE): SeriesGroup =>
   ({
     id: 7,
     display_name: 'Weekly Yoga',
@@ -59,7 +62,7 @@ const group = (): SeriesGroup =>
       dtstart: '2027-03-10T18:00:00',
       duration: '01:00:00',
       timezone: 'America/Detroit',
-      entity_template: { purpose: 'Yoga', status_id: 5, attendee_count: 4 }
+      entity_template
     },
     versions: [],
     instances: []
@@ -75,7 +78,8 @@ const recurringMock = (): Record<string, ReturnType<typeof vi.fn>> => ({
 
 async function createComponent(
   recurring: Record<string, ReturnType<typeof vi.fn>>,
-  properties: () => Observable<SchemaEntityProperty[]> = () => of(PROPERTIES)
+  properties: () => Observable<SchemaEntityProperty[]> = () => of(PROPERTIES),
+  entityTemplate: Record<string, unknown> = TEMPLATE
 ) {
   await TestBed.configureTestingModule({
     imports: [SeriesGroupDetailComponent],
@@ -84,6 +88,7 @@ async function createComponent(
       provideZonelessChangeDetection(),
       provideHttpClient(withXhr()),
       provideRouter([]),
+      { provide: BROWSER_TIME_ZONE, useValue: 'America/New_York' },
       {
         provide: SchemaService,
         useValue: {
@@ -101,7 +106,7 @@ async function createComponent(
 
   const fixture = TestBed.createComponent(SeriesGroupDetailComponent);
   const component = fixture.componentInstance;
-  component.group = group();
+  component.group = group(entityTemplate);
   component.ngOnChanges({
     group: { currentValue: component.group, previousValue: undefined, firstChange: true, isFirstChange: () => true }
   });
@@ -241,5 +246,116 @@ describe('SeriesGroupDetailComponent template editor opened before properties lo
       ['Include in template: purpose', true],
       ['Include in template: attendee_count', true]
     ]);
+  });
+});
+
+describe('SeriesGroupDetailComponent template values (#216)', () => {
+  // reviewed_at is timestamptz: the template stores a UTC instant, the editor shows New York wall clock.
+  const VALUE_PROPERTIES = [
+    ...PROPERTIES,
+    prop('reviewed_at', EntityPropertyType.DateTimeLocal, { is_nullable: true }),
+    prop('notes', EntityPropertyType.TextLong, { is_nullable: true }),
+    prop('requested_by', EntityPropertyType.TextShort, {
+      is_nullable: true,
+      validation_rules: [{ type: 'required', message: 'Pick a requester' }]
+    } as Partial<SchemaEntityProperty>)
+  ];
+  const STORED = { purpose: 'Yoga', status_id: 5, attendee_count: 4, reviewed_at: '2027-03-16T23:00:00.000Z', notes: 'Bring mats', requested_by: 'Ann' };
+
+  let fixture: ComponentFixture<SeriesGroupDetailComponent>;
+  let component: SeriesGroupDetailComponent;
+  let recurring: Record<string, ReturnType<typeof vi.fn>>;
+
+  beforeEach(async () => {
+    recurring = recurringMock();
+    ({ fixture, component } = await createComponent(recurring, () => of(VALUE_PROPERTIES), STORED));
+    component.openEditModal('template');
+    fixture.detectChanges();
+    await fixture.whenStable();
+  });
+
+  const control = (column: string) => component.templateFormGroup().get(column)!;
+  const toggle = async (column: string) => {
+    (fixture.nativeElement.querySelector(`[data-template-row="${column}"] input[type="checkbox"]`) as HTMLInputElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+
+  it('D6: shows a stored instant as wall clock in the browser zone and saves it back as the same instant', () => {
+    expect(control('reviewed_at').value).toBe('2027-03-16T19:00');
+    const input = fixture.nativeElement.querySelector('[data-template-row="reviewed_at"] input#reviewed_at') as HTMLInputElement;
+    expect(input.value).toBe('2027-03-16T19:00');
+
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).toHaveBeenCalledWith(53, {
+      purpose: 'Yoga',
+      attendee_count: 4,
+      reviewed_at: '2027-03-16T23:00:00.000Z',
+      notes: 'Bring mats',
+      requested_by: 'Ann'
+    });
+  });
+
+  it('D6: reads an edited date-time in the browser zone', () => {
+    control('reviewed_at').setValue('2027-03-16T20:00');
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate'].mock.calls[0][1].reviewed_at).toBe('2027-03-17T00:00:00.000Z');
+  });
+
+  it('D6: sends a checked blank field as null (#206)', () => {
+    control('notes').setValue('');
+    control('reviewed_at').setValue(null);
+    component.saveEdit();
+    const sent = recurring['updateSeriesTemplate'].mock.calls[0][1];
+    expect(sent.notes).toBeNull();
+    expect(sent.reviewed_at).toBeNull();
+  });
+
+  it('D6b: blocks Save while a checked required field is blank, and sends nothing', () => {
+    control('purpose').setValue('');
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).not.toHaveBeenCalled();
+    expect(component.saving()).toBe(false);
+    expect(component.showEditModal()).toBe(true);
+    expect(control('purpose').touched).toBe(true);
+  });
+
+  it('D6b: blocks Save while a checked field with a metadata required rule is blank', () => {
+    control('requested_by').setValue('');
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).not.toHaveBeenCalled();
+  });
+
+  it('D6b: saves when the blank required field is unchecked, and leaves it out', async () => {
+    control('purpose').setValue('');
+    control('requested_by').setValue('');
+    await toggle('purpose');
+    await toggle('requested_by');
+    expect(control('purpose').disabled).toBe(true);
+    component.saveEdit();
+    const sent = recurring['updateSeriesTemplate'].mock.calls[0][1];
+    expect('purpose' in sent).toBe(false);
+    expect('requested_by' in sent).toBe(false);
+  });
+
+  it('D6b: saves a checked blank column that has a default, as null', () => {
+    control('attendee_count').setValue(null);
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate'].mock.calls[0][1].attendee_count).toBeNull();
+  });
+
+  it('D6b: re-checking a field validates it again', async () => {
+    await toggle('purpose');
+    control('purpose').setValue('');
+    await toggle('purpose');
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).not.toHaveBeenCalled();
+  });
+
+  it('shows the date-time transform message and sends nothing for a date-time that is not one', () => {
+    control('reviewed_at').setValue('2027-02-30T10:00');
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).not.toHaveBeenCalled();
+    expect(component.editError()).toContain('is not a valid date and time for reviewed_at');
   });
 });
