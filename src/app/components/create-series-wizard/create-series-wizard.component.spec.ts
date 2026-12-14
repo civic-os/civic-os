@@ -452,6 +452,14 @@ describe('CreateSeriesWizardComponent', () => {
             expect(el.querySelector('#purpose')?.getAttribute('aria-required')).toBe('true');
         });
 
+        it('D2: starts a Boolean at its column default, so an untouched DEFAULT true checkbox sends true', () => {
+            selectEntity(reservationProps.map(p => p.column_name === 'is_public' ? { ...p, column_default: 'true' } : p));
+            expect(component.templateForm.get('is_public')?.value).toBe(true);
+            toStep4();
+            component.createSeries();
+            expect(createParams().entityTemplate.is_public).toBe(true);
+        });
+
         it('D4: shows the Status field and sends a chosen status', () => {
             renderStep2();
             toStep4({ status_id: '2' });

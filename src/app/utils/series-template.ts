@@ -57,23 +57,39 @@ function withDefaultOptional(prop: SchemaEntityProperty): SchemaEntityProperty {
 /**
  * The properties a template for `entityTable` can hold: those on the create or edit form,
  * without the series' time slot (the worker fills it) and the types in NOT_TEMPLATABLE. Status
- * stays: an occurrence's status is filled from the template. A column with a default comes back
- * as nullable, so the field shows no required mark and keeps its blank option.
+ * stays: an occurrence's status is filled from the template.
+ *
+ * With `defaultsOptional` (the wizard, the default), a column with a default comes back as
+ * nullable, so the field shows no required mark, keeps its blank option, and a blank is left out.
+ * Without it (the series page's template editor), each property is returned as given: the editor
+ * merges a checked field into the stored template and writes it to existing records, so a blank on
+ * a NOT NULL column would be saved as NULL. There, a field is left out by unchecking it.
  */
 export function templateProperties(
   props: readonly SchemaEntityProperty[],
   entityTable: string,
   timeSlotProp: string | null | undefined,
+  options: { defaultsOptional?: boolean } = {},
 ): SchemaEntityProperty[] {
-  return props
-    .filter(
-      (p) =>
-        p.table_name === entityTable &&
-        p.column_name !== timeSlotProp &&
-        (p.show_on_create !== false || p.show_on_edit !== false) &&
-        !NOT_TEMPLATABLE.has(p.type),
-    )
-    .map(withDefaultOptional);
+  const templatable = props.filter(
+    (p) =>
+      p.table_name === entityTable &&
+      p.column_name !== timeSlotProp &&
+      (p.show_on_create !== false || p.show_on_edit !== false) &&
+      !NOT_TEMPLATABLE.has(p.type),
+  );
+  return options.defaultsOptional === false ? templatable : templatable.map(withDefaultOptional);
+}
+
+/**
+ * A wizard field's starting value: a Boolean starts at its column default (`DEFAULT true` is
+ * checked), since a checkbox is never blank and so never left out; any other field starts blank.
+ */
+export function templateInitialValue(prop: SchemaEntityProperty): unknown {
+  if (prop.type === EntityPropertyType.Boolean) {
+    return prop.column_default?.trim().toLowerCase() === 'true';
+  }
+  return SchemaService.getDefaultValueForProperty(prop);
 }
 
 /**
@@ -111,7 +127,10 @@ export function templateControlValue(prop: SchemaEntityProperty, raw: unknown, t
   return transformValueForControl(prop, raw, { timeZone });
 }
 
-/** A template field's validators: required only without a default, plus metadata rules. */
+/**
+ * A template field's validators, for a property from `templateProperties`: required when that
+ * property is NOT NULL (so, in the wizard, only without a default), plus metadata rules.
+ */
 export function templateValidators(prop: SchemaEntityProperty): ValidatorFn[] {
-  return SchemaService.getFormValidatorsForProperty(withDefaultOptional(prop));
+  return SchemaService.getFormValidatorsForProperty(prop);
 }

@@ -721,8 +721,9 @@ export class SeriesGroupDetailComponent implements OnChanges {
       const template = this.currentVersion()?.entity_template || {};
       const templateKeys = new Set(Object.keys(template));
 
-      // Properties a template can hold (a column with a default comes back optional)
-      const templatable = templateProperties(properties, entityTable, timeSlotProp);
+      // Properties a template can hold, as given: a checked field is merged into the template and
+      // written to existing records, so a NOT NULL column stays required (uncheck it to leave it out)
+      const templatable = templateProperties(properties, entityTable, timeSlotProp, { defaultsOptional: false });
       // The edit modal leaves out Status: template updates never change it
       // (update_series_template and split_series_from_date keep the stored value)
       const allEditable = templatable.filter(p => p.type !== EntityPropertyType.Status);

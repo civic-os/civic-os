@@ -19,7 +19,7 @@ import { FormControl } from '@angular/forms';
 import { ValueTransformError } from '@civic-os/core';
 import { EntityPropertyType, SchemaEntityProperty } from '../interfaces/entity';
 import { createMockProperty } from '../testing';
-import { templateControlValue, templateProperties, templateValidators, templateValuesForApi } from './series-template';
+import { templateControlValue, templateInitialValue, templateProperties, templateValidators, templateValuesForApi } from './series-template';
 
 const NY = 'America/New_York';
 const prop = (over: Partial<SchemaEntityProperty>) =>
@@ -65,6 +65,27 @@ describe('series template helpers', () => {
       expect(byName.get('purpose')?.is_nullable).toBe(false);
       // The schema's own objects are not changed.
       expect(props.find((p) => p.column_name === 'status_id')?.is_nullable).toBe(false);
+    });
+
+    it('without defaultsOptional (the template editor), returns a column with a default as given', () => {
+      const editor = templateProperties(props, 'reservation_requests', 'time_slot', { defaultsOptional: false });
+      expect(editor.map((p) => p.column_name)).toEqual(names());
+      expect(editor.find((p) => p.column_name === 'requested_by')?.is_nullable).toBe(false);
+    });
+  });
+
+  describe('templateInitialValue', () => {
+    it('starts a Boolean at its column default, and false without one', () => {
+      const bool = (column_default: string | undefined) =>
+        templateInitialValue(prop({ column_name: 'is_public', type: EntityPropertyType.Boolean, column_default: column_default as string }));
+      expect(bool('true')).toBe(true);
+      expect(bool(' TRUE ')).toBe(true);
+      expect(bool('false')).toBe(false);
+      expect(bool(undefined)).toBe(false);
+    });
+
+    it('starts any other field blank', () => {
+      expect(templateInitialValue(props.find((p) => p.column_name === 'requested_by')!)).toBeNull();
     });
   });
 
@@ -119,9 +140,16 @@ describe('series template helpers', () => {
   describe('templateValidators', () => {
     const valid = (p: SchemaEntityProperty, value: unknown) => new FormControl(value, templateValidators(p)).valid;
 
-    it('requires a NOT NULL column without a default, and not one with a default', () => {
-      expect(valid(props.find((p) => p.column_name === 'purpose')!, null)).toBe(false);
-      expect(valid(props.find((p) => p.column_name === 'status_id')!, null)).toBe(true);
+    it('in the wizard, requires a NOT NULL column without a default, and not one with a default', () => {
+      const wizard = templateProperties(props, 'reservation_requests', 'time_slot');
+      expect(valid(wizard.find((p) => p.column_name === 'purpose')!, null)).toBe(false);
+      expect(valid(wizard.find((p) => p.column_name === 'status_id')!, null)).toBe(true);
+    });
+
+    it('in the template editor, requires every NOT NULL column, with a default or not', () => {
+      const editor = templateProperties(props, 'reservation_requests', 'time_slot', { defaultsOptional: false });
+      expect(valid(editor.find((p) => p.column_name === 'requested_by')!, null)).toBe(false);
+      expect(valid(editor.find((p) => p.column_name === 'reviewed_at')!, null)).toBe(true);
     });
 
     it('still applies a metadata required rule to a column with a default', () => {

@@ -46,7 +46,7 @@ import { ContrastTextDirective } from '../../directives/contrast-text.directive'
 import { catchError, of, map, Subscription } from 'rxjs';
 import { RecurrenceError, ValueTransformError, expandRecurrence } from '@civic-os/core';
 import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
-import { templateProperties, templateValidators, templateValuesForApi } from '../../utils/series-template';
+import { templateInitialValue, templateProperties, templateValidators, templateValuesForApi } from '../../utils/series-template';
 
 /**
  * Create Series Wizard Component
@@ -578,8 +578,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
   private buildTemplateForm(properties: SchemaEntityProperty[]): void {
     this.templateForm = this.fb.group({});
     properties.forEach(prop => {
-      const defaultValue = SchemaService.getDefaultValueForProperty(prop);
-      this.templateForm.addControl(prop.column_name, this.fb.control(defaultValue, templateValidators(prop)));
+      this.templateForm.addControl(prop.column_name, this.fb.control(templateInitialValue(prop), templateValidators(prop)));
     });
   }
 
