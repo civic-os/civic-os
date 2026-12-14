@@ -368,6 +368,12 @@ $function$;
 REVOKE EXECUTE ON FUNCTION split_series_from_date(bigint, date, timestamp without time zone, interval, jsonb, bigint, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION split_series_from_date(bigint, date, timestamp without time zone, interval, jsonb, bigint, jsonb) TO authenticated;
 
+-- The v0.19.0 comment, word for word, so the revert restores the schema exactly.
+COMMENT ON FUNCTION public.update_series_template(BIGINT, JSONB, BOOLEAN) IS
+    'Updates series template and propagates to non-exception instances.
+     Use for "edit all occurrences" operations.
+     Added in v0.19.0.';
+
 COMMENT ON FUNCTION split_series_from_date(bigint, date, timestamp without time zone, interval, jsonb, bigint, jsonb) IS
   'Split a recurring series on an occurrence date ("this and following"). SECURITY INVOKER since v0.86.3: series bookkeeping runs in metadata._split_series_from_date() with definer rights, the edited occurrence is written with the caller''s rights (RLS, column grants).';
 

@@ -395,6 +395,11 @@ $function$;
 REVOKE EXECUTE ON FUNCTION split_series_from_date(bigint, date, timestamp without time zone, interval, jsonb, bigint, jsonb, text[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION split_series_from_date(bigint, date, timestamp without time zone, interval, jsonb, bigint, jsonb, text[]) TO authenticated;
 
+COMMENT ON FUNCTION public.update_series_template(bigint, jsonb, boolean, text[]) IS
+    'Updates series template and propagates to non-exception instances.
+     Use for "edit all occurrences" operations.
+     Added in v0.19.0. p_remove_keys (v0.92.1) drops keys from the stored template before the merge.';
+
 COMMENT ON FUNCTION split_series_from_date(bigint, date, timestamp without time zone, interval, jsonb, bigint, jsonb, text[]) IS
   'Split a recurring series on an occurrence date ("this and following"). SECURITY INVOKER since v0.86.3: series bookkeeping runs in metadata._split_series_from_date() with definer rights, the edited occurrence is written with the caller''s rights (RLS, column grants). p_remove_keys (v0.92.1) drops keys from the new version''s template.';
 
