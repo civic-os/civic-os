@@ -44,8 +44,9 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 import { LocaleService } from '../../services/locale.service';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
 import { catchError, of, map, Subscription } from 'rxjs';
-import { RecurrenceError, expandRecurrence } from '@civic-os/core';
+import { RecurrenceError, ValueTransformError, expandRecurrence } from '@civic-os/core';
 import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
+import { templateProperties, templateValidators, templateValuesForApi } from '../../utils/series-template';
 
 /**
  * Create Series Wizard Component
@@ -520,17 +521,8 @@ export class CreateSeriesWizardComponent implements OnChanges {
   creating = signal(false);
   createError = signal<string | null>(null);
 
-  // Computed template properties - filter by show_on_edit (metadata-driven)
-  // No hardcoded _at suffix filter - rely on show_on_edit configuration
-  templateProperties = computed(() => {
-    const props = this.entityProperties();
-    const timeSlotProp = this.timeSlotPropertyName();
-
-    return props.filter(p =>
-      p.column_name !== timeSlotProp &&  // Time slot managed by recurrence system
-      (p.show_on_edit !== false || p.show_on_create !== false)  // Include create-only fields for templates
-    );
-  });
+  /** The fields step 2 shows: the entity's properties a template can hold (templateProperties()). */
+  templateProperties = computed(() => this.entityProperties());
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['isOpen'] && this.isOpen) {
@@ -571,7 +563,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
 
     this.loadingSchema.set(true);
     this.schemaService.getProperties().pipe(
-      map(allProps => allProps.filter(p => p.table_name === entityTable)),
+      map(allProps => templateProperties(allProps, entityTable, this.timeSlotPropertyName())),
       catchError(() => of([]))
     ).subscribe(properties => {
       this.entityProperties.set(properties);
@@ -582,25 +574,22 @@ export class CreateSeriesWizardComponent implements OnChanges {
     });
   }
 
+  /** One control per template property; a column with a default is optional (#217). */
   private buildTemplateForm(properties: SchemaEntityProperty[]): void {
     this.templateForm = this.fb.group({});
-    const timeSlotProp = this.timeSlotPropertyName();
-
     properties.forEach(prop => {
-      // Skip fields that shouldn't be in template
-      // Include show_on_edit OR show_on_create since templates define initial values
-      if (
-        prop.column_name === timeSlotProp ||  // Time slot managed by recurrence system
-        (prop.show_on_edit === false && prop.show_on_create === false)  // Exclude if hidden in both contexts
-      ) {
-        return;
-      }
-
-      // Add control with type-appropriate default value and validators
       const defaultValue = SchemaService.getDefaultValueForProperty(prop);
-      const validators = SchemaService.getFormValidatorsForProperty(prop);
-      this.templateForm.addControl(prop.column_name, this.fb.control(defaultValue, validators));
+      this.templateForm.addControl(prop.column_name, this.fb.control(defaultValue, templateValidators(prop)));
     });
+  }
+
+  /**
+   * The template as the API stores it (#216): date-times as UTC instants read in the browser's
+   * zone, and blank fields left out so the worker's insert takes the column defaults (#217).
+   * Throws ValueTransformError for a date-time that is not one.
+   */
+  private templateForApi(): Record<string, unknown> {
+    return templateValuesForApi(this.templateForm.value, this.templateProperties(), this.timeZone, { dropBlank: true });
   }
 
   isWideField(prop: SchemaEntityProperty): boolean {
@@ -708,8 +697,17 @@ export class CreateSeriesWizardComponent implements OnChanges {
     const occurrences = this.previewOccurrences();
     if (!rpc || occurrences.length === 0) return;
 
+    let template: Record<string, unknown>;
+    try {
+      template = this.templateForApi();
+    } catch (e) {
+      if (!(e instanceof ValueTransformError)) throw e;
+      this.conflictState.set('failed');
+      return;
+    }
+
     this.conflictState.set('checking');
-    this.conflictSub = this.recurringService.checkSeriesConflicts(rpc, this.templateForm.value, occurrences)
+    this.conflictSub = this.recurringService.checkSeriesConflicts(rpc, template, occurrences)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: rows => {
@@ -731,6 +729,15 @@ export class CreateSeriesWizardComponent implements OnChanges {
     const schedule = this.scheduleValue();
     if (!this.infoForm.valid || !schedule.isValid) return;
 
+    let entityTemplate: Record<string, unknown>;
+    try {
+      entityTemplate = this.templateForApi();
+    } catch (e) {
+      if (!(e instanceof ValueTransformError)) throw e;
+      this.createError.set(e.message);
+      return;
+    }
+
     this.creating.set(true);
     this.createError.set(null);
 
@@ -739,7 +746,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
       groupDescription: this.infoForm.value.description || undefined,
       groupColor: this.infoForm.value.color || undefined,
       entityTable: this.infoForm.value.entity_table,
-      entityTemplate: this.templateForm.value,
+      entityTemplate,
       rrule: schedule.rrule,
       dtstart: schedule.dtstart,
       duration: schedule.duration,
