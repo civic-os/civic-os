@@ -173,6 +173,12 @@
                   } @else {
                     <span class="text-base-content/40">-</span>
                   }
+                  @if (payment.entity_event_error) {
+                    <div class="text-xs text-warning mt-1" data-testid="entity-event-error">
+                      <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">warning</span>
+                      Record not updated: {{ payment.entity_event_error }}
+                    </div>
+                  }
                 </td>
                 <!-- Status -->
                 <td>
@@ -180,6 +186,17 @@
                     <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">{{ getStatusIcon(payment.effective_status) }}</span>
                     {{ getStatusLabel(payment.effective_status) }}
                   </div>
+                  @if (payment.last_refund_failed) {
+                    <div class="flex flex-col mt-1 text-xs" data-testid="refund-failed">
+                      <span appContrastText class="badge badge-error badge-sm gap-1 h-auto">
+                        <span class="material-symbols-outlined text-xs" aria-hidden="true">error</span>
+                        Refund failed
+                      </span>
+                      @if (payment.last_refund_error) {
+                        <span class="text-error mt-0.5">{{ payment.last_refund_error }}</span>
+                      }
+                    </div>
+                  }
                 </td>
                 <!-- Amount -->
                 <td class="text-end font-mono">
@@ -187,11 +204,13 @@
                 </td>
                 <!-- Refund -->
                 <td>
-                  @if (payment.refund_count > 0 || payment.pending_refund_count > 0) {
+                  @if (payment.refund_count > 0 || payment.pending_refund_count > 0 || payment.last_refund_failed) {
                     <div class="flex flex-col text-sm">
-                      <span class="text-error font-medium">
-                        -{{ payment.total_refunded | currency:payment.currency:'symbol':'1.2-2' }}
-                      </span>
+                      @if (payment.total_refunded > 0) {
+                        <span class="text-error font-medium">
+                          -{{ payment.total_refunded | currency:payment.currency:'symbol':'1.2-2' }}
+                        </span>
+                      }
                       @if (payment.effective_status === 'partially_refunded') {
                         <span class="text-xs text-success font-medium">
                           Net: {{ payment.amount - payment.total_refunded | currency:payment.currency:'symbol':'1.2-2' }}
@@ -200,7 +219,11 @@
                       <button type="button"
                         class="link link-primary text-xs mt-1 text-start"
                         (click)="openRefundHistoryModal(payment)">
-                        {{ payment.refund_count }} refund{{ payment.refund_count !== 1 ? 's' : '' }}
+                        @if (payment.refund_count === 0 && payment.pending_refund_count === 0) {
+                          Refund history
+                        } @else {
+                          {{ payment.refund_count }} refund{{ payment.refund_count !== 1 ? 's' : '' }}
+                        }
                         @if (payment.pending_refund_count > 0) {
                           <span class="text-warning">({{ payment.pending_refund_count }} pending)</span>
                         }

@@ -349,6 +349,21 @@ describe('formatValue() Payment', () => {
     const result = formatValue({ status: 'refunded', amount: 100 }, prop);
     expect(result).toContain('refunded');
   });
+
+  it('says the latest refund failed', () => {
+    const result = formatValue({ amount: 100, effective_status: 'succeeded', last_refund_failed: true }, prop);
+    expect(result).toBe('$100.00 (succeeded, refund failed)');
+  });
+
+  it('says nothing about refunds when the latest did not fail', () => {
+    const result = formatValue({ amount: 100, effective_status: 'refunded', last_refund_failed: false }, prop);
+    expect(result).toBe('$100.00 (refunded)');
+  });
+
+  it('says the latest refund failed without an amount', () => {
+    expect(formatValue({ effective_status: 'succeeded', amount: null, last_refund_failed: true }, prop))
+      .toBe('succeeded, refund failed');
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -398,7 +398,7 @@
   @if (propType() == EntityPropertyType.Payment) {
     <!-- Payment is display-only (not editable), show status badge -->
     <div role="group" [attr.aria-label]="prop().display_name">
-      <app-payment-badge [payment]="form().controls[prop().column_name].value"></app-payment-badge>
+      <app-payment-badge [payment]="form().controls[prop().column_name].value" [details]="true"></app-payment-badge>
     </div>
   }
 

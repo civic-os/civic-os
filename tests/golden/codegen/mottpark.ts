@@ -225,6 +225,8 @@ export interface Database {
           total_refunded: number;
           refund_count: number;
           pending_refund_count: number;
+          last_refund_failed: boolean;
+          last_refund_error: string | null;
           display_name: string;
           error_message: string | null;
           created_at: string;

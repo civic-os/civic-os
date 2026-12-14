@@ -38,6 +38,9 @@ describe('AdminPaymentsPage', () => {
         amount: number;
         total_refunded: number;
         pending_refund_count: number;
+        last_refund_failed: boolean;
+        last_refund_error: string | null;
+        entity_event_error: string | null;
         entity_type: string | null;
         entity_id: string | null;
     }> = {}) {
@@ -61,6 +64,9 @@ describe('AdminPaymentsPage', () => {
             total_refunded: overrides.total_refunded ?? 0,
             refund_count: 0,
             pending_refund_count: overrides.pending_refund_count ?? 0,
+            last_refund_failed: overrides.last_refund_failed ?? false,
+            last_refund_error: overrides.last_refund_error ?? null,
+            entity_event_error: overrides.entity_event_error ?? null,
             entity_type: overrides.entity_type ?? null,
             entity_id: overrides.entity_id ?? null,
             entity_display_name: null
@@ -151,6 +157,15 @@ describe('AdminPaymentsPage', () => {
             const params = (component as any).buildQueryParams();
 
             expect(params).toContain('effective_status=eq.succeeded');
+        });
+
+        it('filters on the latest refund failing, not on effective_status, for "refund_failed"', () => {
+            component.statusFilter.set('refund_failed');
+
+            const params = (component as any).buildQueryParams();
+
+            expect(params).toContain('last_refund_failed=is.true');
+            expect(params).not.toContain('effective_status=');
         });
 
         it('should not include status filter when "all"', () => {

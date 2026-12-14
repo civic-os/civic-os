@@ -189,7 +189,9 @@ function formatPayment(value: unknown): string {
     const obj = value as Record<string, unknown>;
     const status = String(obj.effective_status ?? obj.status ?? 'unknown');
     const amount = obj.amount != null ? formatMoney(obj.amount) : '';
-    return amount ? `${amount} (${status})` : status;
+    // v0.93.0: the latest refund failed; staff need to know the payer was not refunded
+    const label = obj.last_refund_failed === true ? `${status}, refund failed` : status;
+    return amount ? `${amount} (${label})` : label;
   }
   return String(value);
 }

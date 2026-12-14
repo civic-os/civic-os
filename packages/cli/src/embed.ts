@@ -113,7 +113,8 @@ export const SYSTEM_SHAPES: Readonly<Record<string, Readonly<Record<string, Syst
   payment_transactions: {
     id: { ts: 'string' }, amount: { ts: 'number' }, currency: { ts: 'string' }, status: { ts: 'string' },
     effective_status: { ts: 'string' }, total_refunded: { ts: 'number' }, refund_count: { ts: 'number' },
-    pending_refund_count: { ts: 'number' }, display_name: { ts: 'string' }, error_message: { ts: 'string', nullable: true },
+    pending_refund_count: { ts: 'number' }, last_refund_failed: { ts: 'boolean' },
+    last_refund_error: { ts: 'string', nullable: true }, display_name: { ts: 'string' }, error_message: { ts: 'string', nullable: true },
     created_at: { ts: 'string' },
   },
   photo_galleries: {
