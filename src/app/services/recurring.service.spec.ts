@@ -514,4 +514,28 @@ describe('RecurringService', () => {
             expect(urls[2]).toContain('&occurrence_date=gte.2026-12-08&');
         });
     });
+    describe('template key removal (#219)', () => {
+        it('sends p_remove_keys to update_series_template only when there are keys to remove', () => {
+            service.updateSeriesTemplate(53, { purpose: 'Yoga' }).subscribe();
+            service.updateSeriesTemplate(53, { purpose: 'Yoga' }, true, ['notes']).subscribe();
+            const [plain, removing] = httpMock.match(r => r.url === 'http://test/rpc/update_series_template');
+            expect(plain.request.body).toEqual({ p_series_id: 53, p_new_template: { purpose: 'Yoga' }, p_skip_exceptions: true });
+            expect(removing.request.body).toEqual({
+                p_series_id: 53, p_new_template: { purpose: 'Yoga' }, p_skip_exceptions: true, p_remove_keys: ['notes']
+            });
+            plain.flush({ success: true });
+            removing.flush({ success: true });
+        });
+
+        it('sends p_remove_keys to split_series_from_date only when there are keys to remove', () => {
+            const base = { seriesId: 53, splitDate: '2027-04-07', newDtstart: '2027-04-07T18:00:00', newTemplate: { purpose: 'Yoga' } };
+            service.splitSeries({ ...base, removeKeys: [] }).subscribe();
+            service.splitSeries({ ...base, removeKeys: ['notes'] }).subscribe();
+            const [plain, removing] = httpMock.match(r => r.url === 'http://test/rpc/split_series_from_date');
+            expect(plain.request.body).not.toHaveProperty('p_remove_keys');
+            expect(removing.request.body.p_remove_keys).toEqual(['notes']);
+            plain.flush({ success: true });
+            removing.flush({ success: true });
+        });
+    });
 });

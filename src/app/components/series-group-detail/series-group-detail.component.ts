@@ -509,7 +509,8 @@ type EditTab = 'info' | 'schedule' | 'template';
           @if (editTab() === 'template') {
             <div class="space-y-4">
               <!-- #206: the worker inserts only the template's keys, so an unchecked column gets its
-                   default or NULL, and a checked blank one is saved as NULL. -->
+                   default or NULL, and a checked blank one is saved as NULL. Unchecking a stored key
+                   removes it from the template; existing records keep their values (#219). -->
               <p class="text-sm text-base-content/70" data-testid="template-help">
                 {{ 'series.template_help' | translate }}
               </p>
@@ -1100,6 +1101,17 @@ export class SeriesGroupDetailComponent implements OnChanges {
   }
 
   /**
+   * Keys the stored template holds that the editor shows unchecked: the server merges the new
+   * template into the stored one, so these must be named to leave it (#219). Keys the editor does
+   * not show (Status, the time slot, columns no longer editable) are never removed from here.
+   */
+  private uncheckedTemplateKeys(): string[] {
+    const stored = Object.keys(this.currentVersion()?.entity_template || {});
+    const editable = new Set(this.allEditableProperties().map(p => p.column_name));
+    return stored.filter(key => editable.has(key) && !this.isPropertyIncluded(key));
+  }
+
+  /**
    * Build the template editor's form: a control for every editable property, filled from the
    * current version's template, and the include checkboxes from its keys.
    */
@@ -1215,6 +1227,7 @@ export class SeriesGroupDetailComponent implements OnChanges {
     const effectiveFrom = this.editForm.effectiveFrom;
 
     // The template tab saves only when every checked field is valid; the errors show under them.
+    let removeKeys: string[] = [];
     let newTemplate: Record<string, any> | undefined;
     if (tab === 'template') {
       const form = this.templateFormGroup();
@@ -1227,6 +1240,7 @@ export class SeriesGroupDetailComponent implements OnChanges {
         this.editError.set(e.message);
         return;
       }
+      removeKeys = this.uncheckedTemplateKeys();
     }
 
     this.saving.set(true);
@@ -1246,7 +1260,8 @@ export class SeriesGroupDetailComponent implements OnChanges {
         splitDate: effectiveFrom,
         newDtstart: dtstart,
         newDuration: schedule.duration,
-        newTemplate
+        newTemplate,
+        removeKeys
       }).pipe(
         tap(result => {
           if (!result.success) {
@@ -1310,7 +1325,7 @@ export class SeriesGroupDetailComponent implements OnChanges {
     // Update template if on template tab (only checked properties)
     if (newTemplate && seriesId) {
       updates.push(
-        this.recurringService.updateSeriesTemplate(seriesId, newTemplate)
+        this.recurringService.updateSeriesTemplate(seriesId, newTemplate, true, removeKeys)
       );
     }
 
