@@ -1,6 +1,6 @@
 [
   {
-    "description": "Payment received via Stripe webhook (sync_reservation_payment_status) or manual recording (record_cash/check/money_order/cashapp_payment RPCs).",
+    "description": "Card payment received (handle_reservation_payment_event, the payment event handler) or manual recording (record_cash/check/money_order/cashapp_payment RPCs).",
     "display_name": "Pay",
     "entity_type": "reservation_payment",
     "from_color": "#F59E0B",
@@ -45,7 +45,7 @@
     "to_status_id": 15
   },
   {
-    "description": "Payment refunded. Currently a manual process (Stripe refund webhook trigger was removed in v0.18).",
+    "description": "Card refund succeeded (handle_reservation_payment_event), or marked by hand when the money was returned another way.",
     "display_name": "Refund",
     "entity_type": "reservation_payment",
     "from_color": "#22C55E",

@@ -29,6 +29,7 @@ DROP FUNCTION IF EXISTS set_payment_type_name() CASCADE;
 DROP FUNCTION IF EXISTS set_payment_denormalized_fields() CASCADE;
 DROP FUNCTION IF EXISTS set_payment_display_name() CASCADE;
 DROP FUNCTION IF EXISTS sync_reservation_payment_status() CASCADE;
+DROP FUNCTION IF EXISTS public.handle_reservation_payment_event(JSONB) CASCADE;
 DROP FUNCTION IF EXISTS sync_reservation_payment_refund() CASCADE;
 DROP FUNCTION IF EXISTS sync_reservation_color_from_status() CASCADE;
 DROP FUNCTION IF EXISTS public.reservation_requests_display_name(reservation_requests) CASCADE;
