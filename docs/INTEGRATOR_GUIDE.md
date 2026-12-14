@@ -3129,6 +3129,12 @@ Working examples: `examples/community-center/init-scripts/25_recurring_conflict_
 
 **Template fields (v0.92.0)**: a series group's template tab includes a field only when its box is checked. The worker inserts just the included fields, so an unchecked column gets its default value, or NULL when it has none, and a checked field left blank is saved as NULL. Unchecking a `NOT NULL` column without a default shows a warning, since every new occurrence would fail to save. Give such columns a default, or keep them checked.
 
+**Template values (v0.92.1)**: a template stores each value as the API takes it. A `timestamptz` (DateTimeLocal) is a UTC instant read in the browser's zone, and a `timestamp` (DateTime) is wall clock with seconds. The template tab shows them in the browser's zone again. Before v0.92.1 the create wizard stored a `timestamptz` as wall clock with no offset, which the worker's insert read in the database session's zone (UTC on most deployments), so occurrences were off by the creator's UTC offset. To repair such a series, open its template tab from the creator's zone and save it with the field checked: the value is rewritten as an instant and the non-exception occurrences follow.
+
+**Blank fields and defaults (v0.92.1)**: the create wizard leaves a blank field (empty text, no selection) out of the template, so the column's default applies to every occurrence; `false` and `0` are values and are kept. A column with a default is optional in the wizard and in the template tab even when it is `NOT NULL`, but a `required` rule in `metadata.validations` still applies. The template tab saves only when every checked field is valid; unchecked fields are left out and not validated, and a checked field left blank is saved as NULL.
+
+**Which properties a template holds (v0.92.1)**: every property of the entity shown on Create or Edit, except the time slot (the schedule sets it), ManyToMany, PhotoGallery, File, FileImage and FilePDF columns, which a template cannot carry. A Status column is a template field in the wizard: the status chosen there, or the column default when left blank, is each new occurrence's status.
+
 #### Core Tables
 
 | Table | Purpose |
@@ -3158,7 +3164,7 @@ Working examples: `examples/community-center/init-scripts/25_recurring_conflict_
 
 **End dates (v0.89.0)**: "Ends on" a date includes that date. The app and `modify_rrule_until()` write it as `UNTIL=<date>T235959`, the end of that day in the series' local time, without the `Z` RFC 5545 asks for. Rules written by earlier versions (`T000000Z` from the app, which excluded the date, and `T235959Z` from splits) keep their meaning. Scripts that build rules should use the no-`Z` form, or core's `untilFromEndDate()`.
 
-**Status in templates (v0.89.0)**: a Status column is set when the series is created and is never changed by a template edit (it never was; the editor used to offer it and drop the change). The series template editor leaves it out, and the read-only template shows it with a note. Change an occurrence's status through its actions.
+**Status in templates (v0.89.0)**: a Status column is set when the series is created, from the wizard's template (v0.92.1), and is never changed by a template edit (it never was; the editor used to offer it and drop the change). The series template editor leaves it out, and the read-only template shows it with a note. Change an occurrence's status through its actions.
 
 **Series deletes (v0.78.1+)**: deleting a series record from its Detail page asks for a scope. "This occurrence only" deletes that record; "This and future occurrences" ends the series on the day before and deletes that record and every later one, including records edited on their own and every later version from a "this and future" edit; "All occurrences" deletes the whole group. Every delete RPC requires `delete` permission on the entity table as well as series ownership (or admin). These are **hard deletes**: the framework has no soft delete yet, so a deleted record can only be restored from a backup. If another table references the records with a restricting foreign key (`ON DELETE RESTRICT` or `NO ACTION`, the default), the delete fails as a whole and nothing is removed; add `ON DELETE CASCADE` or `SET NULL` where dependent rows should follow, or clear them first.
 
