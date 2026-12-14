@@ -69,6 +69,8 @@ export interface SplitSeriesParams {
   /** The edited occurrence, saved in the same transaction as the split (v0.76.9) */
   editedEntityId?: number | string;
   editedValues?: Record<string, any>;
+  /** Keys to drop from the stored template before newTemplate merges in (v0.92.1, #219) */
+  removeKeys?: string[];
 }
 
 /**
@@ -311,7 +313,9 @@ export class RecurringService {
         p_new_duration: params.newDuration || null,
         p_new_template: params.newTemplate || null,
         p_edited_entity_id: params.editedEntityId ?? null,
-        p_edited_values: params.editedValues ?? null
+        p_edited_values: params.editedValues ?? null,
+        // Sent only when there is something to remove, so other calls keep their v0.92.0 shape
+        ...(params.removeKeys?.length ? { p_remove_keys: params.removeKeys } : {})
       }
     ).pipe(
       catchError((error) => of({
@@ -328,18 +332,22 @@ export class RecurringService {
    * @param seriesId Series ID
    * @param newTemplate New template data
    * @param skipExceptions Whether to skip exception instances (default true)
+   * @param removeKeys Keys to drop from the stored template before newTemplate merges in; the
+   *   server merges, so a key left out of newTemplate otherwise keeps its value (v0.92.1, #219)
    */
   updateSeriesTemplate(
     seriesId: number,
     newTemplate: Record<string, any>,
-    skipExceptions: boolean = true
+    skipExceptions: boolean = true,
+    removeKeys: string[] = []
   ): Observable<any> {
     return this.http.post(
       `${getPostgrestUrl()}rpc/update_series_template`,
       {
         p_series_id: seriesId,
         p_new_template: newTemplate,
-        p_skip_exceptions: skipExceptions
+        p_skip_exceptions: skipExceptions,
+        ...(removeKeys.length ? { p_remove_keys: removeKeys } : {})
       }
     ).pipe(
       catchError((error) => of({

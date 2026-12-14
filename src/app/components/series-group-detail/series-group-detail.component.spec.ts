@@ -163,7 +163,7 @@ describe('SeriesGroupDetailComponent template Status', () => {
     component.openEditModal('template');
     component.templateFormGroup().get('attendee_count')!.setValue(6);
     component.saveEdit();
-    expect(recurring['updateSeriesTemplate']).toHaveBeenCalledWith(53, { purpose: 'Yoga', attendee_count: 6 });
+    expect(recurring['updateSeriesTemplate']).toHaveBeenCalledWith(53, { purpose: 'Yoga', attendee_count: 6 }, true, []);
   });
 });
 
@@ -223,6 +223,19 @@ describe('SeriesGroupDetailComponent template inclusion (#206)', () => {
     await toggle('attendee_count');
     expect(row('attendee_count').querySelector('.alert')).toBeNull();
     expect(component.isPropertyIncluded('attendee_count')).toBe(false);
+  });
+});
+
+describe('SeriesGroupDetailComponent template key removal (#219)', () => {
+  it('names no key to remove when the unchecked field is not in the stored template', async () => {
+    const recurring = recurringMock();
+    const { fixture, component } = await createComponent(recurring, () => of(PROPERTIES), { purpose: 'Yoga' });
+    component.openEditModal('template');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.isPropertyIncluded('attendee_count')).toBe(false);
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).toHaveBeenCalledWith(53, { purpose: 'Yoga' }, true, []);
   });
 });
 
@@ -293,7 +306,26 @@ describe('SeriesGroupDetailComponent template values (#216)', () => {
       reviewed_at: '2027-03-16T23:00:00.000Z',
       notes: 'Bring mats',
       requested_by: 'Ann'
-    });
+    }, true, []);
+  });
+
+  it('removes an unchecked stored key from the template, and never the Status the editor does not show (#219)', async () => {
+    await toggle('notes');
+    component.saveEdit();
+    const [, sent, , removeKeys] = recurring['updateSeriesTemplate'].mock.calls[0];
+    expect(sent).not.toHaveProperty('notes');
+    expect(removeKeys).toEqual(['notes']);
+  });
+
+  it('removes an unchecked stored key from the new version on a dated change (#219)', async () => {
+    recurring['splitSeries'].mockReturnValue(of({ success: true }));
+    await toggle('notes');
+    component.editForm.effectiveFrom = '2027-04-07';
+    component.saveEdit();
+    expect(recurring['updateSeriesTemplate']).not.toHaveBeenCalled();
+    const params = recurring['splitSeries'].mock.calls[0][0];
+    expect(params.newTemplate).not.toHaveProperty('notes');
+    expect(params.removeKeys).toEqual(['notes']);
   });
 
   it('D6: reads an edited date-time in the browser zone', () => {
