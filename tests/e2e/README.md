@@ -592,7 +592,7 @@ either fails:
 | Spec | Example | Covers |
 |---|---|---|
 | `integrity.spec.ts` | pothole | DateTime, DateTimeLocal, Money, GeoPoint and M:M values (the rest of this section) |
-| `integrity-series.spec.ts` | community-center | the new series version's `dtstart` after "This and future occurrences" (see "Series splits" below), and what a "this and following" delete leaves (see "Series deletes") |
+| `integrity-series.spec.ts` | community-center | the new series version's `dtstart` after "This and future occurrences" (see "Series splits" below), what a "this and following" delete leaves (see "Series deletes"), and the values series templates store (see "Series templates") |
 
 A pothole run takes about 4 minutes: 2.5 for the fresh stack, 1.2 for the
 suite. The community-center run takes about as long.
@@ -715,6 +715,29 @@ Community-center flow 11 pins the same delete's traffic: the dialog's wording,
 Cancel sending nothing, and exactly one write,
 `POST /rpc/end_series_from_date` with the series id and the occurrence date.
 
+### Series templates
+
+Cases G, H and I (v0.92.1, #216, #217) pin the values a series template
+stores. G and H drive the create-series wizard on the Recurring Schedules page
+(a Reservation Request with Purpose, a facility, Expected Attendees 12 and a
+Review Date, weekly on Tuesdays 18:00-20:00 from 2027-03-16, 3 times), check
+that the conflict check and the create call send the same template, and read
+the stored template and the created records with `psql`. I creates its series
+through PostgREST and edits it on the series page's template tab. Each case
+first deletes the groups an earlier run left under its name, with the
+reservations their Approved records booked, so the cases rerun on a kept stack.
+
+| Case | Browser, series zone | What is checked |
+|---|---|---|
+| G | New York, New York | Requested By and Status left blank: step 2 is valid, neither key is in the template, records get testadmin and Pending (the column defaults); Review Date 19:00 is stored as `23:00:00.000Z` |
+| H | Tokyo, Tokyo | Status Approved chosen: its id is in the template, records are Approved and booked; Review Date 19:00 is stored as `10:00:00.000Z`, slots at 09:00Z |
+| I | New York, New York | A stored `23:00:00.000Z` shows as 19:00 and an unchanged save sends the same instant; a blank checked Purpose blocks Save and sends nothing; 20:00 saves as `2027-03-17T00:00:00.000Z` and the records follow |
+
+H runs from Tokyo, not Kolkata: Chromium reports Asia/Kolkata as the legacy
+`Asia/Calcutta`, the wizard sends the browser's zone as the series zone, and
+the Debian dev and CI database image has no `tzdata-legacy`, so it rejects the
+name (the Alpine production image accepts it).
+
 ## Layout
 
 | Path | Purpose |
@@ -722,7 +745,7 @@ Cancel sending nothing, and exactly one write,
 | `run-equivalence.sh` | Runner: lock, stack, dev server, Playwright, normalize, compare, visual; `--integrity` mode |
 | `run-integrity.sh` | Data-integrity suite runner (`run-equivalence.sh <example> --integrity` for pothole, then community-center) |
 | `integrity.spec.ts` | Data-integrity suite, pothole: UI input, `psql` checks, edit-page round trip |
-| `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes |
+| `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes; series template values |
 | `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file) |
 | `flows/auth.setup.ts` | Real Keycloak UI login per role → `storageState`; captures the FK map, guided-form parents and role user ids into `raw/_*.json` |
 | `flows/<example>.spec.ts` | Flows; one `test()` per flow, steps via `harness.step()` |
