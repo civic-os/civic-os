@@ -1,0 +1,116 @@
+/**
+ * Copyright (C) 2023-2026 Civic OS, L3C
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { ValidatorFn } from '@angular/forms';
+import { transformValueForControl, transformValuesForApi } from '@civic-os/core';
+import { EntityPropertyType, SchemaEntityProperty } from '../interfaces/entity';
+import { SchemaService } from '../services/schema.service';
+
+/**
+ * A series template (`metadata.time_slot_series.entity_template`) is the column values the
+ * worker inserts into each occurrence's record (#216, #217). These helpers keep the create-series
+ * wizard and the series page's template editor in step: which properties a template holds, how
+ * its values are shown and sent, and which fields are required.
+ */
+
+/**
+ * Types a template cannot hold: a junction has no column on the record, and galleries and
+ * files belong to one record each, so copying the id onto every occurrence would share them.
+ */
+const NOT_TEMPLATABLE = new Set<EntityPropertyType>([
+  EntityPropertyType.ManyToMany,
+  EntityPropertyType.PhotoGallery,
+  EntityPropertyType.File,
+  EntityPropertyType.FileImage,
+  EntityPropertyType.FilePDF,
+]);
+
+/** Select-backed types whose blank option sets the control to the string "null" (`[value]="null"`). */
+const SELECT_TYPES = new Set<EntityPropertyType>([
+  EntityPropertyType.ForeignKeyName,
+  EntityPropertyType.Status,
+  EntityPropertyType.Category,
+]);
+
+/**
+ * A column with a default may be left out of a template, so the worker's insert takes the
+ * default: shown and validated as optional. A metadata `required` rule still applies.
+ */
+function withDefaultOptional(prop: SchemaEntityProperty): SchemaEntityProperty {
+  return prop.is_nullable || !prop.column_default ? prop : { ...prop, is_nullable: true };
+}
+
+/**
+ * The properties a template for `entityTable` can hold: those on the create or edit form,
+ * without the series' time slot (the worker fills it) and the types in NOT_TEMPLATABLE. Status
+ * stays: an occurrence's status is filled from the template. A column with a default comes back
+ * as nullable, so the field shows no required mark and keeps its blank option.
+ */
+export function templateProperties(
+  props: readonly SchemaEntityProperty[],
+  entityTable: string,
+  timeSlotProp: string | null | undefined,
+): SchemaEntityProperty[] {
+  return props
+    .filter(
+      (p) =>
+        p.table_name === entityTable &&
+        p.column_name !== timeSlotProp &&
+        (p.show_on_create !== false || p.show_on_edit !== false) &&
+        !NOT_TEMPLATABLE.has(p.type),
+    )
+    .map(withDefaultOptional);
+}
+
+/**
+ * Template control values in the shape the API stores: a DateTimeLocal becomes a UTC instant
+ * read in `timeZone`, a DateTime gains seconds (core's `transformValuesForApi`, edit mode).
+ * A select's blank option ("null") becomes null. With `dropBlank`, null, undefined and '' keys
+ * are left out, so the column default applies; false and 0 are kept.
+ *
+ * Throws core's `ValueTransformError` for a date-time that is not one.
+ */
+export function templateValuesForApi(
+  values: Record<string, unknown>,
+  props: readonly SchemaEntityProperty[],
+  timeZone: string,
+  options: { dropBlank: boolean },
+): Record<string, unknown> {
+  const normalized: Record<string, unknown> = { ...values };
+  for (const prop of props) {
+    if (SELECT_TYPES.has(prop.type) && normalized[prop.column_name] === 'null') {
+      normalized[prop.column_name] = null;
+    }
+  }
+  const transformed: Record<string, unknown> = transformValuesForApi(normalized, props, { mode: 'edit', timeZone });
+  if (options.dropBlank) {
+    for (const [key, value] of Object.entries(transformed)) {
+      if (value === null || value === undefined || value === '') delete transformed[key];
+    }
+  }
+  return transformed;
+}
+
+/** A stored template value in its control's shape: a UTC instant shown as wall clock in `timeZone`. */
+export function templateControlValue(prop: SchemaEntityProperty, raw: unknown, timeZone: string): unknown {
+  return transformValueForControl(prop, raw, { timeZone });
+}
+
+/** A template field's validators: required only without a default, plus metadata rules. */
+export function templateValidators(prop: SchemaEntityProperty): ValidatorFn[] {
+  return SchemaService.getFormValidatorsForProperty(withDefaultOptional(prop));
+}

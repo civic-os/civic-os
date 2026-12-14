@@ -131,9 +131,12 @@ describe('CreateSeriesWizardComponent', () => {
 
     describe('templateProperties computed', () => {
         beforeEach(() => {
-            // Simulate entity selection and schema loading
-            component.entityProperties.set(mockProperties);
-            component.timeSlotPropertyName.set('time_slot');
+            // Entity selection loads the entity's template properties
+            component.availableEntities = [
+                createMockEntity({ table_name: 'test_entity', display_name: 'Test Entity', recurring_property_name: 'time_slot' }) as any
+            ];
+            component.infoForm.patchValue({ entity_table: 'test_entity' });
+            component.onEntityTypeChange();
         });
 
         it('should include properties with show_on_edit=true', () => {
@@ -325,6 +328,165 @@ describe('CreateSeriesWizardComponent', () => {
             component.createSeries();
 
             expect(vi.mocked(mockRecurringService.createSeries).mock.calls[0][0].timezone).toBe('America/Detroit');
+        });
+    });
+
+    describe('series template values (#216, #217)', () => {
+        // A reservation-like entity. The browser zone is America/Detroit, which keeps Eastern time
+        // like New York: 19:00 on 2027-03-16 (EDT, UTC-4) is 23:00Z.
+        const rprop = (over: Partial<SchemaEntityProperty>) =>
+            createMockProperty({ table_name: 'reservation_requests', show_on_create: true, show_on_edit: true, ...over });
+        const reservationProps: SchemaEntityProperty[] = [
+            rprop({ column_name: 'time_slot', type: EntityPropertyType.TimeSlot, is_nullable: false, display_name: 'Time Slot' }),
+            rprop({ column_name: 'resource_id', type: EntityPropertyType.ForeignKeyName, is_nullable: false, display_name: 'Facility' }),
+            rprop({ column_name: 'purpose', type: EntityPropertyType.TextShort, is_nullable: false, display_name: 'Purpose' }),
+            rprop({ column_name: 'requested_by', type: EntityPropertyType.User, is_nullable: false, column_default: 'current_user_id()', display_name: 'Requested By' }),
+            rprop({ column_name: 'status_id', type: EntityPropertyType.Status, is_nullable: false, display_name: 'Status',
+                column_default: "get_initial_status('reservation_request')", show_on_create: false, status_entity_type: 'reservation_request' }),
+            rprop({ column_name: 'attendee_count', type: EntityPropertyType.IntegerNumber, display_name: 'Expected Attendees' }),
+            rprop({ column_name: 'is_public', type: EntityPropertyType.Boolean, is_nullable: false, column_default: 'false', display_name: 'Public' }),
+            rprop({ column_name: 'notes', type: EntityPropertyType.TextLong, display_name: 'Notes' }),
+            rprop({ column_name: 'reviewed_at', type: EntityPropertyType.DateTimeLocal, display_name: 'Review Date' }),
+            rprop({ column_name: 'starts_local', type: EntityPropertyType.DateTime, display_name: 'Local Start' }),
+            rprop({ column_name: 'tags', type: EntityPropertyType.ManyToMany, display_name: 'Tags' }),
+            rprop({ column_name: 'photos', type: EntityPropertyType.PhotoGallery, display_name: 'Photos' }),
+            rprop({ column_name: 'attachment', type: EntityPropertyType.File, display_name: 'Attachment' }),
+            rprop({ column_name: 'image', type: EntityPropertyType.FileImage, display_name: 'Image' }),
+            rprop({ column_name: 'contract', type: EntityPropertyType.FilePDF, display_name: 'Contract' }),
+        ];
+        const room = createMockEntity({ table_name: 'reservation_requests', display_name: 'Reservation Requests',
+            recurring_property_name: 'time_slot', recurring_conflict_rpc: 'check_room_conflicts' });
+
+        /** Opens the wizard and selects the entity, which builds step 2's form. */
+        function selectEntity(props = reservationProps): void {
+            mockSchemaService.getProperties.mockReturnValue(of(props));
+            fixture.componentRef.setInput('availableEntities', [room]);
+            fixture.componentRef.setInput('isOpen', true);
+            fixture.detectChanges();
+            component.infoForm.patchValue({ entity_table: 'reservation_requests', display_name: 'Yoga' });
+            component.onEntityTypeChange();
+        }
+
+        /** Fills step 2's required fields without a default, sets a schedule and goes to step 4. */
+        function toStep4(values: Record<string, unknown> = {}): void {
+            component.templateForm.patchValue({ resource_id: '5', purpose: 'Yoga', ...values });
+            component.scheduleValue.set({
+                dtstart: '2027-03-16T18:00', dtend: '2027-03-16T20:00',
+                rrule: 'FREQ=WEEKLY;BYDAY=TU;COUNT=3', duration: 'PT2H', isValid: true
+            });
+            component.currentStep.set(3);
+            component.nextStep();
+            fixture.detectChanges();
+        }
+
+        const createParams = () => vi.mocked(mockRecurringService.createSeries).mock.calls[0][0];
+        const conflictTemplate = () => vi.mocked(mockRecurringService.checkSeriesConflicts).mock.calls[0][1];
+
+        beforeEach(() => {
+            mockRecurringService.checkSeriesConflicts.mockReturnValue(of([]));
+            mockRecurringService.createSeries.mockReturnValue(of({ success: true, group_id: 1, series_id: 1, message: 'Created' }));
+        });
+
+        it('D1: sends a DateTimeLocal as its UTC instant and a DateTime with seconds, to create and to the conflict check', () => {
+            selectEntity();
+            toStep4({ reviewed_at: '2027-03-16T19:00', starts_local: '2027-03-16T18:00' });
+            component.createSeries();
+
+            expect(createParams().entityTemplate.reviewed_at).toBe('2027-03-16T23:00:00.000Z');
+            expect(createParams().entityTemplate.starts_local).toBe('2027-03-16T18:00:00');
+            expect(conflictTemplate()).toEqual(createParams().entityTemplate);
+        });
+
+        it("D2: leaves out null, undefined and '' fields and keeps false and 0", () => {
+            selectEntity();
+            toStep4({ attendee_count: 0, notes: '' });
+            component.createSeries();
+
+            expect(createParams().entityTemplate).toEqual({ resource_id: '5', purpose: 'Yoga', attendee_count: 0, is_public: false });
+            expect(conflictTemplate()).toEqual(createParams().entityTemplate);
+        });
+
+        it('D3: step 2 is valid with Requested By and Status blank, and still requires a NOT NULL column without a default', () => {
+            selectEntity();
+            component.currentStep.set(2);
+            component.templateForm.patchValue({ resource_id: '5', purpose: 'Yoga' });
+            expect(component.templateForm.get('requested_by')?.value).toBeNull();
+            expect(component.templateForm.get('status_id')?.value).toBeNull();
+            expect(component.canProceed()).toBe(true);
+
+            component.templateForm.patchValue({ purpose: '' });
+            expect(component.templateForm.get('purpose')?.hasError('required')).toBe(true);
+            expect(component.canProceed()).toBe(false);
+        });
+
+        it('D3: a metadata required rule still applies to a column with a default', () => {
+            selectEntity(reservationProps.map(p => p.column_name === 'requested_by'
+                ? { ...p, validation_rules: [{ type: 'required' as const, message: 'Pick a requester' }] }
+                : p));
+            component.currentStep.set(2);
+            component.templateForm.patchValue({ resource_id: '5', purpose: 'Yoga' });
+
+            expect(component.canProceed()).toBe(false);
+            component.templateForm.patchValue({ requested_by: 'b0e1-user' });
+            expect(component.canProceed()).toBe(true);
+        });
+
+        /** Step 2 rendered with Purpose and Status only (the other fields load options over HTTP). */
+        function renderStep2(): HTMLElement {
+            mockSchemaService.getStatusesForEntity = vi.fn().mockReturnValue(of([
+                { id: 1, display_name: 'Pending', color: '#cccccc' },
+                { id: 2, display_name: 'Approved', color: '#22c55e' },
+            ]));
+            selectEntity(reservationProps.filter(p => ['time_slot', 'purpose', 'status_id'].includes(p.column_name)));
+            component.currentStep.set(2);
+            fixture.detectChanges();
+            return fixture.nativeElement as HTMLElement;
+        }
+
+        it('D3: shows Status without a required mark and with a blank option, and Purpose as required', () => {
+            const el = renderStep2();
+            const status = el.querySelector('select#status_id') as HTMLSelectElement;
+
+            expect(status.getAttribute('aria-required')).toBeNull();
+            expect(Array.from(status.options).map(o => o.textContent?.trim())).toEqual(['Select a status...', 'Pending', 'Approved']);
+            expect(el.querySelector('#purpose')?.getAttribute('aria-required')).toBe('true');
+        });
+
+        it('D4: shows the Status field and sends a chosen status', () => {
+            renderStep2();
+            toStep4({ status_id: '2' });
+            component.createSeries();
+
+            expect(createParams().entityTemplate).toEqual({ purpose: 'Yoga', status_id: '2' });
+        });
+
+        it('D4: reads the Status select\'s blank option as blank, so the default applies', () => {
+            selectEntity();
+            toStep4({ status_id: 'null' });
+            component.createSeries();
+            expect('status_id' in createParams().entityTemplate).toBe(false);
+        });
+
+        it('D5: has no control for the time slot, many-to-many, gallery or file fields', () => {
+            selectEntity();
+            for (const left of ['time_slot', 'tags', 'photos', 'attachment', 'image', 'contract']) {
+                expect(component.templateForm.contains(left)).toBe(false);
+                expect(component.templateProperties().some(p => p.column_name === left)).toBe(false);
+            }
+        });
+
+        it('D7: shows the transform\'s message for an invalid date-time and sends nothing', () => {
+            selectEntity();
+            toStep4({ reviewed_at: '2027-02-30T10:00' });
+            expect(component.conflictState()).toBe('failed');
+            expect(mockRecurringService.checkSeriesConflicts).not.toHaveBeenCalled();
+
+            component.createSeries();
+            fixture.detectChanges();
+            expect(mockRecurringService.createSeries).not.toHaveBeenCalled();
+            const alert = (fixture.nativeElement as HTMLElement).querySelector('.alert-error span:not([aria-hidden])');
+            expect(alert?.textContent?.trim()).toContain('"2027-02-30T10:00" is not a valid date and time for reviewed_at');
+            expect(component.creating()).toBe(false);
         });
     });
 
