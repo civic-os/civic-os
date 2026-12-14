@@ -43,6 +43,9 @@ import { SchemaService } from '../../services/schema.service';
 import { DataService } from '../../services/data.service';
 import { parseDatetimeLocal, dateInTimeZone } from '../../utils/date.utils';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
+import { templateControlValue, templateProperties, templateValidators, templateValuesForApi } from '../../utils/series-template';
+import { ValueTransformError } from '@civic-os/core';
 
 /** Resolved template value with display info */
 interface ResolvedValue {
@@ -615,6 +618,8 @@ export class SeriesGroupDetailComponent implements OnChanges {
   private recurringService = inject(RecurringService);
   private schemaService = inject(SchemaService);
   private dataService = inject(DataService);
+  /** The zone template date-times are shown and read in (#216). */
+  private timeZone = inject(BROWSER_TIME_ZONE);
 
   @Input() group?: SeriesGroup;
   @Input() loading = false;
@@ -716,13 +721,8 @@ export class SeriesGroupDetailComponent implements OnChanges {
       const template = this.currentVersion()?.entity_template || {};
       const templateKeys = new Set(Object.keys(template));
 
-      // Properties a template can hold
-      // Include show_on_edit OR show_on_create since templates define initial values
-      const templatable = properties.filter((p: SchemaEntityProperty) =>
-        p.table_name === entityTable &&
-        p.column_name !== timeSlotProp &&  // Time slot managed by recurrence system
-        (p.show_on_edit !== false || p.show_on_create !== false)
-      );
+      // Properties a template can hold (a column with a default comes back optional)
+      const templatable = templateProperties(properties, entityTable, timeSlotProp);
       // The edit modal leaves out Status: template updates never change it
       // (update_series_template and split_series_from_date keep the stored value)
       const allEditable = templatable.filter(p => p.type !== EntityPropertyType.Status);
@@ -1077,31 +1077,25 @@ export class SeriesGroupDetailComponent implements OnChanges {
   togglePropertyInclusion(columnName: string): void {
     const current = this.includedInTemplate();
     const updated = new Set(current);
+    const control = this.templateFormGroup().get(columnName);
     if (updated.has(columnName)) {
       updated.delete(columnName);
+      control?.disable();
     } else {
       updated.add(columnName);
+      control?.enable();
     }
     this.includedInTemplate.set(updated);
   }
 
   /**
-   * Get template values, filtered to only include checked properties.
-   * Unchecked properties are left out of the template, so new occurrences get the column's
-   * default, or NULL when it has none.
+   * The checked fields' values as the API stores them (#216): date-times as UTC instants read in
+   * the browser's zone. Unchecked fields are disabled, so the form's value leaves them out and new
+   * occurrences get the column's default, or NULL when it has none; a checked blank field is sent
+   * as NULL (#206). Throws ValueTransformError for a date-time that is not one.
    */
   private getFilteredTemplateValue(): Record<string, any> {
-    const allValues = this.templateFormGroup().value;
-    const included = this.includedInTemplate();
-    const filtered: Record<string, any> = {};
-
-    for (const [key, value] of Object.entries(allValues)) {
-      if (included.has(key)) {
-        filtered[key] = value;
-      }
-    }
-
-    return filtered;
+    return templateValuesForApi(this.templateFormGroup().value, this.allEditableProperties(), this.timeZone, { dropBlank: false });
   }
 
   /**
@@ -1110,12 +1104,17 @@ export class SeriesGroupDetailComponent implements OnChanges {
    */
   private buildTemplateForm(): void {
     const template = this.currentVersion()?.entity_template || {};
+    const included = new Set(Object.keys(template));
     const group: Record<string, FormControl> = {};
     for (const prop of this.allEditableProperties()) {
-      group[prop.column_name] = new FormControl(template[prop.column_name] ?? null);
+      // A stored instant is shown as wall clock in the browser's zone; only checked fields validate.
+      group[prop.column_name] = new FormControl(
+        { value: templateControlValue(prop, template[prop.column_name] ?? null, this.timeZone), disabled: !included.has(prop.column_name) },
+        templateValidators(prop)
+      );
     }
     this.templateFormGroup.set(new FormGroup(group));
-    this.includedInTemplate.set(new Set(Object.keys(template)));
+    this.includedInTemplate.set(included);
   }
 
   openEditModal(tab: EditTab): void {
@@ -1210,6 +1209,25 @@ export class SeriesGroupDetailComponent implements OnChanges {
   saveEdit(): void {
     if (!this.group) return;
 
+    // Determine what needs updating
+    const tab = this.editTab();
+    const effectiveFrom = this.editForm.effectiveFrom;
+
+    // The template tab saves only when every checked field is valid; the errors show under them.
+    let newTemplate: Record<string, any> | undefined;
+    if (tab === 'template') {
+      const form = this.templateFormGroup();
+      form.markAllAsTouched();
+      if (form.invalid) return;
+      try {
+        newTemplate = this.getFilteredTemplateValue();
+      } catch (e) {
+        if (!(e instanceof ValueTransformError)) throw e;
+        this.editError.set(e.message);
+        return;
+      }
+    }
+
     this.saving.set(true);
     this.editError.set(null);
 
@@ -1217,15 +1235,9 @@ export class SeriesGroupDetailComponent implements OnChanges {
     const seriesId = cv?.series_id;
     const schedule = this.editScheduleValue();
 
-    // Determine what needs updating
-    const tab = this.editTab();
-    const effectiveFrom = this.editForm.effectiveFrom;
-
     // Check if we need to split the series
     if (effectiveFrom && seriesId && (tab === 'schedule' || tab === 'template')) {
       // Use split_series_from_date for dated changes
-      // Get template values from reactive FormGroup (used by EditPropertyComponent)
-      const newTemplate = tab === 'template' ? this.getFilteredTemplateValue() : undefined;
       const dtstart = schedule.dtstart || cv?.dtstart || '';
 
       this.recurringService.splitSeries({
@@ -1294,11 +1306,10 @@ export class SeriesGroupDetailComponent implements OnChanges {
       );
     }
 
-    // Update template if on template tab
-    // Get filtered template values (only checked properties)
-    if (tab === 'template' && seriesId) {
+    // Update template if on template tab (only checked properties)
+    if (newTemplate && seriesId) {
       updates.push(
-        this.recurringService.updateSeriesTemplate(seriesId, this.getFilteredTemplateValue())
+        this.recurringService.updateSeriesTemplate(seriesId, newTemplate)
       );
     }
 

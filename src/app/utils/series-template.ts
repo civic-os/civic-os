@@ -79,8 +79,9 @@ export function templateProperties(
 /**
  * Template control values in the shape the API stores: a DateTimeLocal becomes a UTC instant
  * read in `timeZone`, a DateTime gains seconds (core's `transformValuesForApi`, edit mode).
- * A select's blank option ("null") becomes null. With `dropBlank`, null, undefined and '' keys
- * are left out, so the column default applies; false and 0 are kept.
+ * A select's blank option ("null") becomes null. A blank field (null, undefined or '') is left out
+ * with `dropBlank`, so the column default applies, and is otherwise sent as null, which a column of
+ * any type accepts where '' would fail its cast; false and 0 are kept.
  *
  * Throws core's `ValueTransformError` for a date-time that is not one.
  */
@@ -97,10 +98,10 @@ export function templateValuesForApi(
     }
   }
   const transformed: Record<string, unknown> = transformValuesForApi(normalized, props, { mode: 'edit', timeZone });
-  if (options.dropBlank) {
-    for (const [key, value] of Object.entries(transformed)) {
-      if (value === null || value === undefined || value === '') delete transformed[key];
-    }
+  for (const [key, value] of Object.entries(transformed)) {
+    if (value !== null && value !== undefined && value !== '') continue;
+    if (options.dropBlank) delete transformed[key];
+    else transformed[key] = null;
   }
   return transformed;
 }

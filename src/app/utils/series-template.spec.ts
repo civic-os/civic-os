@@ -84,9 +84,9 @@ describe('series template helpers', () => {
       expect(out).toEqual({ resource_id: 0, flag: false });
     });
 
-    it('without dropBlank, keeps blank keys as given', () => {
-      const out = templateValuesForApi({ purpose: '', reviewed_at: null }, tp, NY, { dropBlank: false });
-      expect(out).toEqual({ purpose: '', reviewed_at: null });
+    it('without dropBlank, keeps blank keys and sends them as null', () => {
+      const out = templateValuesForApi({ purpose: '', reviewed_at: null, attendee_count: undefined, flag: false }, tp, NY, { dropBlank: false });
+      expect(out).toEqual({ purpose: null, reviewed_at: null, attendee_count: null, flag: false });
     });
 
     it('reads a select\'s blank option ("null") as blank, and the word in a text field as text', () => {
