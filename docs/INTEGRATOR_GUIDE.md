@@ -174,6 +174,10 @@ Both layers must be configured for access to work:
 
 If a user gets "permission denied", check the PG grants first. If they can query via SQL but the UI blocks them, check the RBAC metadata.
 
+**A Boolean's checkbox starts at a literal default only**
+
+A checkbox always sends a value, so a Create form can never leave a Boolean to its column default. Since v0.92.1 the checkbox starts checked when the column default is `true` (before, it always started unchecked and saved `false`). An expression default (`DEFAULT is_weekend(now())`) cannot be evaluated in the browser, so that checkbox starts unchecked and saves `false`: set the value in a `BEFORE INSERT` trigger instead if it must come from the database.
+
 ---
 
 ### Validation System
@@ -3131,7 +3135,7 @@ Working examples: `examples/community-center/init-scripts/25_recurring_conflict_
 
 **Template values (v0.92.1)**: a template stores each value as the API takes it. A `timestamptz` (DateTimeLocal) is a UTC instant read in the browser's zone, and a `timestamp` (DateTime) is wall clock with seconds. The template tab shows them in the browser's zone again. Before v0.92.1 the create wizard stored a `timestamptz` as wall clock with no offset, which the worker's insert read in the database session's zone (UTC on most deployments), so occurrences were off by the creator's UTC offset. To repair such a series, open its template tab from the creator's zone and save it with the field checked: the value is rewritten as an instant and the non-exception occurrences follow.
 
-**Blank fields and defaults (v0.92.1)**: the create wizard leaves a blank field (empty text, no selection) out of the template, so the column's default applies to every occurrence; `false` and `0` are values and are kept. A column with a default is optional in the wizard even when it is `NOT NULL`, but a `required` rule in `metadata.validations` still applies. A Boolean starts at its column default, so a `DEFAULT true` checkbox starts checked. The template tab saves only when every checked field is valid; unchecked fields are left out and not validated, and a checked field left blank is saved as NULL, so a checked `NOT NULL` field is required there even with a default (the template tab merges into the stored template and writes to existing records, where NULL would fail): uncheck it to leave it out.
+**Blank fields and defaults (v0.92.1)**: the create wizard leaves a blank field (empty text, no selection) out of the template, so the column's default applies to every occurrence; `false` and `0` are values and are kept. A column with a default is optional in the wizard even when it is `NOT NULL`, but a `required` rule in `metadata.validations` still applies. A Boolean starts at its column default, so a `DEFAULT true` checkbox starts checked. The template tab saves only when every checked field is valid; unchecked fields are left out and not validated, and a checked field left blank is saved as NULL, so a checked `NOT NULL` field is required there even with a default (the template tab merges into the stored template and writes to existing records, where NULL would fail): uncheck it to leave it out. Unchecking a field the template holds removes it, so later occurrences get the column default; existing records keep their values. Scripts do the same with `p_remove_keys` (below).
 
 **Which properties a template holds (v0.92.1)**: every property of the entity shown on Create or Edit, except the time slot (the schedule sets it), ManyToMany, PhotoGallery, File, FileImage and FilePDF columns, which a template cannot carry. A Status column is a template field in the wizard: the status chosen there, or the column default when left blank, is each new occurrence's status.
 
@@ -3150,7 +3154,7 @@ Working examples: `examples/community-center/init-scripts/25_recurring_conflict_
 | `create_recurring_series()` | Create group + series + expand instances |
 | `expand_series_instances()` | Queue expansion to a date (series owner or admin; the app does not call it, the recurring sweep keeps series filled) |
 | `split_series_from_date()` | "This and future" edits: new version from the split date, saved with the edited occurrence in one transaction; following non-exception occurrences move to the new time/template in place, COUNT stays a series total (v0.76.9) |
-| `update_series_template()` | "All" edits (non-exception occurrences only) |
+| `update_series_template()` | "All" edits (non-exception occurrences only). Merges `p_new_template` into the stored template; `p_remove_keys text[]` (v0.92.1) first removes keys, which `split_series_from_date()` also takes. Status columns are never changed or removed |
 | `cancel_series_occurrence()` | "This only" delete: deletes the record, keeps a `cancelled` tombstone for the date |
 | `end_series_from_date()` | "This and future" delete: ends the series the day before the occurrence and deletes every record from that date on, later versions included (v0.78.1) |
 | `delete_series_group()` | "All" delete: every version, every record and the group |
