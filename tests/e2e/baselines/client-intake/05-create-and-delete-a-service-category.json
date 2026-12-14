@@ -284,7 +284,7 @@
             "authorization": "Bearer <present>"
           },
           "body": {
-            "active": false,
+            "active": true,
             "color": null,
             "description": null,
             "display_name": "Harness Tax Preparation",
@@ -294,7 +294,7 @@
           "n": 1,
           "raw": [
             {
-              "body": "{\"display_name\":\"Harness Tax Preparation\",\"description\":null,\"color\":null,\"active\":false,\"sort_order\":null}",
+              "body": "{\"display_name\":\"Harness Tax Preparation\",\"description\":null,\"color\":null,\"active\":true,\"sort_order\":null}",
               "url": "/service_categories"
             }
           ]
