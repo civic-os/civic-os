@@ -15,10 +15,14 @@
 # docs/notes/CVE_2026_6460_RESPONSE.md (Upgrading an Existing Database).
 FROM postgis/postgis:17-3.7
 
-# Install sqitch from the Debian repositories
+# Install sqitch from the Debian repositories. tzdata-legacy restores the
+# backward-compatible zone names (Asia/Calcutta, US/Eastern) that Debian 13
+# split out of tzdata: browsers still report some of them, the Alpine
+# production image accepts them, and without it PostgreSQL rejects them (#220).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     sqitch \
     libdbd-pg-perl \
+    tzdata-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # Verify sqitch is installed and working

@@ -13,7 +13,7 @@
  * `timezone` beside it): never a UTC ISO string (shifted by the zone's offset) and never the
  * browser's wall clock (wrong whenever the browser's zone is not the series' zone). Each case
  * creates its own series with fixed dates, types the edit through the UI as testadmin in a
- * browser pinned to America/New_York or Asia/Kolkata (Asia/Tokyo for case H), and reads what PostgreSQL stored with
+ * browser pinned to America/New_York or Asia/Kolkata, and reads what PostgreSQL stored with
  * psql. Every expected value is derived by hand below; nothing is read from the app's own
  * output and fed back as an expectation. The cases pin the page as it is today; they must
  * keep passing unchanged when the page is rebuilt on the SDK.
@@ -48,7 +48,6 @@
  *   America/New_York: EST = UTC-05:00, EDT = UTC-04:00. In 2026 DST ends on Sunday
  *     2026-11-01 at 02:00 EDT (clocks fall back to 01:00 EST; 01:00-01:59 happens twice).
  *   Asia/Kolkata: IST = UTC+05:30 all year.
- *   Asia/Tokyo: JST = UTC+09:00 all year.
  * A repeated local time typed into the browser resolves to the EARLIER instant (EDT, UTC-4):
  * ECMA-262 LocalTime -> UTC(t) "compatible" disambiguation, which V8 implements. PostgreSQL's
  * `timestamp AT TIME ZONE` takes the LATER one (EST); the worker agrees with PostgreSQL.
@@ -64,7 +63,7 @@
  * column default applies, send a chosen Status, and refuse a checked required field left blank.
  * G and H drive the wizard and read the stored template and the created records; I edits a
  * series created through PostgREST. Each deletes its leftovers from an earlier run first. H runs
- * from Tokyo (UTC+09:00 all year): see TOKYO below for why not Kolkata.
+ * from Kolkata, whose browser reports the legacy zone name Asia/Calcutta (#220).
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -75,12 +74,6 @@ import { CLOCK_T0 } from './lib/config.mjs';
 
 const NY = 'America/New_York';
 const KOLKATA = 'Asia/Kolkata';
-/**
- * Chromium reports Asia/Kolkata as the legacy "Asia/Calcutta", and the wizard sends the browser's
- * zone as the series zone; the Debian dev and CI image has no tzdata-legacy, so the database
- * rejects it. Wizard cases run from Tokyo, whose ICU name is the current one.
- */
-const TOKYO = 'Asia/Tokyo';
 /** tzdb backward links that ICU may report instead of the canonical name. */
 const ZONE_ALIASES: Record<string, string> = { 'Asia/Calcutta': KOLKATA, 'US/Eastern': NY };
 
@@ -189,7 +182,7 @@ test.beforeEach(async ({ context, page, timezoneId }) => {
     jul: new Date(Date.UTC(2026, 6, 15, 12)).getTimezoneOffset(),
   }));
   // getTimezoneOffset() is UTC minus local, in minutes.
-  const expected = { [NY]: { jan: 300, jul: 240 }, [KOLKATA]: { jan: -330, jul: -330 }, [TOKYO]: { jan: -540, jul: -540 } }[timezoneId!];
+  const expected = { [NY]: { jan: 300, jul: 240 }, [KOLKATA]: { jan: -330, jul: -330 } }[timezoneId!];
   const zone = ZONE_ALIASES[offsets.zone] ?? offsets.zone;
   expect({ ...offsets, zone }, `browser time zone ${timezoneId}`).toEqual({ zone: timezoneId, ...expected });
 });
@@ -948,14 +941,11 @@ test.describe('Asia/Kolkata browser', () => {
         '2027-01-11 until=2027-01-12 FREQ=DAILY;UNTIL=20270112T235959 dtstart=2027-01-11 01:00:00 duration=01:00:00 tz=Asia/Kolkata active',
     });
   });
-});
 
-test.describe('Asia/Tokyo browser', () => {
-  test.use({ timezoneId: TOKYO });
-
-  test('H: wizard, chosen status, Review Date from a Tokyo browser', async ({ page }) => {
-    // The series zone is the browser's, Asia/Tokyo (UTC+09:00, no DST): 18:00 JST is 09:00Z.
-    // Review Date 19:00 JST is 10:00Z. Status Approved is sent and kept; its trigger books each date
+  test('H: wizard, chosen status, Review Date from a Kolkata browser', async ({ page }) => {
+    // Chromium reports this zone as the legacy "Asia/Calcutta" and the wizard sends it as the series
+    // zone, which the database must accept (#220). IST is UTC+05:30 all year: 18:00 is 12:30Z, and
+    // Review Date 19:00 is 13:30Z. Status Approved is sent and kept; its trigger books each date
     // (reservation_id set), and trg_set_reviewed_at keeps a reviewed_at that is already set.
     // Requested By is left blank: the worker's insert defaults it to the series' creator.
     await runWizard(page, {
@@ -968,12 +958,12 @@ test.describe('Asia/Tokyo browser', () => {
         resource_id: '2',
         purpose: 'Integrity Series H',
         attendee_count: '12',
-        reviewed_at: '2027-03-16T10:00:00.000Z',
+        reviewed_at: '2027-03-16T13:30:00.000Z',
         status_id: approvedId(),
       }),
       rows: (adminId) =>
-        ['2027-03-16 2027-03-16T09:00:00Z', '2027-03-23 2027-03-23T09:00:00Z', '2027-03-30 2027-03-30T09:00:00Z'].map(
-          (d) => `${d} requested_by=${adminId} status=approved reviewed_at=2027-03-16T10:00:00Z reservation=t`,
+        ['2027-03-16 2027-03-16T12:30:00Z', '2027-03-23 2027-03-23T12:30:00Z', '2027-03-30 2027-03-30T12:30:00Z'].map(
+          (d) => `${d} requested_by=${adminId} status=approved reviewed_at=2027-03-16T13:30:00Z reservation=t`,
         ),
     });
   });
