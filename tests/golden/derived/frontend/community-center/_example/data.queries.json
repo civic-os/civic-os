@@ -31,7 +31,10 @@
           "updated_at",
           "entity_type",
           "entity_id",
-          "entity_display_name"
+          "entity_display_name",
+          "last_refund_failed",
+          "last_refund_error",
+          "entity_event_error"
         ],
         "edit": ["display_name"],
         "list": [
@@ -60,7 +63,10 @@
           "display_name",
           "entity_type",
           "entity_id",
-          "entity_display_name"
+          "entity_display_name",
+          "last_refund_failed",
+          "last_refund_error",
+          "entity_event_error"
         ]
       },
       "queries": [
@@ -93,6 +99,9 @@
             "entity_type",
             "entity_id",
             "entity_display_name",
+            "last_refund_failed",
+            "last_refund_error",
+            "entity_event_error",
             "id"
           ],
           "input": {
@@ -107,7 +116,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,last_refund_failed,last_refund_error,entity_event_error,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -143,6 +152,9 @@
             "entity_type",
             "entity_id",
             "entity_display_name",
+            "last_refund_failed",
+            "last_refund_error",
+            "entity_event_error",
             "id"
           ],
           "input": {
@@ -157,7 +169,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,last_refund_failed,last_refund_error,entity_event_error,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -193,6 +205,9 @@
             "entity_type",
             "entity_id",
             "entity_display_name",
+            "last_refund_failed",
+            "last_refund_error",
+            "entity_event_error",
             "id"
           ],
           "input": {
@@ -207,7 +222,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,last_refund_failed,last_refund_error,entity_event_error,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -243,6 +258,9 @@
             "entity_type",
             "entity_id",
             "entity_display_name",
+            "last_refund_failed",
+            "last_refund_error",
+            "entity_event_error",
             "id"
           ],
           "input": {
@@ -257,7 +275,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,entity_type,entity_id,entity_display_name,last_refund_failed,last_refund_error,entity_event_error,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -926,6 +944,75 @@
           }
         },
         {
+          "call": "getDataPaginated",
+          "fieldsAfter": ["display_name", "id"],
+          "input": {
+            "fields": "<edit>",
+            "key": "payment_transactions",
+            "orderDirection": "asc",
+            "orderField": "last_refund_failed",
+            "pagination": {"page": 1, "pageSize": 25}
+          },
+          "name": "order last_refund_failed asc [Boolean]",
+          "request": {
+            "headers": {"Prefer": "count=exact", "Range": "0-24", "Range-Unit": "items"},
+            "method": "GET",
+            "reportProgress": false,
+            "responseType": "json",
+            "url": "<PGRST>/payment_transactions?select=display_name,id&order=last_refund_failed.asc"
+          },
+          "result": {
+            "data": [],
+            "totalCount": 237
+          }
+        },
+        {
+          "call": "getDataPaginated",
+          "fieldsAfter": ["display_name", "id"],
+          "input": {
+            "fields": "<edit>",
+            "key": "payment_transactions",
+            "orderDirection": "asc",
+            "orderField": "last_refund_error",
+            "pagination": {"page": 1, "pageSize": 25}
+          },
+          "name": "order last_refund_error asc [TextLong]",
+          "request": {
+            "headers": {"Prefer": "count=exact", "Range": "0-24", "Range-Unit": "items"},
+            "method": "GET",
+            "reportProgress": false,
+            "responseType": "json",
+            "url": "<PGRST>/payment_transactions?select=display_name,id&order=last_refund_error.asc"
+          },
+          "result": {
+            "data": [],
+            "totalCount": 237
+          }
+        },
+        {
+          "call": "getDataPaginated",
+          "fieldsAfter": ["display_name", "id"],
+          "input": {
+            "fields": "<edit>",
+            "key": "payment_transactions",
+            "orderDirection": "asc",
+            "orderField": "entity_event_error",
+            "pagination": {"page": 1, "pageSize": 25}
+          },
+          "name": "order entity_event_error asc [TextLong]",
+          "request": {
+            "headers": {"Prefer": "count=exact", "Range": "0-24", "Range-Unit": "items"},
+            "method": "GET",
+            "reportProgress": false,
+            "responseType": "json",
+            "url": "<PGRST>/payment_transactions?select=display_name,id&order=entity_event_error.asc"
+          },
+          "result": {
+            "data": [],
+            "totalCount": 237
+          }
+        },
+        {
           "call": "getData",
           "fieldsAfter": "=",
           "input": {
@@ -1020,6 +1107,9 @@
             "entity_type",
             "entity_id",
             "entity_display_name",
+            "last_refund_failed",
+            "last_refund_error",
+            "entity_event_error",
             "id"
           ],
           "input": {"entityId": "1", "fields": "<detail>", "key": "payment_transactions"},
@@ -1029,7 +1119,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,created_at,updated_at,entity_type,entity_id,entity_display_name,id&order=display_name.asc,id.asc&id=eq.1"
+            "url": "<PGRST>/payment_transactions?select=user_id:civic_os_users!user_id(id,display_name,full_name,phone,email),user_display_name,user_full_name,user_email,amount,processing_fee,total_amount,max_refundable,fee_percent,fee_flat_cents,fee_refundable,currency,status,provider_payment_id,total_refunded,refund_count,pending_refund_count,effective_status,error_message,provider,provider_client_secret,description,display_name,created_at,updated_at,entity_type,entity_id,entity_display_name,last_refund_failed,last_refund_error,entity_event_error,id&order=display_name.asc,id.asc&id=eq.1"
           }
         },
         {
@@ -1084,7 +1174,7 @@
           "created_at",
           "updated_at",
           "color_hex",
-          "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)"
+          "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)"
         ],
         "edit": ["status_id", "resource_id", "time_slot", "purpose", "attendee_count", "notes", "requested_by", "reviewed_by", "reviewed_at", "denial_reason", "display_name"],
         "list": [
@@ -1093,7 +1183,7 @@
           "time_slot",
           "purpose",
           "attendee_count",
-          "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+          "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
           "display_name"
         ]
       },
@@ -1106,7 +1196,7 @@
             "time_slot",
             "purpose",
             "attendee_count",
-            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
             "display_name",
             "id"
           ],
@@ -1122,7 +1212,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -1137,7 +1227,7 @@
             "time_slot",
             "purpose",
             "attendee_count",
-            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
             "display_name",
             "id"
           ],
@@ -1153,7 +1243,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -1168,7 +1258,7 @@
             "time_slot",
             "purpose",
             "attendee_count",
-            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
             "display_name",
             "id"
           ],
@@ -1184,7 +1274,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -1199,7 +1289,7 @@
             "time_slot",
             "purpose",
             "attendee_count",
-            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
             "display_name",
             "id"
           ],
@@ -1215,7 +1305,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
+            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc"
           },
           "result": {
             "data": [],
@@ -1521,7 +1611,7 @@
             "time_slot",
             "purpose",
             "attendee_count",
-            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
             "display_name",
             "id"
           ],
@@ -1539,7 +1629,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc&time_slot=ov.%5B2026-06-28T00%3A00%3A00.000Z%2C2026-08-09T00%3A00%3A00.000Z)"
+            "url": "<PGRST>/reservation_requests?select=status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at),display_name,id&order=display_name.asc,id.asc&time_slot=ov.%5B2026-06-28T00%3A00%3A00.000Z%2C2026-08-09T00%3A00%3A00.000Z)"
           },
           "result": {
             "data": [],
@@ -1564,7 +1654,7 @@
             "created_at",
             "updated_at",
             "color_hex",
-            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+            "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
             "id"
           ],
           "input": {"entityId": "1", "fields": "<detail>", "key": "reservation_requests"},
@@ -1574,7 +1664,7 @@
             "method": "GET",
             "reportProgress": false,
             "responseType": "json",
-            "url": "<PGRST>/reservation_requests?select=display_name,status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,notes,requested_by:civic_os_users!requested_by(id,display_name,full_name,phone,email),reviewed_by:civic_os_users!reviewed_by(id,display_name,full_name,phone,email),reviewed_at,denial_reason,reservation_id:reservations!reservation_id(id,display_name),created_at,updated_at,color_hex,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at),id&order=display_name.asc,id.asc&id=eq.1"
+            "url": "<PGRST>/reservation_requests?select=display_name,status_id:statuses!status_id(id,display_name,color,status_key),resource_id:resources!resource_id(id,display_name),time_slot,purpose,attendee_count,notes,requested_by:civic_os_users!requested_by(id,display_name,full_name,phone,email),reviewed_by:civic_os_users!reviewed_by(id,display_name,full_name,phone,email),reviewed_at,denial_reason,reservation_id:reservations!reservation_id(id,display_name),created_at,updated_at,color_hex,payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at),id&order=display_name.asc,id.asc&id=eq.1"
           }
         },
         {

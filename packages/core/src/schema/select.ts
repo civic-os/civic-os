@@ -66,7 +66,7 @@ export function propertyToSelectString(prop: SchemaEntityProperty): string {
   // Includes effective_status computed field for refund-aware status display
   // Includes aggregated refund data for tooltip showing refund breakdown (1:M support)
   if (prop.type === EntityPropertyType.Payment) {
-    return `${prop.column_name}:payment_transactions!${prop.column_name}(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)`;
+    return `${prop.column_name}:payment_transactions!${prop.column_name}(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)`;
   }
 
   // Status type: Embed status data from metadata.statuses table
@@ -160,7 +160,7 @@ export function propertyToSelectStringForEdit(prop: SchemaEntityProperty): strin
   // Includes effective_status computed field for refund-aware status display
   // Includes aggregated refund data for tooltip showing refund breakdown (1:M support)
   if (prop.type === EntityPropertyType.Payment) {
-    return `${prop.column_name}:payment_transactions!${prop.column_name}(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)`;
+    return `${prop.column_name}:payment_transactions!${prop.column_name}(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)`;
   }
 
   // PhotoGallery: Need full gallery data with files for edit form (same as detail view)

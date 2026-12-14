@@ -4035,6 +4035,56 @@
     "translated_text": "Importe:"
   },
   {
+    "source_key": "payment.badge.full_detail",
+    "source_type": "ui",
+    "translated_text": "Reembolsado por completo: {{amount}}."
+  },
+  {
+    "source_key": "payment.badge.none",
+    "source_type": "ui",
+    "translated_text": "Sin pago"
+  },
+  {
+    "source_key": "payment.badge.partial_detail",
+    "source_type": "ui",
+    "translated_text": "Reembolsado {{refunded}} de {{amount}}; {{net}} sigue cobrado."
+  },
+  {
+    "source_key": "payment.badge.partial_refund",
+    "source_type": "ui",
+    "translated_text": "{{amount}} - Reembolso parcial"
+  },
+  {
+    "source_key": "payment.badge.refund_count",
+    "source_type": "ui",
+    "translated_text": "En {{count}} reembolsos."
+  },
+  {
+    "source_key": "payment.badge.refund_error",
+    "source_type": "ui",
+    "translated_text": "El último reembolso falló: {{error}}"
+  },
+  {
+    "source_key": "payment.badge.refund_failed",
+    "source_type": "ui",
+    "translated_text": "Reembolso fallido"
+  },
+  {
+    "source_key": "payment.badge.refund_pending",
+    "source_type": "ui",
+    "translated_text": "Reembolso pendiente"
+  },
+  {
+    "source_key": "payment.badge.refunded",
+    "source_type": "ui",
+    "translated_text": "Reembolsado"
+  },
+  {
+    "source_key": "payment.badge.subject",
+    "source_type": "ui",
+    "translated_text": "Pago"
+  },
+  {
     "source_key": "payment.complete_payment",
     "source_type": "ui",
     "translated_text": "Completar pago"

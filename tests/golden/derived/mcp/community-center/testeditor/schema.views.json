@@ -30,7 +30,10 @@
         "updated_at",
         "entity_type",
         "entity_id",
-        "entity_display_name"
+        "entity_display_name",
+        "last_refund_failed",
+        "last_refund_error",
+        "entity_event_error"
       ],
       "edit": ["display_name"],
       "list": [
@@ -59,7 +62,10 @@
         "display_name",
         "entity_type",
         "entity_id",
-        "entity_display_name"
+        "entity_display_name",
+        "last_refund_failed",
+        "last_refund_error",
+        "entity_event_error"
       ]
     },
     "reservation_requests": {

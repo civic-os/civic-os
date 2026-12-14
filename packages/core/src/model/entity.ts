@@ -358,6 +358,9 @@ export interface PaymentValue {
     total_refunded: number;  // Sum of succeeded refund amounts
     refund_count: number;    // Number of succeeded refunds
     pending_refund_count: number;  // Number of pending refunds
+    // Latest refund by creation time (v0.93.0); a later successful refund clears it
+    last_refund_failed: boolean;      // The latest refund failed
+    last_refund_error: string | null; // Its error; null without payment_refunds:read
 }
 
 /**

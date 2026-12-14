@@ -55,6 +55,11 @@ interface PaymentTransaction {
   total_refunded: number;
   refund_count: number;
   pending_refund_count: number;
+  // Latest refund by creation time (v0.93.0); a later successful refund clears it
+  last_refund_failed: boolean;
+  last_refund_error: string | null;     // needs payment_refunds:read
+  // Latest unresolved payment event handler error for this payment (v0.93.0)
+  entity_event_error: string | null;    // needs payment_transactions:read
   // Entity reference for linking
   entity_type: string | null;
   entity_id: string | null;
@@ -224,6 +229,7 @@ export class AdminPaymentsPage {
     { value: 'refund_pending', label: 'Refund Pending' },
     { value: 'refunded', label: 'Fully Refunded' },
     { value: 'partially_refunded', label: 'Partially Refunded' },
+    { value: 'refund_failed', label: 'Refund Failed' },
   ];
 
   /**
@@ -237,7 +243,10 @@ export class AdminPaymentsPage {
 
     // Status filter
     const status = this.statusFilter();
-    if (status !== 'all') {
+    if (status === 'refund_failed') {
+      // Not an effective_status: the latest refund failed, whatever the payment's own status
+      params.push('last_refund_failed=is.true');
+    } else if (status !== 'all') {
       params.push(`effective_status=eq.${status}`);
     }
 

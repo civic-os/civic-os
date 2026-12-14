@@ -1,5 +1,5 @@
 /**
- * Copyright (C) 2023-2025 Civic OS, L3C
+ * Copyright (C) 2023-2026 Civic OS, L3C
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -20,6 +20,7 @@ import { By } from '@angular/platform-browser';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { PaymentBadgeComponent } from './payment-badge.component';
 import { PaymentValue } from '../../interfaces/entity';
+import { provideTranslationTesting } from '../../testing/translation-testing';
 
 describe('PaymentBadgeComponent', () => {
     let component: PaymentBadgeComponent;
@@ -28,7 +29,7 @@ describe('PaymentBadgeComponent', () => {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [PaymentBadgeComponent],
-            providers: [provideZonelessChangeDetection()]
+            providers: [provideZonelessChangeDetection(), provideTranslationTesting()]
         })
             .compileComponents();
 
@@ -62,6 +63,8 @@ describe('PaymentBadgeComponent', () => {
             total_refunded: 0,
             refund_count: 0,
             pending_refund_count: 0,
+            last_refund_failed: false,
+            last_refund_error: null,
             ...rest
         };
     }
@@ -482,6 +485,75 @@ describe('PaymentBadgeComponent', () => {
                 const icon = badge.query(By.css('.material-symbols-outlined'));
                 expect(icon).toBeTruthy();
             });
+        });
+    });
+    describe('Failed refunds and details (v0.93.0)', () => {
+        it('marks a payment whose latest refund failed', () => {
+            fixture.componentRef.setInput('payment', createPayment({ status: 'succeeded', last_refund_failed: true }));
+            fixture.detectChanges();
+
+            const marker = fixture.debugElement.query(By.css('[data-testid="refund-failed"]'));
+            expect(marker).toBeTruthy();
+            expect(marker.nativeElement.textContent).toContain('Refund failed');
+            expect(marker.nativeElement.classList).toContain('badge-error');
+        });
+
+        it('shows no marker when the latest refund did not fail', () => {
+            fixture.componentRef.setInput('payment', createPayment({ status: 'succeeded', effective_status: 'refunded', total_refunded: 50, refund_count: 1 }));
+            fixture.detectChanges();
+
+            expect(fixture.debugElement.query(By.css('[data-testid="refund-failed"]'))).toBeNull();
+        });
+
+        it('offers no toggletip without details, even with a breakdown and an error', () => {
+            fixture.componentRef.setInput('payment', createPayment({
+                status: 'succeeded', effective_status: 'partially_refunded', total_refunded: 20, refund_count: 1,
+                last_refund_failed: true, last_refund_error: 'Card expired',
+            }));
+            fixture.detectChanges();
+
+            expect(fixture.debugElement.query(By.css('app-help-toggletip'))).toBeNull();
+            expect(fixture.nativeElement.textContent).not.toContain('Card expired');
+            // The marker still shows inside clickable containers
+            expect(fixture.debugElement.query(By.css('[data-testid="refund-failed"]'))).toBeTruthy();
+        });
+
+        it('puts the breakdown and the error in a hidden panel the toggletip opens', () => {
+            fixture.componentRef.setInput('details', true);
+            fixture.componentRef.setInput('payment', createPayment({
+                status: 'succeeded', effective_status: 'partially_refunded', amount: 50, total_refunded: 20, refund_count: 2,
+                last_refund_failed: true, last_refund_error: 'Card expired',
+            }));
+            fixture.detectChanges();
+
+            const panel: HTMLElement = fixture.nativeElement.querySelector(`#${component.panelId}`);
+            expect(panel).toBeTruthy();
+            expect(panel.hidden).toBe(true);
+            expect(panel.textContent).toContain('Refunded $20.00 of $50.00; $30.00 still charged.');
+            expect(panel.textContent).toContain('Made in 2 refunds.');
+            expect(panel.textContent).toContain('The latest refund failed: Card expired');
+
+            fixture.debugElement.query(By.css('app-help-toggletip button')).nativeElement.click();
+            fixture.detectChanges();
+            expect(panel.hidden).toBe(false);
+        });
+
+        it('leaves the error out when the caller cannot read it', () => {
+            fixture.componentRef.setInput('details', true);
+            fixture.componentRef.setInput('payment', createPayment({ status: 'succeeded', last_refund_failed: true, last_refund_error: null }));
+            fixture.detectChanges();
+
+            expect(component.detailText()).toBe('');
+            expect(fixture.debugElement.query(By.css('app-help-toggletip'))).toBeNull();
+            expect(fixture.debugElement.query(By.css('[data-testid="refund-failed"]'))).toBeTruthy();
+        });
+
+        it('describes a full refund', () => {
+            fixture.componentRef.setInput('details', true);
+            fixture.componentRef.setInput('payment', createPayment({ status: 'succeeded', effective_status: 'refunded', amount: 50, total_refunded: 50, refund_count: 1 }));
+            fixture.detectChanges();
+
+            expect(component.detailText()).toBe('Fully refunded $50.00.');
         });
     });
 });

@@ -235,7 +235,7 @@
       </div>
     }
     @if (propType() == EntityPropertyType.Payment) {
-      <app-payment-badge [payment]="datum()"></app-payment-badge>
+      <app-payment-badge [payment]="datum()" [details]="linkRelated() && showLabel()"></app-payment-badge>
     }
     @if (propType() == EntityPropertyType.Status) {
       <span
