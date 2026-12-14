@@ -454,9 +454,24 @@ describe('recordEditor: prefill', () => {
     expect(snap(w).form!.fields['count']!.touched).toBe(false);
   });
 
-  it('overwrites a false boolean, as the legacy page overwrote any falsy value', async () => {
+  it('overwrites a false boolean, reading the string as a boolean', async () => {
     const w = await ready({ prefill: { active: 'true' } });
-    expect(value(w, 'active')).toBe('true');
+    expect(value(w, 'active')).toBe(true);
+  });
+
+  it("overwrites a boolean's true default with false, so the box is unchecked (#221)", async () => {
+    const w = await ready({
+      props: [P.name, prop('active', T.Boolean, { column_default: 'true' })],
+      prefill: { active: 'false' }
+    });
+    expect(value(w, 'active')).toBe(false);
+    expect(snap(w).form!.fields['active']!.touched).toBe(true);
+  });
+
+  it('keeps a value that is not a Boolean string as given', async () => {
+    const w = await ready({ prefill: { active: '1', count: '3' } });
+    expect(value(w, 'active')).toBe('1');
+    expect(value(w, 'count')).toBe('3');
   });
 
   it('ignores names that are not fields, without error', async () => {

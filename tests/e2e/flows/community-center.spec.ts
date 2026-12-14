@@ -15,7 +15,7 @@
  *   08 request detail: action buttons per role and per status (Deny, then the disabled Approve and
  *      Cancel with their tooltips), Edit, Delete and Pay Now, the resource's inverse relationships
  *   09 create page: errors on touch, invalid submit, a time_slot query-param prefill shown in wall-clock
- *      time, Create another resetting the time slot, and a Boolean prefill that overwrites the false default
+ *      time, Create another resetting the time slot, and a Boolean prefill that overwrites the true default
  *   10 edit page: stored Money, Boolean and Color on load, invalid submit, one PATCH, returnTo, and a seeded
  *      series occurrence: the scope dialog (Cancel, this only) and All occurrences (update_series_template)
  *   11 detail page delete of a series occurrence: the scope dialog (Cancel), then "This and future
@@ -425,9 +425,9 @@ test('08 request detail: actions, tooltips and inverse relationships', async ({ 
  * time_slot query parameter fills the Start and End inputs in the browser's wall-clock time
  * (America/New_York here), and Create another resets the time slot. The list calendar's date select
  * produces no create URL (its output exists only inside the time-slot editor), so the prefill URL is
- * hand-built. Resources: the Active Boolean starts unchecked (the form default is false, whatever the
- * column default), and a prefill replaces that false default (the check is !control.value, pinned as
- * is). This example has no dependent control on a create form. Runs last, as testadmin.
+ * hand-built. Resources: the Active Boolean starts checked (its column default is TRUE, #221), a prefill
+ * of active=false replaces that default and is saved as false, and Create another restores the default.
+ * This example has no dependent control on a create form. Runs last, as testadmin.
  */
 test('09 create page: invalid submit, time slot prefill, create another, Boolean prefill', async ({ harness }) => {
   const { page } = harness;
@@ -502,19 +502,19 @@ test('09 create page: invalid submit, time slot prefill, create another, Boolean
     await expect(fieldErrors).toHaveCount(0);
   });
 
-  await harness.step('resources: the Active Boolean starts unchecked', async () => {
+  await harness.step('resources: the Active Boolean starts at its true column default', async () => {
     await page.goto('/create/resources');
     await expect(page.getByRole('textbox', { name: 'Facility Name' })).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
-  });
-
-  await harness.step('prefill overwrites the Boolean false default', async () => {
-    await page.goto('/create/resources?display_name=Harness%20Prefilled%20Room&active=true');
-    await expect(page.getByRole('textbox', { name: 'Facility Name' })).toHaveValue('Harness Prefilled Room');
     await expect(page.getByRole('checkbox', { name: 'Active' })).toBeChecked();
   });
 
-  await harness.step('save, then Create another restores the false default', async () => {
+  await harness.step('prefill overwrites the Boolean true default', async () => {
+    await page.goto('/create/resources?display_name=Harness%20Prefilled%20Room&active=false');
+    await expect(page.getByRole('textbox', { name: 'Facility Name' })).toHaveValue('Harness Prefilled Room');
+    await expect(page.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
+  });
+
+  await harness.step('save, then Create another restores the true default', async () => {
     await page.getByRole('textbox', { name: fieldName('Display Color') }).fill('#1E88E5');
     await saveButton.click();
     const dialog = page.getByRole('dialog');
@@ -522,7 +522,7 @@ test('09 create page: invalid submit, time slot prefill, create another, Boolean
     await page.keyboard.press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Facility Name' })).toHaveValue('');
-    await expect(page.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Active' })).toBeChecked();
     expect(writes).toEqual(['/reservation_requests', '/resources']);
   });
 });
