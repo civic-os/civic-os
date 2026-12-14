@@ -1997,9 +1997,9 @@
             "estimated_attendees": "25",
             "group_name": "Harness Create Garden Club",
             "group_type": null,
-            "hold_harmless_accepted": "true",
+            "hold_harmless_accepted": true,
             "mission_description": null,
-            "photo_release_accepted": "true",
+            "photo_release_accepted": true,
             "time_slot": "[2031-07-19T14:00:00.000Z,2031-07-19T16:00:00.000Z)",
             "website": null
           },
@@ -2007,7 +2007,7 @@
           "n": 1,
           "raw": [
             {
-              "body": "{\"group_name\":\"Harness Create Garden Club\",\"group_type\":null,\"borrower_id\":null,\"contact_name\":null,\"contact_title\":null,\"contact_phone\":null,\"contact_email\":null,\"website\":null,\"mission_description\":null,\"time_slot\":\"[2031-07-19T14:00:00.000Z,2031-07-19T16:00:00.000Z)\",\"estimated_attendees\":\"25\",\"hold_harmless_accepted\":\"true\",\"photo_release_accepted\":\"true\"}",
+              "body": "{\"group_name\":\"Harness Create Garden Club\",\"group_type\":null,\"borrower_id\":null,\"contact_name\":null,\"contact_title\":null,\"contact_phone\":null,\"contact_email\":null,\"website\":null,\"mission_description\":null,\"time_slot\":\"[2031-07-19T14:00:00.000Z,2031-07-19T16:00:00.000Z)\",\"estimated_attendees\":\"25\",\"hold_harmless_accepted\":true,\"photo_release_accepted\":true}",
               "url": "/building_use_requests"
             }
           ]
