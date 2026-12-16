@@ -33,10 +33,11 @@
       <!-- Status Filter -->
       <div class="form-control">
         <div class="label py-1">
-          <span class="label-text font-semibold">Status</span>
+          <span class="label-text font-semibold" id="payments-status-filter-label">Status</span>
         </div>
         <select
           class="select select-bordered select-sm"
+          aria-labelledby="payments-status-filter-label"
           [ngModel]="statusFilter()"
           (ngModelChange)="onStatusFilterChange($event)">
           @for (option of statusOptions; track option.value) {
@@ -56,6 +57,7 @@
             class="input input-bordered input-sm w-36"
             [ngModel]="dateFrom()"
             (ngModelChange)="onDateFromChange($event)"
+            [attr.aria-label]="'a11y.filter_start_date' | translate:{ field: ('payment.badge.subject' | translate) }"
             title="From date" />
           <span class="text-base-content/50">-</span>
           <input
@@ -63,6 +65,7 @@
             class="input input-bordered input-sm w-36"
             [ngModel]="dateTo()"
             (ngModelChange)="onDateToChange($event)"
+            [attr.aria-label]="'a11y.filter_end_date' | translate:{ field: ('payment.badge.subject' | translate) }"
             title="To date" />
         </div>
       </div>
@@ -183,6 +186,7 @@
                     <button type="button"
                       class="link link-primary text-xs mt-1 text-start block"
                       data-testid="handler-errors-button"
+                      [id]="'handler-errors-button-' + payment.id"
                       (click)="openHandlerErrorsModal(payment)">
                       Handler errors
                     </button>
@@ -427,19 +431,20 @@
               @if (failure.error_detail) {
                 <p class="text-xs text-base-content/60 mt-1 break-words">{{ failure.error_detail }}</p>
               }
+              <!-- The status takes focus after a dismissal, since the Dismiss button it replaces is gone -->
               <div class="flex flex-wrap items-center justify-between gap-2 mt-2" data-testid="handler-error-resolution">
                 @if (failure.resolution === 'superseded') {
-                  <span class="text-success text-xs">
+                  <span class="text-success text-xs" tabindex="-1" [id]="'handler-error-status-' + failure.id">
                     <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">check_circle</span>
                     Resolved: a later {{ failure.resolved_by_event }} was handled, {{ failure.resolved_at | date:'short' }}
                   </span>
                 } @else if (failure.resolution === 'dismissed') {
-                  <span class="text-success text-xs">
+                  <span class="text-success text-xs" tabindex="-1" [id]="'handler-error-status-' + failure.id">
                     <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">check_circle</span>
                     Dismissed by {{ failure.resolved_by_name || 'a removed user' }}, {{ failure.resolved_at | date:'short' }}
                   </span>
                 } @else {
-                  <span class="text-warning text-xs">
+                  <span class="text-warning text-xs" tabindex="-1" [id]="'handler-error-status-' + failure.id">
                     <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">warning</span>
                     Unresolved
                   </span>
