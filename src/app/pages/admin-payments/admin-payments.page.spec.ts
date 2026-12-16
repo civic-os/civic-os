@@ -862,6 +862,16 @@ describe('AdminPaymentsPage', () => {
             await fixture.whenStable();
             httpMock.expectOne(r => r.url.includes('payment_event_failures?select=transaction_id')).flush([{ transaction_id: 'pay_1' }]);
             expect(component.handlerErrors()[0].resolution).toBe('dismissed');
+            // The pressed Dismiss button is gone; focus lands on the status that replaced it
+            expect(document.activeElement?.id).toBe('handler-error-status-9');
+            expect(document.activeElement?.textContent).toContain('Dismissed by Pat Admin');
+
+            // The reload replaced the button that opened the dialog; closing focuses its replacement
+            component.closeHandlerErrorsModal();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            await new Promise(resolve => setTimeout(resolve));
+            expect(document.activeElement?.id).toBe('handler-errors-button-pay_1');
         });
 
         it('shows the server message when a dismissal is refused', async () => {
@@ -876,6 +886,9 @@ describe('AdminPaymentsPage', () => {
 
             expect(component.handlerErrorsError()).toBe('Payment event failure 4 does not exist or is already resolved');
             expect(component.dismissingFailureId()).toBeNull();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(document.activeElement?.id).toBe('handler-error-status-4');
         });
     });
 

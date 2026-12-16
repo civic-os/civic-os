@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Component, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, signal, computed, effect, untracked, afterNextRender, Injector, ChangeDetectionStrategy } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -134,6 +134,7 @@ export class AdminPaymentsPage {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private router = inject(Router);
+  private injector = inject(Injector);
 
   // Permission checks
   canViewPayments = this.auth.permission('payment_transactions', 'read');
@@ -256,6 +257,21 @@ export class AdminPaymentsPage {
       }
     }));
     onCleanup(() => sub.unsubscribe());
+  });
+
+  // A dismissal reloads the table, which replaces the Handler errors button that opened the dialog, so
+  // the dialog's own focus restore finds a detached element. Once the reloaded table shows that payment's
+  // button again, focus it, a tick after the dialog leaves the top layer (as cos-modal does).
+  private handlerErrorsFocusReturn = signal<string | null>(null);
+  private dismissedSinceOpen = false;
+  private restoreHandlerErrorsFocus = effect(() => {
+    const paymentId = this.handlerErrorsFocusReturn();
+    if (!paymentId || this.loading() || !this.handlerErrorPaymentIds().has(paymentId)) return;
+    this.handlerErrorsFocusReturn.set(null);
+    afterNextRender(
+      () => setTimeout(() => document.getElementById(`handler-errors-button-${paymentId}`)?.focus()),
+      { injector: this.injector }
+    );
   });
 
   // Computed values for pagination
@@ -666,11 +682,12 @@ export class AdminPaymentsPage {
   openHandlerErrorsModal(payment: PaymentTransaction) {
     this.handlerErrorsPayment.set(payment);
     this.handlerErrorsError.set(undefined);
+    this.dismissedSinceOpen = false;
     this.showHandlerErrorsModal.set(true);
     this.loadHandlerErrors(payment.id);
   }
 
-  private loadHandlerErrors(paymentId: string) {
+  private loadHandlerErrors(paymentId: string, focusFailureId?: number) {
     this.handlerErrors.set([]);
     this.handlerErrorsLoading.set(true);
     this.http.get<HandlerFailure[]>(
@@ -679,6 +696,7 @@ export class AdminPaymentsPage {
       next: failures => {
         this.handlerErrors.set(failures);
         this.handlerErrorsLoading.set(false);
+        if (focusFailureId !== undefined) this.focusHandlerErrorStatus(focusFailureId);
       },
       error: err => {
         console.error('Error loading handler errors:', err);
@@ -702,7 +720,8 @@ export class AdminPaymentsPage {
     ).subscribe({
       next: () => {
         this.dismissingFailureId.set(null);
-        this.loadHandlerErrors(payment.id);
+        this.dismissedSinceOpen = true;
+        this.loadHandlerErrors(payment.id, failure.id);
         // entity_event_error on the payment row clears once nothing is unresolved
         this.reloadTrigger.next();
       },
@@ -710,11 +729,26 @@ export class AdminPaymentsPage {
         this.dismissingFailureId.set(null);
         this.handlerErrorsError.set(err.error?.message || 'Failed to dismiss the handler error');
         console.error('Dismiss handler error failed:', err);
+        this.focusHandlerErrorStatus(failure.id);
       }
     });
   }
 
+  /**
+   * Keep keyboard and screen reader users in place: the Dismiss button they pressed is disabled
+   * while the request runs and removed after a dismissal, so focus goes to that error's status.
+   */
+  private focusHandlerErrorStatus(failureId: number) {
+    afterNextRender(
+      () => document.getElementById(`handler-error-status-${failureId}`)?.focus(),
+      { injector: this.injector }
+    );
+  }
+
   closeHandlerErrorsModal() {
+    const payment = this.handlerErrorsPayment();
+    if (payment && this.dismissedSinceOpen) this.handlerErrorsFocusReturn.set(payment.id);
+    this.dismissedSinceOpen = false;
     this.showHandlerErrorsModal.set(false);
     this.handlerErrorsPayment.set(null);
     this.handlerErrors.set([]);
