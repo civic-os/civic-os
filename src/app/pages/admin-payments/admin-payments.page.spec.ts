@@ -76,7 +76,8 @@ describe('AdminPaymentsPage', () => {
     beforeEach(async () => {
         mockAuthService = {
             hasPermission: vi.fn().mockName("AuthService.hasPermission"),
-            permissionsLoaded: signal(true)
+            permissionsLoaded: signal(true),
+            isAdmin: vi.fn().mockName("AuthService.isAdmin").mockReturnValue(false)
         };
         mockAuthService.permission = (table: string, perm: string) => computed(() => {
             mockAuthService.permissionsLoaded();
@@ -765,6 +766,116 @@ describe('AdminPaymentsPage', () => {
             const route = component.getEntityRoute(payment);
 
             expect(route).toBeNull();
+        });
+    });
+
+    describe('Handler errors (v0.93.0)', () => {
+        const failuresUrl = (r: { url: string }) => r.url.includes('payment_event_failures');
+        const failure = (overrides: Record<string, unknown> = {}) => ({
+            id: 1,
+            event: 'payment_succeeded',
+            transaction_id: 'pay_1',
+            refund_id: null,
+            handler: 'handle_order_payment_event',
+            error_message: 'order 7 is locked',
+            error_detail: 'SQLSTATE P0001',
+            created_at: '2026-12-14T10:00:00Z',
+            resolved_at: null,
+            resolution: null,
+            resolved_by_event: null,
+            resolved_by_name: null,
+            ...overrides
+        });
+
+        async function loadPayments(ids: string[]) {
+            fixture.detectChanges();
+            httpMock.expectOne(r => r.url.includes('payment_transactions'))
+                .flush(ids.map(id => createMockPayment({ id })));
+            fixture.detectChanges();
+            await fixture.whenStable();
+        }
+
+        it('does not ask for handler errors when the user is not an admin', async () => {
+            await loadPayments(['pay_1']);
+            httpMock.expectNone(failuresUrl);
+            expect(component.handlerErrorPaymentIds().size).toBe(0);
+        });
+
+        it('asks once per page which payments have handler errors, and links only those', async () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            await loadPayments(['pay_1', 'pay_2']);
+
+            const req = httpMock.expectOne(failuresUrl);
+            expect(req.request.url).toContain('select=transaction_id&transaction_id=in.(pay_1,pay_2)');
+            req.flush([{ transaction_id: 'pay_1' }, { transaction_id: 'pay_1' }]);
+            fixture.detectChanges();
+
+            expect([...component.handlerErrorPaymentIds()]).toEqual(['pay_1']);
+            const buttons = fixture.nativeElement.querySelectorAll('[data-testid="handler-errors-button"]');
+            expect(buttons.length).toBe(1);
+        });
+
+        it('lists every error with how it was resolved, and offers Dismiss only for unresolved ones', async () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            await loadPayments(['pay_1']);
+            httpMock.expectOne(failuresUrl).flush([{ transaction_id: 'pay_1' }]);
+            fixture.detectChanges();
+
+            component.openHandlerErrorsModal(createMockPayment({ id: 'pay_1' }) as any);
+            const req = httpMock.expectOne(failuresUrl);
+            expect(req.request.url).toContain('transaction_id=eq.pay_1&order=created_at.desc,id.desc');
+            req.flush([
+                failure({ id: 3 }),
+                failure({ id: 2, resolved_at: '2026-12-14T11:00:00Z', resolution: 'dismissed', resolved_by_name: 'Pat Admin' }),
+                failure({ id: 1, event: 'refund_succeeded', resolved_at: '2026-12-14T10:30:00Z', resolution: 'superseded', resolved_by_event: 'refund_failed' })
+            ]);
+            fixture.detectChanges();
+
+            const rows: HTMLElement[] = Array.from(document.querySelectorAll('[data-testid="handler-error"]'));
+            expect(rows.length).toBe(3);
+            expect(rows[0].textContent).toContain('order 7 is locked');
+            expect(rows[0].textContent).toContain('Unresolved');
+            expect(rows[1].textContent).toContain('Dismissed by Pat Admin');
+            expect(rows[2].textContent).toContain('Resolved: a later refund_failed was handled');
+            expect(document.querySelectorAll('[data-testid="dismiss-handler-error"]').length).toBe(1);
+        });
+
+        it('dismisses an error, then reloads the history and the payments', async () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            await loadPayments(['pay_1']);
+            httpMock.expectOne(failuresUrl).flush([{ transaction_id: 'pay_1' }]);
+
+            component.openHandlerErrorsModal(createMockPayment({ id: 'pay_1' }) as any);
+            httpMock.expectOne(failuresUrl).flush([failure({ id: 9 })]);
+
+            component.dismissHandlerError(failure({ id: 9 }) as any);
+            const rpc = httpMock.expectOne(r => r.url.includes('rpc/dismiss_payment_event_failure'));
+            expect(rpc.request.method).toBe('POST');
+            expect(rpc.request.body).toEqual({ p_failure_id: 9 });
+            rpc.flush(null);
+
+            expect(component.dismissingFailureId()).toBeNull();
+            httpMock.expectOne(r => r.url.includes('payment_event_failures?transaction_id=eq.pay_1'))
+                .flush([failure({ id: 9, resolved_at: '2026-12-14T12:00:00Z', resolution: 'dismissed', resolved_by_name: 'Pat Admin' })]);
+            httpMock.expectOne(r => r.url.includes('payment_transactions')).flush([createMockPayment({ id: 'pay_1' })]);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            httpMock.expectOne(r => r.url.includes('payment_event_failures?select=transaction_id')).flush([{ transaction_id: 'pay_1' }]);
+            expect(component.handlerErrors()[0].resolution).toBe('dismissed');
+        });
+
+        it('shows the server message when a dismissal is refused', async () => {
+            await loadPayments([]);
+            component.openHandlerErrorsModal(createMockPayment({ id: 'pay_1' }) as any);
+            httpMock.expectOne(failuresUrl).flush([failure({ id: 4 })]);
+
+            component.dismissHandlerError(failure({ id: 4 }) as any);
+            httpMock.expectOne(r => r.url.includes('rpc/dismiss_payment_event_failure')).flush(
+                { message: 'Payment event failure 4 does not exist or is already resolved' },
+                { status: 400, statusText: 'Bad Request' });
+
+            expect(component.handlerErrorsError()).toBe('Payment event failure 4 does not exist or is already resolved');
+            expect(component.dismissingFailureId()).toBeNull();
         });
     });
 

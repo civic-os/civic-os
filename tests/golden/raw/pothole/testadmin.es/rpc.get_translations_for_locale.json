@@ -885,6 +885,11 @@
     "translated_text": "Ir al paso: {{name}}"
   },
   {
+    "source_key": "a11y.handler_errors",
+    "source_type": "ui",
+    "translated_text": "Errores del controlador de eventos"
+  },
+  {
     "source_key": "a11y.heading_1",
     "source_type": "ui",
     "translated_text": "Encabezado 1"

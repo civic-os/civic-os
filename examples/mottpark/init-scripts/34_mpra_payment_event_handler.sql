@@ -123,9 +123,10 @@ COMMENT ON FUNCTION public.handle_reservation_payment_event(JSONB) IS
 DROP TRIGGER IF EXISTS sync_reservation_payment_status_trigger ON payments.transactions;
 DROP FUNCTION IF EXISTS public.sync_reservation_payment_status();
 
-UPDATE metadata.entities
-   SET payment_event_rpc = 'handle_reservation_payment_event'
- WHERE table_name = 'reservation_payments';
+-- An upsert, so a missing metadata row cannot leave the handler silently unregistered.
+INSERT INTO metadata.entities (table_name, payment_event_rpc)
+VALUES ('reservation_payments', 'handle_reservation_payment_event')
+ON CONFLICT (table_name) DO UPDATE SET payment_event_rpc = EXCLUDED.payment_event_rpc;
 
 -- Causal bindings written by 25_mpra_causal_bindings.sql still name the dropped trigger.
 DELETE FROM metadata.property_change_triggers

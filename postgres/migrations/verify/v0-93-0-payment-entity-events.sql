@@ -16,6 +16,12 @@ BEGIN
     RAISE EXCEPTION 'payments.entity_event_failures is missing';
   END IF;
 
+  IF to_regprocedure('public.dismiss_payment_event_failure(bigint)') IS NULL
+     OR has_function_privilege('public', 'public.dismiss_payment_event_failure(bigint)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.dismiss_payment_event_failure(bigint)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'public.dismiss_payment_event_failure(bigint) must exist, executable by authenticated and not PUBLIC';
+  END IF;
+
   FOREACH v_fn IN ARRAY ARRAY[
     'metadata.check_payment_event_rpc()',
     'payments.dispatch_entity_event(jsonb)',
@@ -36,8 +42,8 @@ BEGIN
       WHERE NOT tgisinternal AND (
            (tgrelid = 'metadata.entities'::regclass AND tgname = 'check_payment_event_rpc')
         OR (tgrelid = 'payments.transactions'::regclass AND tgname = 'entity_event_on_status')
-        OR (tgrelid = 'payments.refunds'::regclass AND tgname IN ('entity_event_on_insert', 'entity_event_on_status', 'refund_failed_notification')))) <> 5 THEN
-    RAISE EXCEPTION 'Expected 5 payment event triggers';
+        OR (tgrelid = 'payments.refunds'::regclass AND tgname IN ('entity_event_on_insert', 'entity_event_on_status', 'refund_failed_notification', 'refund_failed_notification_on_insert')))) <> 6 THEN
+    RAISE EXCEPTION 'Expected 6 payment event triggers';
   END IF;
 
   IF (SELECT count(*) FROM information_schema.columns

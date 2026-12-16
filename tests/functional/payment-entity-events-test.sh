@@ -12,11 +12,13 @@
 #       update of another column, none for pending;
 #   D3  refund events: refund_succeeded with fully_refunded false for a partial refund and true once the
 #       base amount is refunded, total_refunded counts this refund; an INSERT already succeeded delivers one;
-#   D4  refund failed: one refund_failed event, one payment_refund_failed notification, to the initiator
+#   D4  refund failed (by update or recorded failed): one refund_failed event, one payment_refund_failed notification, to the initiator
 #       only; last_refund_failed and last_refund_error are set, and a later success clears them;
 #   D5  handler error: the status commits, the handler's own writes roll back, a failure row names the
-#       handler and error, entity_event_error shows it; a dropped handler is recorded too; the next
-#       handled event resolves them;
+#       handler and error, entity_event_error shows it; a dropped handler is recorded too; a later handled
+#       event of the same kind supersedes a failure (payment events for the payment, refund events for the
+#       same refund) and no other; an admin dismisses one (42501 for a manager, 22023 when resolved or
+#       unknown), and the view keeps the history with who resolved it;
 #   D6  no handler, or no entity_type: nothing is delivered or logged;
 #   D7  access: payment_event_failures shows rows to admins only; the payer sees last_refund_failed but
 #       not the refund or handler error; API roles cannot read payments.entity_event_failures or execute
@@ -42,7 +44,7 @@ DATABASE_URL="${DATABASE_URL:-postgres://postgres:securepassword123@localhost:15
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 FAILED=0
-EXPECTED_OK=51
+EXPECTED_OK=58
 
 set +e
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null >"$OUT" 2>&1 <<'SQL'
@@ -224,6 +226,14 @@ SELECT pg_temp.expect('D4 one payment_refund_failed notification, to the initiat
       AND entity_data->'payment'->>'description' = 'pee pay 2')
    FROM metadata.notifications WHERE template_name = 'payment_refund_failed'
      AND entity_id = '93100000-0000-0000-0000-000000000003'));
+INSERT INTO payments.refunds (id, transaction_id, amount, reason, initiated_by, status, error_message, created_at) VALUES
+  ('93100000-0000-0000-0000-000000000007', '93000000-0000-0000-0000-000000000002', 10, 'pee refund recorded failed', '00000000-0000-0000-0000-0000000093a2', 'failed', 'card expired', now() - interval '3 minutes');
+SELECT pg_temp.expect('D4 a refund inserted already failed sends refund_failed and notifies its initiator',
+  (SELECT count(*) = 1 FROM public.pee_log WHERE event->>'event' = 'refund_failed'
+     AND event->>'refund_id' = '93100000-0000-0000-0000-000000000007')
+  AND (SELECT count(*) = 1 AND bool_and(user_id = '00000000-0000-0000-0000-0000000093a2' AND entity_data->>'error_message' = 'card expired')
+   FROM metadata.notifications WHERE template_name = 'payment_refund_failed'
+     AND entity_id = '93100000-0000-0000-0000-000000000007'));
 SELECT pg_temp.expect('D4 the payer gets no failed-refund notification',
   (SELECT count(*) = 0 FROM metadata.notifications
    WHERE template_name = 'payment_refund_failed' AND user_id = '00000000-0000-0000-0000-0000000093a1'));
@@ -313,21 +323,57 @@ RESET ROLE;
 RESET SESSION AUTHORIZATION;
 
 -- ===========================================================================
--- D5 (continued) the next handled event resolves the transaction's failures
+-- D5 (continued) resolution: superseded by a later event of the same kind, or dismissed by an admin
 -- ===========================================================================
 UPDATE metadata.entities SET payment_event_rpc = 'pee_handler' WHERE table_name = 'pee_records';
+-- A handled event for another refund resolves nothing: tx 4 still has a payment and a refund 4 failure.
 INSERT INTO payments.refunds (id, transaction_id, amount, reason, initiated_by, status) VALUES
   ('93100000-0000-0000-0000-000000000005', '93000000-0000-0000-0000-000000000004', 5, 'pee refund on good handler', '00000000-0000-0000-0000-0000000093a2', 'succeeded');
-SELECT pg_temp.expect('D5 a handled event resolves the transaction''s failures',
-  (SELECT count(*) = 2 AND bool_and(resolved_at IS NOT NULL) FROM payments.entity_event_failures
+SELECT pg_temp.expect('D5 a handled event for another refund leaves the payment''s failures unresolved',
+  (SELECT count(*) = 2 AND bool_and(resolved_at IS NULL) FROM payments.entity_event_failures
    WHERE transaction_id = '93000000-0000-0000-0000-000000000004'));
-SELECT pg_temp.expect('D5 another transaction''s failure stays unresolved',
-  (SELECT resolved_at IS NULL FROM payments.entity_event_failures WHERE transaction_id = '93000000-0000-0000-0000-000000000005'));
--- The view filters per caller: read it with the admin's claims.
+-- A later event for the same refund supersedes that refund's failure only.
+UPDATE payments.refunds SET status = 'failed', error_message = 'pee reversed' WHERE id = '93100000-0000-0000-0000-000000000004';
+SELECT pg_temp.expect('D5 a handled event for the same refund supersedes its failure only',
+  (SELECT count(*) = 2 AND bool_and(CASE WHEN refund_id IS NULL THEN resolved_at IS NULL AND resolution IS NULL
+                        ELSE resolved_at IS NOT NULL AND resolution = 'superseded' AND resolved_by_event = 'refund_failed' AND resolved_by IS NULL END)
+   FROM payments.entity_event_failures WHERE transaction_id = '93000000-0000-0000-0000-000000000004'));
+-- A payment event supersedes the payment's failure (here a redelivered payment_succeeded).
+UPDATE payments.transactions SET status = 'pending' WHERE id = '93000000-0000-0000-0000-000000000005';
+UPDATE payments.transactions SET status = 'succeeded' WHERE id = '93000000-0000-0000-0000-000000000005';
+SELECT pg_temp.expect('D5 a handled payment event supersedes the payment''s failure',
+  (SELECT count(*) = 1 AND bool_and(resolution = 'superseded' AND resolved_by_event = 'payment_succeeded' AND resolved_at IS NOT NULL)
+   FROM payments.entity_event_failures WHERE transaction_id = '93000000-0000-0000-0000-000000000005'));
+
+SET LOCAL SESSION AUTHORIZATION authenticator;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claims',
   '{"sub":"00000000-0000-0000-0000-0000000093a2","role":"authenticated","roles":["admin"]}', true);
-SELECT pg_temp.expect('D5 entity_event_error clears once resolved',
-  (SELECT entity_event_error IS NULL FROM public.payment_transactions WHERE id = '93000000-0000-0000-0000-000000000004'));
+SELECT pg_temp.expect('D5 entity_event_error shows the payment''s remaining failure',
+  (SELECT entity_event_error = 'pee handler refused payment_succeeded for r4'
+   FROM public.payment_transactions WHERE id = '93000000-0000-0000-0000-000000000004'));
+SELECT set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-0000000093a2","role":"authenticated","roles":["manager"]}', true);
+SELECT pg_temp.expect_error('D5 a manager cannot dismiss a failure',
+  $$SELECT public.dismiss_payment_event_failure(1)$$, '42501');
+SELECT set_config('request.jwt.claims',
+  '{"sub":"00000000-0000-0000-0000-0000000093a2","role":"authenticated","roles":["admin"]}', true);
+SELECT public.dismiss_payment_event_failure((SELECT id FROM public.payment_event_failures
+  WHERE transaction_id = '93000000-0000-0000-0000-000000000004' AND refund_id IS NULL));
+SELECT pg_temp.expect('D5 an admin dismisses a failure, which records who and when',
+  (SELECT count(*) = 1 AND bool_and(resolution = 'dismissed' AND resolved_at IS NOT NULL AND resolved_by_event IS NULL
+      AND resolved_by = '00000000-0000-0000-0000-0000000093a2' AND resolved_by_name = 'pee refunder')
+   FROM public.payment_event_failures WHERE transaction_id = '93000000-0000-0000-0000-000000000004' AND refund_id IS NULL));
+SELECT pg_temp.expect_error('D5 a resolved failure cannot be dismissed again',
+  $$SELECT public.dismiss_payment_event_failure((SELECT id FROM public.payment_event_failures
+      WHERE transaction_id = '93000000-0000-0000-0000-000000000004' AND refund_id IS NULL))$$, '22023');
+SELECT pg_temp.expect_error('D5 an unknown failure cannot be dismissed',
+  $$SELECT public.dismiss_payment_event_failure(-1)$$, '22023');
+SELECT pg_temp.expect('D5 entity_event_error clears once every failure is resolved, and the history stays',
+  (SELECT entity_event_error IS NULL FROM public.payment_transactions WHERE id = '93000000-0000-0000-0000-000000000004')
+  AND (SELECT count(*) = 2 FROM public.payment_event_failures WHERE transaction_id = '93000000-0000-0000-0000-000000000004'));
+RESET ROLE;
+RESET SESSION AUTHORIZATION;
 
 -- ===========================================================================
 -- D4 (continued) a later successful refund clears the failed flags
@@ -341,8 +387,8 @@ SELECT pg_temp.expect('D4 a later success clears last_refund_failed and last_ref
   (SELECT NOT t.last_refund_failed AND t.last_refund_error IS NULL
    FROM public.payment_transactions t WHERE t.id = '93000000-0000-0000-0000-000000000002'));
 SELECT pg_temp.expect('D4 a refund that succeeds sends no failure notification',
-  (SELECT count(*) = 1 FROM metadata.notifications WHERE template_name = 'payment_refund_failed'
-     AND user_id = '00000000-0000-0000-0000-0000000093a2'));
+  (SELECT count(*) = 0 FROM metadata.notifications WHERE template_name = 'payment_refund_failed'
+     AND entity_id = '93100000-0000-0000-0000-000000000006'));
 SELECT set_config('request.jwt.claims', '{}', true);
 
 -- ===========================================================================
@@ -371,7 +417,9 @@ SELECT pg_temp.expect('PUBLIC cannot execute the payment event functions',
   NOT has_function_privilege('public', 'payments.dispatch_entity_event(jsonb)', 'EXECUTE')
   AND NOT has_function_privilege('public', 'payments.build_entity_event(text, uuid, uuid)', 'EXECUTE')
   AND NOT has_function_privilege('public', 'payments.notify_refund_failed()', 'EXECUTE')
-  AND NOT has_function_privilege('public', 'metadata.check_payment_event_rpc()', 'EXECUTE'));
+  AND NOT has_function_privilege('public', 'metadata.check_payment_event_rpc()', 'EXECUTE')
+  AND NOT has_function_privilege('public', 'public.dismiss_payment_event_failure(bigint)', 'EXECUTE')
+  AND NOT has_function_privilege('web_anon', 'public.dismiss_payment_event_failure(bigint)', 'EXECUTE'));
 SELECT pg_temp.expect('payment_event_failures is a security_barrier view granted to authenticated only',
   (SELECT reloptions @> ARRAY['security_barrier=true'] FROM pg_class WHERE oid = 'public.payment_event_failures'::regclass)
   AND has_table_privilege('authenticated', 'public.payment_event_failures', 'SELECT')

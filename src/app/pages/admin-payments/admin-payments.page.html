@@ -179,6 +179,14 @@
                       Record not updated: {{ payment.entity_event_error }}
                     </div>
                   }
+                  @if (handlerErrorPaymentIds().has(payment.id)) {
+                    <button type="button"
+                      class="link link-primary text-xs mt-1 text-start block"
+                      data-testid="handler-errors-button"
+                      (click)="openHandlerErrorsModal(payment)">
+                      Handler errors
+                    </button>
+                  }
                 </td>
                 <!-- Status -->
                 <td>
@@ -370,6 +378,89 @@
             Issue Refund
           }
         </button>
+      </div>
+    }
+  </cos-modal>
+
+  <!-- Handler Errors Modal -->
+  <cos-modal [isOpen]="showHandlerErrorsModal() && !!handlerErrorsPayment()" (closed)="closeHandlerErrorsModal()" size="lg" [label]="'a11y.handler_errors' | translate">
+    @if (handlerErrorsPayment()) {
+      <h3 class="font-bold text-lg mb-2">Handler errors</h3>
+      <p class="text-sm text-base-content/60 mb-4">
+        {{ handlerErrorsPayment()!.description }}
+        @if (handlerErrorsPayment()!.entity_display_name) {
+          &middot; {{ handlerErrorsPayment()!.entity_display_name }}
+        }
+      </p>
+      <p class="text-sm mb-4">
+        Errors from the record's payment event handler. The payment itself was recorded. A later event of the
+        same kind resolves an error; dismiss one after repairing the record by hand.
+      </p>
+
+      @if (handlerErrorsError()) {
+        <div role="alert" class="alert alert-error mb-4 text-sm" data-testid="handler-errors-error">
+          <span class="material-symbols-outlined" aria-hidden="true">error</span>
+          <span>{{ handlerErrorsError() }}</span>
+        </div>
+      }
+
+      @if (handlerErrorsLoading()) {
+        <div class="flex justify-center py-8">
+          <span class="loading loading-spinner loading-md" aria-hidden="true"></span>
+        </div>
+      } @else if (handlerErrors().length === 0) {
+        <div class="text-center py-8 text-base-content/60">
+          No handler errors found
+        </div>
+      } @else {
+        <ul class="flex flex-col gap-3" data-testid="handler-errors-list">
+          @for (failure of handlerErrors(); track failure.id) {
+            <li class="border border-base-300 rounded-lg p-3 text-sm" data-testid="handler-error">
+              <div class="flex flex-wrap justify-between gap-2">
+                <span class="font-semibold">
+                  <code class="text-xs bg-base-200 px-1 rounded font-mono">{{ failure.event }}</code>
+                  <span class="text-base-content/60 font-normal ms-1">{{ failure.created_at | date:'short' }}</span>
+                </span>
+                <span class="text-xs text-base-content/60">handler <code class="font-mono">{{ failure.handler }}</code></span>
+              </div>
+              <p class="text-error mt-1">{{ failure.error_message }}</p>
+              @if (failure.error_detail) {
+                <p class="text-xs text-base-content/60 mt-1 break-words">{{ failure.error_detail }}</p>
+              }
+              <div class="flex flex-wrap items-center justify-between gap-2 mt-2" data-testid="handler-error-resolution">
+                @if (failure.resolution === 'superseded') {
+                  <span class="text-success text-xs">
+                    <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">check_circle</span>
+                    Resolved: a later {{ failure.resolved_by_event }} was handled, {{ failure.resolved_at | date:'short' }}
+                  </span>
+                } @else if (failure.resolution === 'dismissed') {
+                  <span class="text-success text-xs">
+                    <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">check_circle</span>
+                    Dismissed by {{ failure.resolved_by_name || 'a removed user' }}, {{ failure.resolved_at | date:'short' }}
+                  </span>
+                } @else {
+                  <span class="text-warning text-xs">
+                    <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">warning</span>
+                    Unresolved
+                  </span>
+                  <button type="button" class="btn btn-xs"
+                    data-testid="dismiss-handler-error"
+                    [disabled]="dismissingFailureId() !== null"
+                    (click)="dismissHandlerError(failure)">
+                    @if (dismissingFailureId() === failure.id) {
+                      <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                    }
+                    Dismiss
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+
+      <div class="cos-modal-action">
+        <button type="button" class="btn btn-sm" (click)="closeHandlerErrorsModal()">Close</button>
       </div>
     }
   </cos-modal>
