@@ -4474,7 +4474,7 @@ The event (version 1):
 | `total_refunded` | sum of the payment's succeeded refunds, this one included |
 | `max_refundable` | the most the payment can refund |
 | `fully_refunded` | `total_refunded >= amount` |
-| `error_message` | for refund events the refund's error, else the payment's |
+| `error_message` | for refund events the refund's error, else the payment's. From Stripe, the worker stores Stripe's sentence and code, `<message> (Stripe code: <code>)`, never the raw response. The payer may read what a handler writes to their record: strip the code or leave the text out |
 | `occurred_at` | when the event was built |
 
 ```sql

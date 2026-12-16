@@ -66,6 +66,8 @@ Handlers must be idempotent and must check that the event still applies: a payer
 
 A handler needs no `SECURITY DEFINER`: dispatch is a definer function, so the handler already runs with the migration owner's rights, whichever role changed the payment. It should still `REVOKE EXECUTE ... FROM PUBLIC` (Function Security), since dispatch calls it as its owner and no API role needs to.
 
+A handler that writes the event's `error_message` somewhere the payer reads (a note on their record) is the place `last_refund_error` deliberately avoids. Since v0.93.0 the payment worker stores Stripe's sentence with its code appended, `Charge ch_... has already been refunded. (Stripe code: charge_already_refunded)`, never the raw response; before, it stored `stripe API error: {...}`, Stripe's whole JSON with the request id and a dashboard log URL naming the account. Mott Park's failed refund note drops the `(Stripe code: ...)` suffix and keeps the sentence. Live testing also found that a handler marking partial refunds Refunded made the example's older status note (`04_`) claim the full amount; `34_` redefines that note to name the refunded amount ("$100.00 of $150.00"). Check an instance's existing status notes and triggers before a handler starts changing the statuses they watch.
+
 The subtransaction catches errors from everything the handler calls, not only its own code. Mott Park's first run logged a failure from its auto-secure helper (a column typo in `26_`, fixed by `35_mpra_fix_auto_secure.sql`), and an old-style trigger would have failed the payment write instead. After installing a handler, drive each event once and check `payment_event_failures`.
 
 ## Out of scope

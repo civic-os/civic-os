@@ -15,9 +15,14 @@
 --                      kept. A payment already Refunded (by hand) does not change. The refunded
 --                      amount itself is on the payment (the badge and payment_refunds), since
 --                      18_mpra_payment_method.sql dropped refund_amount and refund_processed_at.
---   refund_failed      a note with the amount and the error, saying so when the payment is marked
---                      Refunded but no card refund has succeeded
+--   refund_failed      a note with the amount and Stripe's reason, saying so when the payment is
+--                      marked Refunded but no card refund has succeeded. The payer reads the notes
+--                      on their reservation, so the note gives only Stripe's sentence: the worker
+--                      stores it with "(Stripe code: ...)" appended, which the note leaves out;
+--                      staff read the full text on /admin/payments and in the failure email.
 -- Staff may still mark a payment Refunded by hand (status transition Paid -> Refunded).
+-- 04_'s status note ("<type> refunded (<amount>)") now names the amount the card refunds returned
+-- ("$100.00 of $150.00"), since the handler marks partial refunds Refunded; before, only staff did.
 -- Notes go on the reservation request, the entity with notes enabled.
 --
 -- The handler runs inside core's dispatch: an error here is logged in payment_event_failures and
@@ -40,6 +45,7 @@ DECLARE
   v_refunded_id INT := get_status_id('reservation_payment', 'refunded');
   v_total_refunded NUMERIC := (p_event->>'total_refunded')::NUMERIC;
   v_note TEXT;
+  v_reason TEXT;
 BEGIN
   SELECT * INTO v_payment
   FROM reservation_payments
@@ -88,11 +94,18 @@ BEGIN
       END IF;
 
     WHEN 'refund_failed' THEN
+      -- Stripe's sentence without the worker's "(Stripe code: ...)" suffix, ending in a period.
+      v_reason := COALESCE(
+        NULLIF(btrim(regexp_replace(p_event->>'error_message', '\s*\(Stripe code: [^)]*\)$', '')), ''),
+        'none given');
+      IF v_reason !~ '[.!?]$' THEN
+        v_reason := v_reason || '.';
+      END IF;
       v_note := format(
-        '**Card refund failed** for %s: %s refund not made (%s).',
+        '**Card refund failed** for %s: %s refund not made. Reason: %s',
         v_payment.display_name,
         (p_event->>'refund_amount')::NUMERIC::MONEY,
-        COALESCE(p_event->>'error_message', 'no error given'));
+        v_reason);
       IF v_payment.status_id = v_refunded_id AND v_total_refunded = 0 THEN
         v_note := v_note || ' This payment is marked Refunded, but no card refund has succeeded.';
       END IF;
@@ -122,6 +135,77 @@ COMMENT ON FUNCTION public.handle_reservation_payment_event(JSONB) IS
 -- The handler replaces the example's own trigger; with both, a payment would be written twice.
 DROP TRIGGER IF EXISTS sync_reservation_payment_status_trigger ON payments.transactions;
 DROP FUNCTION IF EXISTS public.sync_reservation_payment_status();
+
+-- 04_mpra_new_features.sql's status note, unchanged but for the Refunded amount: the sum of the
+-- payment's succeeded card refunds when it has any, against the card payment's base amount (the
+-- event's amount, as in the handler's partial note): "$100.00 of $150.00" for a partial refund.
+-- With no card refund (marked by hand) it is the payment amount. The handler's refund_succeeded
+-- update runs after the refund row is succeeded, in the same transaction, so the sum includes it.
+CREATE OR REPLACE FUNCTION add_payment_status_change_note()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = metadata, public
+AS $$
+DECLARE
+  v_payment_type TEXT;
+  v_note_content TEXT;
+  v_actor_name TEXT;
+  v_new_status TEXT;
+  v_refunded NUMERIC;
+  v_charged NUMERIC;
+BEGIN
+  -- Get payment type name
+  SELECT display_name INTO v_payment_type
+  FROM reservation_payment_types
+  WHERE id = NEW.payment_type_id;
+
+  -- Get actor name
+  SELECT display_name INTO v_actor_name
+  FROM metadata.civic_os_users
+  WHERE id = current_user_id();
+
+  -- Get the new status display name
+  SELECT display_name INTO v_new_status
+  FROM metadata.statuses
+  WHERE id = NEW.status_id;
+
+  -- Build note content based on the status change
+  CASE v_new_status
+    WHEN 'Paid' THEN
+      v_note_content := format('**%s payment received** (%s)', v_payment_type, NEW.amount::TEXT);
+    WHEN 'Refunded' THEN
+      SELECT sum(r.amount), t.amount INTO v_refunded, v_charged
+      FROM payments.transactions t
+      JOIN payments.refunds r ON r.transaction_id = t.id AND r.status = 'succeeded'
+      WHERE t.id = NEW.payment_transaction_id
+      GROUP BY t.amount;
+
+      v_note_content := format('**%s refunded** (%s) by %s', v_payment_type,
+        CASE
+          WHEN v_refunded IS NULL THEN NEW.amount::TEXT
+          WHEN v_refunded >= v_charged THEN v_refunded::MONEY::TEXT
+          ELSE format('%s of %s', v_refunded::MONEY::TEXT, v_charged::MONEY::TEXT)
+        END,
+        COALESCE(v_actor_name, 'System'));
+    WHEN 'Waived' THEN
+      v_note_content := format('**%s waived** by %s', v_payment_type, COALESCE(v_actor_name, 'System'));
+    ELSE
+      RETURN NEW; -- Don't create note for other status changes
+  END CASE;
+
+  -- Create system note on the parent reservation request
+  PERFORM create_entity_note(
+    p_entity_type := 'reservation_requests'::NAME,
+    p_entity_id := NEW.reservation_request_id::TEXT,
+    p_content := v_note_content,
+    p_note_type := 'system',
+    p_author_id := current_user_id()
+  );
+
+  RETURN NEW;
+END;
+$$;
 
 -- An upsert, so a missing metadata row cannot leave the handler silently unregistered.
 INSERT INTO metadata.entities (table_name, payment_event_rpc)
@@ -159,7 +243,9 @@ SELECT
   'records. Core now calls one handler per entity for payment and refund outcomes and logs its '
   'errors without blocking the payment, so the example uses it instead of triggers on core tables. '
   'Partial refunds still mark the payment Refunded, since the payment has no partial state; staff '
-  'may still mark a payment Refunded by hand when money is returned another way.',
+  'may still mark a payment Refunded by hand when money is returned another way. The Refunded status '
+  'note names the amount the card refunds returned, so a partial refund does not read as a full one. '
+  'The failed refund note gives only Stripe''s reason: the payer reads the reservation''s notes.',
   ARRAY['reservation_payments', 'reservation_requests']::NAME[]
 WHERE NOT EXISTS (
   SELECT 1 FROM metadata.schema_decisions
