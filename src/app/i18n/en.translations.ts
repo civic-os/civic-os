@@ -77,6 +77,7 @@ export const EN_TRANSLATIONS: Record<string, string> = {
   'a11y.create_template': 'Create Template',
   'a11y.initiate_refund': 'Initiate Refund',
   'a11y.refund_history': 'Refund History',
+  'a11y.handler_errors': 'Handler errors',
   'a11y.schedule_preview': 'Schedule Preview',
   'a11y.create_recurring_series': 'Create Recurring Series',
   'a11y.recurring_event': 'Recurring Event',

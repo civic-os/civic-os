@@ -1,5 +1,5 @@
 -- Deploy civic_os:v0-93-0-payment-entity-events to pg
--- requires: v0-92-0-series-wizard-translations
+-- requires: v0-92-1-series-template-remove-keys
 --
 -- Payment events: tell an entity when its payment or refund succeeds or fails, and make failed refunds
 -- visible.
@@ -7,8 +7,9 @@
 --   1. metadata.entities.payment_event_rpc names a handler public.<fn>(jsonb). Only the deployment role
 --      (an install script, no JWT) may set it: the handler runs with the payment worker's rights, which
 --      an API admin must not be able to borrow. A trigger refuses a name with no such function (22023).
---   2. payments.entity_event_failures records each handler error; public.payment_event_failures shows
---      them to admins.
+--   2. payments.entity_event_failures records each handler error and how it was resolved: superseded
+--      by a later handled event of the same kind, or dismissed by an admin after a repair by hand
+--      (dismiss_payment_event_failure). public.payment_event_failures shows them to admins.
 --   3. payments.dispatch_entity_event(jsonb) calls the handler inside a subtransaction: a handler error
 --      rolls back only the handler's work and is recorded, so the payment or refund status always
 --      commits. It never raises.
@@ -100,7 +101,16 @@ CREATE TABLE payments.entity_event_failures (
   error_message  TEXT NOT NULL,
   error_detail   TEXT,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-  resolved_at    TIMESTAMPTZ
+  resolved_at    TIMESTAMPTZ,
+  -- superseded: a later event of the same kind (payment_* for the payment, refund_* for the same refund)
+  -- was handled without error. dismissed: an admin marked it resolved after repairing the record.
+  resolution        TEXT CHECK (resolution IN ('superseded', 'dismissed')),
+  resolved_by_event TEXT,
+  resolved_by       UUID REFERENCES metadata.civic_os_users(id) ON DELETE SET NULL,
+  CONSTRAINT entity_event_failures_resolution_complete CHECK (
+    (resolved_at IS NULL AND resolution IS NULL AND resolved_by_event IS NULL AND resolved_by IS NULL)
+    OR (resolved_at IS NOT NULL AND resolution = 'superseded' AND resolved_by_event IS NOT NULL AND resolved_by IS NULL)
+    OR (resolved_at IS NOT NULL AND resolution = 'dismissed' AND resolved_by_event IS NULL))
 );
 
 CREATE INDEX idx_entity_event_failures_transaction
@@ -109,12 +119,14 @@ CREATE INDEX idx_entity_event_failures_refund
   ON payments.entity_event_failures (refund_id) WHERE refund_id IS NOT NULL;
 CREATE INDEX idx_entity_event_failures_unresolved
   ON payments.entity_event_failures (created_at DESC) WHERE resolved_at IS NULL;
+CREATE INDEX idx_entity_event_failures_resolved_by
+  ON payments.entity_event_failures (resolved_by) WHERE resolved_by IS NOT NULL;
 
 -- No API role reaches the payments schema; RLS with no policies keeps it that way if a grant is added.
 ALTER TABLE payments.entity_event_failures ENABLE ROW LEVEL SECURITY;
 
 COMMENT ON TABLE payments.entity_event_failures IS
-  'One row per payment event handler error. The payment or refund status committed; only the handler''s work rolled back. resolved_at is set when a later event for the same transaction is handled without error.';
+  'One row per payment event handler error. The payment or refund status committed; only the handler''s work rolled back. Events are not replayed: a failure is resolved (resolved_at, resolution) when a later event of the same kind is handled without error (superseded; payment_* for the payment, refund_* for the same refund) or when an admin dismisses it after repairing the record (dismissed, resolved_by).';
 
 CREATE VIEW public.payment_event_failures WITH (security_barrier = true) AS
 SELECT f.id,
@@ -127,8 +139,13 @@ SELECT f.id,
        f.error_message,
        f.error_detail,
        f.created_at,
-       f.resolved_at
+       f.resolved_at,
+       f.resolution,
+       f.resolved_by_event,
+       f.resolved_by,
+       u.display_name AS resolved_by_name
 FROM payments.entity_event_failures f
+LEFT JOIN metadata.civic_os_users u ON u.id = f.resolved_by
 WHERE metadata.is_admin();
 
 GRANT SELECT ON public.payment_event_failures TO authenticated;
@@ -169,9 +186,15 @@ BEGIN
   BEGIN
     EXECUTE format('SELECT public.%I($1)', v_handler) USING p_event;
 
+    -- A handled event supersedes earlier failures of the same kind only: payment events (no refund)
+    -- for the payment, refund events for the same refund. A refund note does not mean the payment was
+    -- recorded, so it never clears a payment failure.
     UPDATE payments.entity_event_failures
-    SET resolved_at = now()
+    SET resolved_at = now(),
+        resolution = 'superseded',
+        resolved_by_event = p_event->>'event'
     WHERE transaction_id = (p_event->>'transaction_id')::uuid
+      AND refund_id IS NOT DISTINCT FROM (p_event->>'refund_id')::uuid
       AND resolved_at IS NULL;
   EXCEPTION WHEN OTHERS THEN
     GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT,
@@ -211,7 +234,39 @@ $$;
 REVOKE EXECUTE ON FUNCTION payments.dispatch_entity_event(JSONB) FROM PUBLIC;
 
 COMMENT ON FUNCTION payments.dispatch_entity_event(JSONB) IS
-  'Calls the entity''s payment_event_rpc with one event inside a subtransaction. A handler error rolls back only the handler, is recorded in payments.entity_event_failures and raised as a WARNING; a success resolves the transaction''s earlier failures. Never raises.';
+  'Calls the entity''s payment_event_rpc with one event inside a subtransaction. A handler error rolls back only the handler, is recorded in payments.entity_event_failures and raised as a WARNING; a success resolves earlier failures of the same kind (payment events for the payment, refund events for the same refund). Never raises.';
+
+-- An admin marks a failure resolved after repairing the record by hand. The row stays, with who and when.
+CREATE FUNCTION public.dismiss_payment_event_failure(p_failure_id BIGINT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = payments, metadata, public
+AS $$
+BEGIN
+  IF NOT metadata.is_admin() THEN
+    RAISE EXCEPTION 'Only admins can dismiss payment event failures' USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE payments.entity_event_failures
+  SET resolved_at = now(),
+      resolution = 'dismissed',
+      resolved_by = metadata.current_user_id()
+  WHERE id = p_failure_id
+    AND resolved_at IS NULL;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment event failure % does not exist or is already resolved', p_failure_id
+      USING ERRCODE = '22023';
+  END IF;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.dismiss_payment_event_failure(BIGINT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.dismiss_payment_event_failure(BIGINT) TO authenticated;
+
+COMMENT ON FUNCTION public.dismiss_payment_event_failure(BIGINT) IS
+  'Admin only: marks an unresolved payment event handler error dismissed (resolution, resolved_by, resolved_at) after the record was repaired by hand. 42501 for non-admins, 22023 when it does not exist or is already resolved.';
 
 -- ============================================================================
 -- 4. Events
@@ -501,6 +556,13 @@ CREATE TRIGGER refund_failed_notification
   AFTER UPDATE OF status ON payments.refunds
   FOR EACH ROW
   WHEN (OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'failed')
+  EXECUTE FUNCTION payments.notify_refund_failed();
+
+-- A refund recorded already failed (as entity_event_on_insert sends it) notifies too.
+CREATE TRIGGER refund_failed_notification_on_insert
+  AFTER INSERT ON payments.refunds
+  FOR EACH ROW
+  WHEN (NEW.status = 'failed')
   EXECUTE FUNCTION payments.notify_refund_failed();
 
 COMMIT;

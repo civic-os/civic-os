@@ -4511,9 +4511,10 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.handle_order_payment_event(JSONB) FROM PUBLIC;
 
-UPDATE metadata.entities
-   SET payment_event_rpc = 'handle_order_payment_event'
- WHERE table_name = 'orders';
+-- An upsert: an UPDATE would do nothing, silently, if orders had no metadata row.
+INSERT INTO metadata.entities (table_name, payment_event_rpc)
+VALUES ('orders', 'handle_order_payment_event')
+ON CONFLICT (table_name) DO UPDATE SET payment_event_rpc = EXCLUDED.payment_event_rpc;
 ```
 
 **Rules**:
@@ -4521,10 +4522,10 @@ UPDATE metadata.entities
 - **Register from an install script.** Only the deployment role (a session with no JWT that is a superuser or has CREATEROLE) may set `payment_event_rpc`; an API admin gets `42501`, because the handler runs with the payment worker's rights. A name that is not a function `public.<name>(jsonb)` raises `22023`.
 - **Make handlers idempotent.** Check the record's current state before changing it, and that the event's `transaction_id` is still the record's payment.
 - **No hand-written trigger beside a handler.** Drop any trigger of your own on `payments.transactions` or `payments.refunds` that does the same work, or the record is written twice.
-- **A handler error never blocks the payment.** Core runs the handler in a subtransaction: on an error its changes roll back, the payment or refund status still commits, the error is recorded and logged as a `WARNING`, and the worker does not retry. The next event the handler handles for that payment clears the error.
+- **A handler error never blocks the payment.** Core runs the handler in a subtransaction: on an error its changes roll back, the payment or refund status still commits, the error is recorded and logged as a `WARNING`, and the worker does not retry. A later event of the same kind that the handler handles resolves it: a payment event resolves the payment's errors, a refund event only that refund's.
 - **No `SECURITY DEFINER` needed.** Core's dispatch is a definer function owned by the migration role, so the handler already runs with its rights, whoever changed the payment. Set `search_path` and revoke `EXECUTE` from `PUBLIC`: nothing but core calls it.
 
-**Handler errors.** Admins read them in `payment_event_failures` (event, transaction, refund, entity, handler, SQLSTATE message and detail, `resolved_at`), and `/admin/payments` shows the latest unresolved one in the payment's Entity column ("Record not updated: ..."). Fix the handler, then repair the record by hand: events are not replayed.
+**Handler errors.** Admins read them in `payment_event_failures` (event, transaction, refund, entity, handler, SQLSTATE message and detail, `resolved_at`, and how each was resolved: `resolution` is `superseded` with `resolved_by_event`, or `dismissed` with `resolved_by` and `resolved_by_name`). `/admin/payments` shows the latest unresolved one in the payment's Entity column ("Record not updated: ..."), and a **Handler errors** link there lists every error the payment had, resolved ones included. Fix the handler, then repair the record by hand (events are not replayed) and dismiss the error, from that dialog or with `SELECT dismiss_payment_event_failure(<id>);` (admins only).
 
 **Failed refunds.** Three columns on `payment_transactions` describe the payment's newest refund (a later successful refund clears them):
 

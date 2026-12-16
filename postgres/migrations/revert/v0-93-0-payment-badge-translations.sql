@@ -67,7 +67,13 @@ USING (VALUES
   ('payment.badge.refund_error', 'fr', 'Le dernier remboursement a échoué : {{error}}'),
   ('payment.badge.refund_error', 'de', 'Die letzte Erstattung ist fehlgeschlagen: {{error}}'),
   ('payment.badge.refund_error', 'ar', 'فشل آخر استرداد: {{error}}'),
-  ('payment.badge.refund_error', 'ps', 'وروستۍ بیرته ورکړه ناکامه شوه: {{error}}')
+  ('payment.badge.refund_error', 'ps', 'وروستۍ بیرته ورکړه ناکامه شوه: {{error}}'),
+  ('a11y.handler_errors', 'en', 'Handler errors'),
+  ('a11y.handler_errors', 'es', 'Errores del controlador de eventos'),
+  ('a11y.handler_errors', 'fr', 'Erreurs du gestionnaire d’événements'),
+  ('a11y.handler_errors', 'de', 'Fehler des Ereignis-Handlers'),
+  ('a11y.handler_errors', 'ar', 'أخطاء معالج الأحداث'),
+  ('a11y.handler_errors', 'ps', 'د پېښو د سمبالوونکي تېروتنې')
 ) AS seeded(source_key, locale, translated_text)
 WHERE t.source_type = 'ui'
   AND t.source_key = seeded.source_key

@@ -12,6 +12,7 @@
 BEGIN;
 
 -- 6. Failed refund email
+DROP TRIGGER refund_failed_notification_on_insert ON payments.refunds;
 DROP TRIGGER refund_failed_notification ON payments.refunds;
 DROP FUNCTION payments.notify_refund_failed();
 DELETE FROM metadata.notifications WHERE template_name = 'payment_refund_failed';
@@ -78,6 +79,7 @@ DROP FUNCTION payments.transaction_entity_event();
 DROP FUNCTION payments.build_entity_event(TEXT, UUID, UUID);
 
 -- 3. Dispatch
+DROP FUNCTION public.dismiss_payment_event_failure(BIGINT);
 DROP FUNCTION payments.dispatch_entity_event(JSONB);
 
 -- 2. Failure log

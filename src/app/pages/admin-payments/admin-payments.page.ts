@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Component, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, signal, computed, effect, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -83,6 +83,25 @@ interface RefundDetail {
   payment_amount: number;
   payment_description: string;
   provider_payment_id: string | null;  // pi_* from parent transaction
+}
+
+/**
+ * A payment event handler error from the admin-only payment_event_failures view (v0.93.0).
+ * Resolved rows stay, so the page can explain an error staff saw earlier.
+ */
+export interface HandlerFailure {
+  id: number;
+  event: string;
+  transaction_id: string;
+  refund_id: string | null;
+  handler: string;
+  error_message: string;
+  error_detail: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  resolution: 'superseded' | 'dismissed' | null;
+  resolved_by_event: string | null;
+  resolved_by_name: string | null;
 }
 
 /**
@@ -159,6 +178,15 @@ export class AdminPaymentsPage {
   refundHistory = signal<RefundDetail[]>([]);
   refundHistoryLoading = signal(false);
 
+  // Handler error history (admins only; payment_event_failures returns no rows to anyone else)
+  handlerErrorPaymentIds = signal<ReadonlySet<string>>(new Set());
+  showHandlerErrorsModal = signal(false);
+  handlerErrorsPayment = signal<PaymentTransaction | null>(null);
+  handlerErrors = signal<HandlerFailure[]>([]);
+  handlerErrorsLoading = signal(false);
+  handlerErrorsError = signal<string | undefined>(undefined);
+  dismissingFailureId = signal<number | null>(null);
+
   // Load payments data. The first load waits for the permissions, so a page opened before they arrive
   // does not report a missing permission (issue #148).
   private permissionsReady$ = this.auth.permissionsLoaded()
@@ -209,6 +237,26 @@ export class AdminPaymentsPage {
     ),
     { initialValue: [] }
   );
+
+  // Which payments on this page have handler errors, resolved or not, so the history stays reachable
+  // after a later event or an admin resolves the error. One request per page, admins only.
+  private handlerErrorIdsLoad = effect((onCleanup) => {
+    const ids = this.payments().map(p => p.id);
+    if (ids.length === 0 || !this.auth.isAdmin()) {
+      this.handlerErrorPaymentIds.set(new Set());
+      return;
+    }
+    const sub = untracked(() => this.http.get<Pick<HandlerFailure, 'transaction_id'>[]>(
+      `${getPostgrestUrl()}payment_event_failures?select=transaction_id&transaction_id=in.(${ids.join(',')})`
+    ).subscribe({
+      next: rows => this.handlerErrorPaymentIds.set(new Set(rows.map(r => r.transaction_id))),
+      error: err => {
+        console.error('Error loading handler errors:', err);
+        this.handlerErrorPaymentIds.set(new Set());
+      }
+    }));
+    onCleanup(() => sub.unsubscribe());
+  });
 
   // Computed values for pagination
   totalPages = computed(() => Math.ceil(this.totalCount() / this.pageSize()));
@@ -610,6 +658,67 @@ export class AdminPaymentsPage {
         this.refundHistoryLoading.set(false);
       }
     });
+  }
+
+  /**
+   * Open the handler error history for a payment: every error, with how each was resolved
+   */
+  openHandlerErrorsModal(payment: PaymentTransaction) {
+    this.handlerErrorsPayment.set(payment);
+    this.handlerErrorsError.set(undefined);
+    this.showHandlerErrorsModal.set(true);
+    this.loadHandlerErrors(payment.id);
+  }
+
+  private loadHandlerErrors(paymentId: string) {
+    this.handlerErrors.set([]);
+    this.handlerErrorsLoading.set(true);
+    this.http.get<HandlerFailure[]>(
+      `${getPostgrestUrl()}payment_event_failures?transaction_id=eq.${paymentId}&order=created_at.desc,id.desc`
+    ).subscribe({
+      next: failures => {
+        this.handlerErrors.set(failures);
+        this.handlerErrorsLoading.set(false);
+      },
+      error: err => {
+        console.error('Error loading handler errors:', err);
+        this.handlerErrorsError.set('Failed to load handler errors');
+        this.handlerErrorsLoading.set(false);
+      }
+    });
+  }
+
+  /**
+   * Mark an unresolved handler error dismissed after the record was repaired by hand
+   */
+  dismissHandlerError(failure: HandlerFailure) {
+    const payment = this.handlerErrorsPayment();
+    if (!payment || this.dismissingFailureId() !== null) return;
+    this.dismissingFailureId.set(failure.id);
+    this.handlerErrorsError.set(undefined);
+    this.http.post(
+      `${getPostgrestUrl()}rpc/dismiss_payment_event_failure`,
+      { p_failure_id: failure.id }
+    ).subscribe({
+      next: () => {
+        this.dismissingFailureId.set(null);
+        this.loadHandlerErrors(payment.id);
+        // entity_event_error on the payment row clears once nothing is unresolved
+        this.reloadTrigger.next();
+      },
+      error: err => {
+        this.dismissingFailureId.set(null);
+        this.handlerErrorsError.set(err.error?.message || 'Failed to dismiss the handler error');
+        console.error('Dismiss handler error failed:', err);
+      }
+    });
+  }
+
+  closeHandlerErrorsModal() {
+    this.showHandlerErrorsModal.set(false);
+    this.handlerErrorsPayment.set(null);
+    this.handlerErrors.set([]);
+    this.handlerErrorsError.set(undefined);
   }
 
   /**

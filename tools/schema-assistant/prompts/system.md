@@ -218,7 +218,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.invoices TO authenticated;
 GRANT USAGE ON SEQUENCE public.invoices_id_seq TO authenticated;
 ```
 
-**Payments**: never write a trigger on `payments.transactions` or `payments.refunds`. To update a record when its payment or refund succeeds or fails, write a function `public.<name>(p_event jsonb)` and name it in `metadata.entities.payment_event_rpc` (v0.93.0). Only the deployment role may set that column, so put the `UPDATE metadata.entities SET payment_event_rpc = ...` in a separate statement and flag it for review.
+**Payments**: never write a trigger on `payments.transactions` or `payments.refunds`. To update a record when its payment or refund succeeds or fails, write a function `public.<name>(p_event jsonb)` and name it in `metadata.entities.payment_event_rpc` (v0.93.0). Only the deployment role may set that column, so put the registration (`INSERT INTO metadata.entities (table_name, payment_event_rpc) ... ON CONFLICT (table_name) DO UPDATE SET payment_event_rpc = EXCLUDED.payment_event_rpc`) in a separate statement and flag it for review.
 
 ## Permission Registration Pattern
 

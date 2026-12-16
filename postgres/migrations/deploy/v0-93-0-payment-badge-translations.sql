@@ -3,7 +3,7 @@
 --
 -- v0.93.0 -- Translate the payment badge: its status labels, the "Refund failed" marker added with
 -- payment events, and the refund breakdown and error its toggletip shows (the breakdown was a
--- hover-only English tooltip). Seeds the six core locales (en for get_translation_defaults(), plus
+-- hover-only English tooltip), and the label of the admin payments page's handler errors dialog. Seeds the six core locales (en for get_translation_defaults(), plus
 -- es/fr/de/ar/ps). Instance-agnostic UI strings only: no schema change, no instance content.
 
 BEGIN;
@@ -68,7 +68,13 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'payment.badge.refund_error', 'fr', 'Le dernier remboursement a échoué : {{error}}'),
 ('ui', 'payment.badge.refund_error', 'de', 'Die letzte Erstattung ist fehlgeschlagen: {{error}}'),
 ('ui', 'payment.badge.refund_error', 'ar', 'فشل آخر استرداد: {{error}}'),
-('ui', 'payment.badge.refund_error', 'ps', 'وروستۍ بیرته ورکړه ناکامه شوه: {{error}}')
+('ui', 'payment.badge.refund_error', 'ps', 'وروستۍ بیرته ورکړه ناکامه شوه: {{error}}'),
+('ui', 'a11y.handler_errors', 'en', 'Handler errors'),
+('ui', 'a11y.handler_errors', 'es', 'Errores del controlador de eventos'),
+('ui', 'a11y.handler_errors', 'fr', 'Erreurs du gestionnaire d’événements'),
+('ui', 'a11y.handler_errors', 'de', 'Fehler des Ereignis-Handlers'),
+('ui', 'a11y.handler_errors', 'ar', 'أخطاء معالج الأحداث'),
+('ui', 'a11y.handler_errors', 'ps', 'د پېښو د سمبالوونکي تېروتنې')
 ON CONFLICT DO NOTHING;
 
 COMMIT;

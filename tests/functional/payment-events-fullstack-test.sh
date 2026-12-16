@@ -17,6 +17,9 @@
 #      and refuses anonymous callers.
 #   4. The payment_refund_failed notification goes to the initiator only.
 #   5. Without a registered handler, no failure rows are written.
+#   6. dismiss_payment_event_failure refuses testmanager; testadmin dismisses a
+#      failure, which clears entity_event_error and keeps the row with who
+#      resolved it; a second dismissal is refused (400).
 #
 # Usage:
 #   ./tests/functional/payment-events-fullstack-test.sh
@@ -73,6 +76,12 @@ print(eval(sys.argv[2]))" "$BODY_FILE" "$3")"
   else
     echo "$code"
   fi
+}
+
+# post <token> <rpc> <json body> -> http status
+post() {
+  curl -s -o "$BODY_FILE" -w "%{http_code}" -X POST "$POSTGREST_URL/rpc/$2" \
+    -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "$3"
 }
 
 PREFIX="payment-events-fullstack-"
@@ -149,8 +158,26 @@ check "none to the payer" "0" \
 section "5. No handler, no failure rows"
 check "reservation_requests names no payment event handler" "" \
   "$(q "select coalesce(payment_event_rpc::text, '') from metadata.entities where table_name = 'reservation_requests'")"
-check "no failure rows for either payment" "0" \
+check "no failure rows for either payment before section 6 adds one" "0" \
   "$(q "select count(*) from payments.entity_event_failures where transaction_id in ('$PAY', '$OTHER')")"
+
+# -----------------------------------------------------------------------------
+section "6. Only an admin dismisses a handler error, and the history stays"
+# A failure row as dispatch records it (the payment's handler error); the cleanup's cascade removes it.
+FAILURE=$(q "insert into payments.entity_event_failures (event, transaction_id, entity_type, entity_id, handler, error_message)
+             values ('payment_succeeded', '$OTHER', 'reservation_requests', '0', 'fullstack_handler', 'fullstack refused') returning id")
+code=$(post "$MANAGER_TOKEN" dismiss_payment_event_failure "{\"p_failure_id\": $FAILURE}")
+check "testmanager is refused" "refused" "$( [ "$code" = 401 ] || [ "$code" = 403 ] && echo refused || echo "$code")"
+check "testadmin reads entity_event_error while it is unresolved" "200 fullstack refused" \
+  "$(get "$ADMIN_TOKEN" "payment_transactions?id=eq.$OTHER&select=entity_event_error" "rows[0]['entity_event_error']")"
+code=$(post "$ADMIN_TOKEN" dismiss_payment_event_failure "{\"p_failure_id\": $FAILURE}")
+check "testadmin dismisses it" "ok" "$( [ "$code" = 200 ] || [ "$code" = 204 ] && echo ok || echo "$code")"
+check "the history records the dismissal and who made it" "200 dismissed|True|True" \
+  "$(get "$ADMIN_TOKEN" "payment_event_failures?id=eq.$FAILURE&select=resolution,resolved_by,resolved_at" \
+     "'|'.join([rows[0]['resolution'], str(rows[0]['resolved_by'] == '$ADMIN_ID'), str(rows[0]['resolved_at'] is not None)])")"
+check "entity_event_error clears" "200 None" \
+  "$(get "$ADMIN_TOKEN" "payment_transactions?id=eq.$OTHER&select=entity_event_error" "rows[0]['entity_event_error']")"
+check "dismissing it again is refused" "400" "$(post "$ADMIN_TOKEN" dismiss_payment_event_failure "{\"p_failure_id\": $FAILURE}")"
 
 cleanup
 
