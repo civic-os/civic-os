@@ -234,7 +234,7 @@ docker-compose up -d --build  # PostgREST auto-fetches JWKS from Keycloak
 - **Schema Decisions (ADR)** (architecture rationale)
 - **Full-text search** (staff members and incident reports)
 - **Custom dashboards** (Staff Portal personal view, Admin Overview)
-- **Dimensions** (v0.86.0: `sites` is the registered `site` dimension, so every `site_id` is a tree select with a default site and sites are retired, not deleted; `21_sites_dimension.sql`)
+- **Dimensions** (v0.86.0: `sites` is the registered `site` dimension, so every `site_id` is a tree select with a default site and sites are retired, not deleted; `21_sites_dimension.sql`; v0.94.0 exempts a task's Assigned to Site from the default fill, `22_staff_task_assigned_site_unfilled.sql`)
 - Auto-generated document checklists per staff member based on role
 - Denormalized fields with trigger-based sync
 
