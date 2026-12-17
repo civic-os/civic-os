@@ -183,6 +183,8 @@ SELECT register_dimension('program', 'Program', 'public', 'programs',
 
 FK columns to a dimension are `BIGINT` (`program_id BIGINT REFERENCES public.programs(id)`), indexed like any FK. Siblings sort by a `sort_order` column when the table has one, else by label; `p_sort_column := 'rank'` on `register_dimension()` names another column.
 
+When an empty FK to a dimension means "unassigned" (an optional secondary program, a site on a record assigned some other way), keep the column nullable and exempt it from the default fill: `SELECT set_dimension_fill_exempt('program', 'public', 'enrollments', 'secondary_program_id');` (before or after registration; re-registration keeps it).
+
 ## RLS Policy Pattern (4 policies per table)
 
 ```sql
