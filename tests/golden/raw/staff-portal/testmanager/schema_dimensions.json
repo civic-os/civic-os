@@ -5,6 +5,7 @@
     "dimension_key": "site",
     "display_name": "Site",
     "external_id_column": null,
+    "fill_exempt_columns": [],
     "hide_when_single": true,
     "key_column": "id",
     "label_column": "display_name",
