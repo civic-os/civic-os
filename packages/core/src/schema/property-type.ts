@@ -36,6 +36,21 @@ export function dimensionFor<D extends DimensionTarget>(
 }
 
 /**
+ * Whether a dimension's default fill skips this property's column (v0.94.0): `schema_dimensions.fill_exempt_columns`
+ * names it as `schema.table.column`. An empty value in an exempt column means unassigned, so a form leaves it
+ * empty and visible instead of preselecting the default or hiding a single-row dimension. False when the registry
+ * row predates v0.94.0.
+ *
+ * @consumer app
+ */
+export function isFillExempt(
+  dimension: Pick<SchemaDimension, 'fill_exempt_columns'>,
+  prop: Pick<SchemaEntityProperty, 'table_schema' | 'table_name' | 'column_name'>,
+): boolean {
+  return !!dimension.fill_exempt_columns?.includes(`${prop.table_schema}.${prop.table_name}.${prop.column_name}`);
+}
+
+/**
  * Determine the {@link EntityPropertyType} of a raw `schema_properties` row from its
  * PostgreSQL type and metadata. Pure: the caller assigns the result to `prop.type`.
  *

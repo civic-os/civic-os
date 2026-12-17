@@ -2573,6 +2573,27 @@ describe('EditPropertyComponent', () => {
             expect(component.dimensionDisabledIds().size).toBe(0);
         });
 
+        it('leaves an exempt column empty: no default preselected (v0.94.0)', () => {
+            const exempt = dim({ default_value_id: 2, hide_when_single: false, fill_exempt_columns: ['public.enrollments.program_id'] });
+            expect(setup(exempt).value).toBeNull();
+            expect(component.dimensionOptions()).toHaveLength(4);
+        });
+
+        it('keeps an exempt column visible and empty with a single active row and hide_when_single (v0.94.0)', () => {
+            const control = setup(dim({ fill_exempt_columns: ['public.enrollments.program_id'] }), [rows[0], rows[3]]);
+            expect(component.hideSingleDimension()).toBe(false);
+            expect(control.value).toBeNull();
+            expect(fixture.debugElement.query(By.css('app-tree-select'))).toBeTruthy();
+        });
+
+        it('keeps an existing value in an exempt column', () => {
+            expect(setup(dim({ default_value_id: 2, fill_exempt_columns: ['public.enrollments.program_id'] }), rows, 3).value).toBe(3);
+        });
+
+        it('still fills a column when another column of the dimension is exempt', () => {
+            expect(setup(dim({ default_value_id: 2, hide_when_single: false, fill_exempt_columns: ['public.notes.program_id'] })).value).toBe(2);
+        });
+
         it('renders an empty select when the dimension is not registered', () => {
             setup(undefined, []);
             expect(component.dimensionOptions()).toEqual([]);

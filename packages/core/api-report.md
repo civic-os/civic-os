@@ -2163,6 +2163,14 @@ Kind: function. Consumer: app.
 function inverseRelationships(props: readonly SchemaEntityProperty[], tables: readonly SchemaEntityTable[] | undefined, targetTable: string, excludeTables?: ReadonlySet<string>): InverseRelationshipMeta[];
 ```
 
+### `isFillExempt`
+
+Kind: function. Consumer: app.
+
+```ts
+function isFillExempt(dimension: Pick<SchemaDimension, 'fill_exempt_columns'>, prop: Pick<SchemaEntityProperty, 'table_schema' | 'table_name' | 'column_name'>): boolean;
+```
+
 ### `isProperty`
 
 Kind: function. Consumer: app.
@@ -3667,6 +3675,7 @@ interface SchemaDimension {
   sort_order: number;
   sort_column?: string | null | undefined;
   missing_columns?: ReadonlyArray<string> | null | undefined;
+  fill_exempt_columns?: ReadonlyArray<string> | null | undefined;
 }
 ```
 

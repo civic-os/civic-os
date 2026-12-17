@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { EntityPropertyType } from '../model/index.js';
 import type { SchemaEntityProperty } from '../model/index.js';
-import { dimensionFor, getPropertyType } from './property-type.js';
+import { dimensionFor, getPropertyType, isFillExempt } from './property-type.js';
 import { isSystemType } from './system-types.js';
 import {
   propertyToSelectString,
@@ -303,5 +303,26 @@ describe('Dimension detection (v0.86.0)', () => {
     expect(getPropertyType(fk(), [renamed])).toBe(T.ForeignKeyName);
     expect(dimensionFor(fk(), [{ ...programs, missing_columns: [] }])).toEqual({ ...programs, missing_columns: [] });
     expect(dimensionFor(fk(), [{ ...programs, missing_columns: null }])).toEqual({ ...programs, missing_columns: null });
+  });
+});
+
+describe('isFillExempt', () => {
+  const col = { table_schema: 'public', table_name: 'tasks', column_name: 'site_id' };
+
+  it('is true when the registry names the column as schema.table.column (v0.94.0)', () => {
+    expect(isFillExempt({ fill_exempt_columns: ['public.notes.site_id', 'public.tasks.site_id'] }, col)).toBe(true);
+  });
+
+  it('is false for another column, table or schema of the same name', () => {
+    const exempt = { fill_exempt_columns: ['public.tasks.site_id'] };
+    expect(isFillExempt(exempt, { ...col, column_name: 'other_site_id' })).toBe(false);
+    expect(isFillExempt(exempt, { ...col, table_name: 'notes' })).toBe(false);
+    expect(isFillExempt(exempt, { ...col, table_schema: 'x' })).toBe(false);
+  });
+
+  it('is false when the registry row lists none or predates v0.94.0', () => {
+    expect(isFillExempt({ fill_exempt_columns: [] }, col)).toBe(false);
+    expect(isFillExempt({ fill_exempt_columns: null }, col)).toBe(false);
+    expect(isFillExempt({}, col)).toBe(false);
   });
 });
