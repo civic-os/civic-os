@@ -5669,7 +5669,7 @@ Other parameters: `p_sort_column` (sibling order, see below), `p_key_column` (de
 |---|---|---|
 | `dimension_delete_guard`, `dimension_truncate_guard` | The dimension table | Refuses every `DELETE` and `TRUNCATE` (`23514`, constraint `dimension_row_delete`, with a friendly message). Set the active column to false instead |
 | `tree_parent_guard` | The dimension table, when it has a parent column | Refuses a parent change that would create a cycle (see below). Registration refuses a table that already holds a cycle and names the rows |
-| `dimension_default_<column>` | Every table with a single-column FK to the dimension, except the table's own parent column | On `INSERT`, fills a `NULL` value with the default, unless the default row is retired. Never on `UPDATE`; an explicit value (or a column `DEFAULT`) is kept. Runs before `NOT NULL` checks, so a required column can be left out |
+| `dimension_default_<column>` | Every table with a single-column FK to the dimension, except the table's own parent column and exempt columns (v0.94.0, see below) | On `INSERT`, fills a `NULL` value with the default, unless the default row is retired. Never on `UPDATE`; an explicit value (or a column `DEFAULT`) is kept. Runs before `NOT NULL` checks, so a required column can be left out |
 
 **Existing data.** Registration changes no rows. A record whose FK is already empty stays empty: the fill trigger acts only on later inserts. `DELETE` grants on the dimension table stay, but the guard refuses every delete. A hierarchical table that already holds a parent cycle is refused (`23514`) with the rows named; fix them and register again.
 
@@ -5687,12 +5687,29 @@ SELECT register_dimension('program', 'Program', 'public', 'programs',
 
 **Changing the default:** `set_dimension_default(p_dimension_key, p_value_id)` (admin JWT or the deployment role). `NULL` clears it. An unregistered key or a retired row is `22023`, a missing row `23503`. A default that is retired later is skipped, not cleared, and returns when the row is reactivated.
 
+**Columns where empty means unassigned (v0.94.0).** Some foreign keys to a dimension must stay empty unless someone picks a value: an "assigned to site" column whose empty value means the record is assigned some other way, or a secondary program that most records do not have. The default fill would put the default there. Exempt the column:
+
+```sql
+SELECT set_dimension_fill_exempt('site', 'public', 'staff_tasks', 'assigned_to_site_id');
+-- p_exempt := false clears the exemption and puts the fill back
+SELECT set_dimension_fill_exempt('site', 'public', 'staff_tasks', 'assigned_to_site_id', false);
+```
+
+- **What it changes:** the column's `dimension_default_<column>` trigger is dropped, and forms leave the field empty and visible (no default preselected, never hidden by `hide_when_single`). Other columns that reference the dimension keep their fill, and the delete guard is unchanged.
+- **Order does not matter.** An exemption may be set before the dimension is registered (`register_dimension()` then never adds the trigger) or after (the trigger is dropped at once). Re-registration keeps it. Clearing it puts the trigger back only when the dimension is registered and the column is still a single-column foreign key to the dimension's key; otherwise re-register.
+- **Nullable columns only.** A `NOT NULL` column is refused (`22023`): an insert without a value would fail. If a column is made `NOT NULL` after its exemption, registration keeps its fill and raises a `NOTICE` naming the exemption, so a stale mark never breaks an install.
+- **Who may call it:** an admin JWT or the deployment role (`42501` otherwise); over the API, only tables in `public`. A malformed key, a column that does not exist, or (once the dimension is registered) a column that is not a foreign key to it is `22023`.
+- **Reading it back:** `schema_dimensions.fill_exempt_columns` lists the exempt columns as `schema.table.column`; core's `isFillExempt(dimension, property)` checks one. An instance whose clients predate v0.94.0 still gets the server-side behavior; only the form preselects the default.
+- **Reports:** records with an empty exempt column belong to no value of the dimension. Group them on purpose, for example `COALESCE(s.display_name, 'Unassigned')` over a `LEFT JOIN`, rather than letting an inner join drop them.
+
+Working example: `examples/staff-portal/init-scripts/22_staff_task_assigned_site_unfilled.sql`. Without it, a staff task assigned to a person also got the default site, and one assigned to a role was sent to everyone at that site.
+
 **In forms (v0.86.0).** A column is the **Dimension** property type when it is a `BIGINT` foreign key to the key column of a registered table in `public`. A column configured as Status or Category (`status_entity_type`, `category_entity_type`) keeps that type, and an `INTEGER` foreign key to a dimension stays an ordinary foreign key. A Dimension column differs from a foreign key in these ways:
 
 - **Edit control:** a searchable tree select. Options are indented and named label first with their ancestors in parentheses, root first: "Shovels (Hand Tools › Digging & Soil)". Siblings follow the sort column. Typing filters by label and keeps the ancestors of matches visible.
 - **Retired rows** are not offered. A record that already points at one keeps it, shown marked "Inactive".
 - **A dimension table's own parent column** gets the same control, with the record and its descendants disabled.
-- **New records** start on the dimension's default when that row is active, so a required column validates. With `hide_when_single` (the default) and exactly one active row, the field is hidden and set to that row, unless the record already holds a different value.
+- **New records** start on the dimension's default when that row is active, so a required column validates. With `hide_when_single` (the default) and exactly one active row, the field is hidden and set to that row, unless the record already holds a different value. An exempt column (v0.94.0) does neither: it starts empty and stays visible.
 - **Detail** shows the value the same way, label first with its ancestors in parentheses. List pages and other views show the label alone.
 - **Ignored settings:** today the tree select is the only control. `fk_search_modal`, `options_source_rpc` and `depends_on_columns` on a Dimension column are ignored, and `register_dimension()` raises a `NOTICE` naming each referencing column that has one set. Issue #142 will honor `fk_search_modal` with a tree-aware search modal; without the flag the tree select stays. The tree select works well up to about 20 rows in a flat dimension and about 100 in a nested one; above that, set `fk_search_modal` once #142 ships.
 
@@ -5709,7 +5726,23 @@ Everything else (filters, sorting, import, export) works as for any foreign key.
 
 **Reading:** `public.schema_dimensions` lists the registry (any role), with `missing_columns` empty for a healthy registration. `dimension_subtree(p_dimension_key, p_value_id)` returns the value and all its descendants that the caller can read (RLS applies), bounded even if a cycle exists; an unregistered key is `22023`.
 
-Errors from `register_dimension()`: `42501` neither an admin JWT nor the deployment role, or a table outside `public` over the API; `22023` a malformed key, a table or column that does not qualify, or a retired default; `23505` the key is registered for another table, or the table under another key; `23503` the default row does not exist; `23514` an existing parent cycle.
+**Rolling a value up its tree (v0.94.0):** `dimension_ancestors(p_dimension_key, p_value_id)` is the upward counterpart. It returns the value and each ancestor up to the root, nearest first, as `value_id`, `distance` (0 for the value itself) and `parent_id`. Retired values are included, since a retired parent is still where its children roll up to. A flat dimension returns the value alone; a missing value returns no rows; an unregistered key is `22023`. It runs with the caller's rights, so RLS on the dimension table applies: the walk stops at the first parent the caller cannot read, and the last row then has a non-`NULL` `parent_id`. A complete path ends with `parent_id` `NULL`.
+
+```sql
+-- Enrollments counted at every level of the program tree
+WITH used AS (SELECT DISTINCT program_id FROM enrollments WHERE program_id IS NOT NULL),
+     rollup AS (SELECT u.program_id, a.value_id AS ancestor_id
+                FROM used u CROSS JOIN LATERAL dimension_ancestors('program', u.program_id) a)
+SELECT p.display_name, count(*) AS enrollments
+FROM enrollments e
+JOIN rollup r ON r.program_id = e.program_id
+JOIN programs p ON p.id = r.ancestor_id
+GROUP BY p.display_name;
+```
+
+Each call costs about 1.3 ms (measured on a three-level tree, mostly planning the recursive query), so call it once per distinct value, as above, and join the result back, rather than once per fact row. There is no set-based variant yet.
+
+Errors from `register_dimension()` (`set_dimension_fill_exempt()` uses the same codes, listed above): `42501` neither an admin JWT nor the deployment role, or a table outside `public` over the API; `22023` a malformed key, a table or column that does not qualify, or a retired default; `23505` the key is registered for another table, or the table under another key; `23503` the default row does not exist; `23514` an existing parent cycle.
 
 Working examples: `examples/staff-portal/init-scripts/21_sites_dimension.sql` registers the staff portal's `sites` as a flat `site` dimension with a default; `examples/neighborhood-hub/init-scripts/48_neh_tool_category_dimension.sql` turns tool categories into a nested `tool_category` dimension, converting the referencing `INT` column to `BIGINT` and moving values out of the Category system. A dimension's table is an ordinary table: registering it adds no RLS, so give it the policies your other tables have (`49_neh_tool_categories_rls.sql` does this for the example's table, which 48 left with grants only).
 
