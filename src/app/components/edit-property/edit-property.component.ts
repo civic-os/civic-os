@@ -42,7 +42,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 import { HelpToggletipComponent } from '../help-toggletip/help-toggletip.component';
 import { TreeSelectComponent, TreeSelectOption } from '../tree-select/tree-select.component';
 import { DimensionService } from '../../services/dimension.service';
-import { buildTree } from '@civic-os/core';
+import { buildTree, isFillExempt } from '@civic-os/core';
 import { switchMap } from 'rxjs/operators';
 
 @Component({
@@ -197,7 +197,8 @@ export class EditPropertyComponent {
   /**
    * Loads a Dimension's registry row and rows. On an empty control (a new record) the dimension's active
    * default is preselected, so a required column validates and the user sees the value the server would
-   * fill. With hide_when_single and exactly one active row, the field is hidden and set to that row.
+   * fill. With hide_when_single and exactly one active row, the field is hidden and set to that row. A column
+   * the default fill skips (v0.94.0) does neither: empty means unassigned, so it stays empty and visible.
    */
   private loadDimension(prop: SchemaEntityProperty): void {
     this.dimensions.getDimensionFor(prop).pipe(
@@ -208,7 +209,7 @@ export class EditPropertyComponent {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(({ dim, rows }) => {
       this.dimensionOptions.set(rows);
-      if (!dim) return;
+      if (!dim || isFillExempt(dim, prop)) return;
       const control = this.form().get(prop.column_name);
       const empty = control?.value === null || control?.value === undefined || control?.value === '';
       const active = rows.filter(r => r.active);

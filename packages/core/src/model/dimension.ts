@@ -39,4 +39,10 @@ export interface SchemaDimension {
    * {@link dimensionFor}. Optional so registry rows from earlier instances still type-check.
    */
   missing_columns?: readonly string[] | null;
+  /**
+   * Foreign key columns the default fill skips, as `schema.table.column` (v0.94.0): an empty value there means
+   * unassigned, so forms preselect no default and never hide the control. Optional so registry rows from
+   * earlier instances still type-check. See {@link isFillExempt}.
+   */
+  fill_exempt_columns?: readonly string[] | null;
 }

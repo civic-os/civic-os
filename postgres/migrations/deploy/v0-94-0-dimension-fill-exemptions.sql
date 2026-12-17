@@ -520,7 +520,7 @@ FROM metadata.dimensions d
 ORDER BY d.sort_order, d.dimension_key;
 
 COMMENT ON VIEW public.schema_dimensions IS
-    'Registered dimensions for clients: table, column roles, default value, hide_when_single, sort column, and missing_columns (registry columns the table no longer has; clients treat such a dimension as unregistered). and fill_exempt_columns (schema.table.column names the default fill skips; clients preselect no default there). Added in v0.85.0; missing_columns since v0.86.1; fill_exempt_columns since v0.94.0.';
+    'Registered dimensions for clients: table, column roles, default value, hide_when_single, sort column, and missing_columns (registry columns the table no longer has; clients treat such a dimension as unregistered), and fill_exempt_columns (schema.table.column names the default fill skips; clients preselect no default there). Added in v0.85.0; missing_columns since v0.86.1; fill_exempt_columns since v0.94.0.';
 
 GRANT SELECT ON public.schema_dimensions TO web_anon, authenticated;
 
