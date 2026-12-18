@@ -149,7 +149,11 @@ objects_present() {
 
 reason() { q "SELECT coalesce(c.category_key, '') FROM metadata.files f LEFT JOIN metadata.categories c ON c.id = f.deleted_reason_id WHERE f.id = '$1'"; }
 run_job() { q "SELECT public.run_consent_evidence_retention()"; }
-tick() { compose run --rm --no-deps "$WORKER_SERVICE" ./consolidated-worker file-reconcile > "$TMP/tick.log" 2>&1; }
+tick() {
+  compose run --rm --no-deps "$WORKER_SERVICE" ./consolidated-worker file-reconcile > "$TMP/tick.log" 2>&1 && return 0
+  echo "  tick failed; its last output:"; tail -n 20 "$TMP/tick.log" | sed 's/^/    /'
+  return 1
+}
 
 ADMIN=$(get_token testadmin)
 [ -z "$ADMIN" ] && { echo "No token from $KEYCLOAK_URL"; exit 1; }
