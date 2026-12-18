@@ -154,7 +154,7 @@ DELETE FROM public.rl_bad WHERE email = 'x@example.test';
 ALTER TABLE public.rl_bad ALTER COLUMN user_req DROP NOT NULL;
 UPDATE metadata.user_profile_extensions SET link_email_column = 'email' WHERE table_name = 'rl_bad';
 
--- Installed: index and both triggers, sorted after instance triggers.
+-- Installed: index, both link triggers and the invitation cancel trigger (v0.96.0), sorted after instance triggers.
 DO $$
 DECLARE v_triggers text[];
 BEGIN
@@ -162,7 +162,7 @@ BEGIN
   ASSERT to_regclass('public.rl_clients_record_link_email') IS NOT NULL, 'fixture index installed';
   SELECT array_agg(tgname::text ORDER BY tgname) INTO v_triggers FROM pg_trigger
   WHERE tgrelid = 'public.rl_bad'::regclass AND NOT tgisinternal;
-  ASSERT v_triggers = ARRAY['zz_civic_os_record_link', 'zz_civic_os_record_link_check'], 'triggers: ' || v_triggers::text;
+  ASSERT v_triggers = ARRAY['zz_civic_os_record_invite_cancel', 'zz_civic_os_record_link', 'zz_civic_os_record_link_check'], 'triggers: ' || v_triggers::text;
 END $$;
 
 -- Cleared: objects gone. Set again, then deleted: gone.

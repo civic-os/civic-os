@@ -49,7 +49,7 @@ CREATE TABLE public.ri_people (
   id BIGSERIAL PRIMARY KEY,
   first_name TEXT,
   last_name TEXT,
-  email TEXT,
+  email email_address,
   user_id UUID UNIQUE REFERENCES metadata.civic_os_users(id),
   phone_count INT NOT NULL DEFAULT 0
 );
@@ -132,11 +132,11 @@ run_section() {  # $1 = label; SQL on stdin follows the fixture
 echo -e "${BOLD}1. Invite (rolled back)${NC}"
 # -----------------------------------------------------------------------------
 run_section "no account: one email job, hash stored, never the token" <<'SQL'
-INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Nina', 'Nobody', 'Nina@Example.test ');
+INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Nina', 'Nobody', 'Nina@Example.test');
 DO $$
 DECLARE r jsonb; v_inv metadata.record_invitations; v_job metadata.river_job; v_token text;
 BEGIN
-  r := pg_temp.invite('Nina@Example.test ');
+  r := pg_temp.invite('Nina@Example.test');
   ASSERT r->>'status' = 'sent' AND (r->>'success')::boolean, 'sent: ' || r::text;
   ASSERT r->>'message' = 'Invitation sent.', 'message: ' || r::text;
   SELECT * INTO v_inv FROM metadata.record_invitations WHERE table_name = 'ri_people';
@@ -146,7 +146,7 @@ BEGIN
   SELECT * INTO v_job FROM metadata.river_job WHERE id = v_inv.job_id;
   ASSERT v_job.kind = 'send_email' AND v_job.queue = 'notifications', 'job kind and queue';
   ASSERT v_job.args->>'template_name' = 'record_invitation', 'template';
-  ASSERT v_job.args->'to'->>0 = 'Nina@Example.test', 'recipient is the record address, trimmed: ' || (v_job.args->'to')::text;
+  ASSERT v_job.args->'to'->>0 = 'Nina@Example.test', 'recipient is the record address as written: ' || (v_job.args->'to')::text;
   ASSERT v_job.args->'entity_data'->>'first_name' = 'Nina', 'first name for the email';
   ASSERT v_job.args->'entity_data'->>'inviter_name' = 'Ri A.', 'inviter name for the email (public short form)';
   v_token := v_job.args->'entity_data'->>'token';
@@ -214,7 +214,7 @@ SQL
 run_section "linked and address-less records refused; resend rotates the token" <<'SQL'
 SELECT pg_temp.provision('00000000-0000-4000-8000-0000000000d1', 'dee@example.test', 'Dee D');
 INSERT INTO public.ri_people (first_name, last_name, email, user_id) VALUES ('Dee', 'D', 'dee.linked@example.test', '00000000-0000-4000-8000-0000000000d1');
-INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('No', 'Mail', NULL), ('Blank', 'Mail', '  ');
+INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('No', 'Mail', NULL);
 INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Fox', 'F', 'fox@example.test');
 DO $$
 DECLARE r jsonb; v_old text; v_new text; v_inv metadata.record_invitations;
@@ -223,8 +223,6 @@ BEGIN
   ASSERT r->>'status' = 'already_linked', 'linked: ' || r::text;
   r := public.invite_record_person('ri_people', (SELECT id::text FROM public.ri_people WHERE first_name = 'No'));
   ASSERT r->>'status' = 'no_email', 'NULL email: ' || r::text;
-  r := public.invite_record_person('ri_people', (SELECT id::text FROM public.ri_people WHERE first_name = 'Blank'));
-  ASSERT r->>'status' = 'no_email', 'blank email: ' || r::text;
 
   PERFORM pg_temp.invite('fox@example.test');
   v_old := pg_temp.token_for('fox@example.test');
@@ -331,8 +329,8 @@ DECLARE r jsonb; v_chg text := pg_temp.token_for('chg@example.test'); v_lnk text
   v_del text := pg_temp.token_for('del@example.test'); v_del_id text := pg_temp.rid('del@example.test');
 BEGIN
   UPDATE public.ri_people SET phone_count = 3, first_name = 'Other' WHERE email = 'oth@example.test';
-  UPDATE public.ri_people SET email = ' OTH@example.test' WHERE email = 'oth@example.test';
-  ASSERT pg_temp.inv_status(' OTH@example.test') = 'sent', 'unrelated and case-only changes keep it open';
+  UPDATE public.ri_people SET email = 'OTH@example.test' WHERE email = 'oth@example.test';
+  ASSERT pg_temp.inv_status('OTH@example.test') = 'sent', 'unrelated and case-only changes keep it open';
 
   UPDATE public.ri_people SET email = 'chg2@example.test' WHERE email = 'chg@example.test';
   ASSERT pg_temp.inv_status('chg2@example.test') = 'canceled', 'address change cancels';
