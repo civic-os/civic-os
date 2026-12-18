@@ -439,6 +439,7 @@ BEGIN
             'entity_id', p_record_id,
             'entity_data', jsonb_build_object(
               'token', v_token,
+              'email', btrim(v_row->>v_ext.link_email_column),
               'first_name', COALESCE(btrim(v_row->>v_ext.link_first_name_column), ''),
               'inviter_name', COALESCE(v_inviter, ''),
               'expires_on', to_char(v_expires, 'YYYY-MM-DD')),
@@ -915,7 +916,7 @@ VALUES (
     <p style="margin: 24px 0;">
         <a href="{{.Metadata.site_url}}/invite/{{.Entity.token}}" style="background-color: #3B82F6; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Accept invitation</a>
     </p>
-    <p>Sign in or create an account with any email address. The link works once and expires on {{.Entity.expires_on}}.</p>
+    <p>This invitation was sent to {{.Entity.email}}. If you have an account with that address, sign in with it; if not, create one with it. You can also sign in with another address you already use. The link works once and expires on {{.Entity.expires_on}}.</p>
     <p style="color: #6b7280; font-size: 14px;">If you were not expecting this invitation, you can ignore this email.</p>
 </div>$html$,
   $text$You're invited to {{.Metadata.site_name}}
@@ -926,7 +927,7 @@ VALUES (
 
 Accept the invitation: {{.Metadata.site_url}}/invite/{{.Entity.token}}
 
-Sign in or create an account with any email address. The link works once and expires on {{.Entity.expires_on}}.
+This invitation was sent to {{.Entity.email}}. If you have an account with that address, sign in with it; if not, create one with it. You can also sign in with another address you already use. The link works once and expires on {{.Entity.expires_on}}.
 
 If you were not expecting this invitation, you can ignore this email.$text$,
   NULL
