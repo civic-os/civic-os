@@ -61,6 +61,16 @@ export const routes: Routes = [
         canActivate: [schemaVersionGuard, authGuard],
         data: { titleKey: 'profile.my_profile' }
     },
+    // Record invitation links (v0.96.0). Outside the completion guard: an
+    // invitee may be signing in to create the very record a required profile
+    // extension asks for. Signed-out visitors are offered sign-in here.
+    {
+        path: 'invite/:token',
+        loadComponent: () => import('./pages/invite/invite.page')
+            .then(m => m.InvitePage),
+        canActivate: [schemaVersionGuard],
+        data: { titleKey: 'invite.title' }
+    },
     // All other routes wrapped with profileCompletionGuard via canActivateChild
     {
         path: '',

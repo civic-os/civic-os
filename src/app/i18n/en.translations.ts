@@ -993,5 +993,24 @@ export const EN_TRANSLATIONS: Record<string, string> = {
   'record_links.error.record_link_account_taken': 'That account already has a record in this profile section.',
   'record_links.error.record_link_no_record': 'This record no longer exists.',
   'record_links.error.record_link_problem_closed': 'This problem was already resolved or dismissed.',
-  'a11y.record_links.dismiss': 'Dismiss the problem for {{email}}'
+  'a11y.record_links.dismiss': 'Dismiss the problem for {{email}}',
+
+  // Record invitation landing page (v0.96.0)
+  'invite.title': 'Your invitation',
+  'invite.intro': 'Sign in or create an account to accept this invitation.',
+  'invite.sign_in': 'Sign in',
+  'invite.register': 'Create an account',
+  'invite.working': 'Accepting your invitation…',
+  'invite.accepted': "You're all set. Your record is now linked to your account.",
+  'invite.go_profile': 'Go to my profile',
+  'invite.go_home': 'Go to the home page',
+  'invite.invalid': "This invitation link doesn't work. Ask the person who invited you to send a new one.",
+  'invite.already_used': 'This invitation has already been used.',
+  'invite.expired': 'This invitation has expired. Ask the person who invited you to send a new one.',
+  'invite.canceled': 'This invitation was canceled because the record changed. Ask the person who invited you to send a new one.',
+  'invite.not_found': 'The record for this invitation no longer exists.',
+  'invite.already_linked': 'The record for this invitation is already linked to an account.',
+  'invite.account_has_record': "Your account already has a record here, so it can't accept this invitation. Sign in with another account, or ask the person who invited you for help.",
+  'invite.error': "The invitation couldn't be accepted. Try again later.",
+  'invite.retry': 'Try again'
 };
