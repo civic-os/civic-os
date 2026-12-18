@@ -745,6 +745,91 @@ INSERT INTO metadata.dashboard_widgets (
 | X-axis labels missing | `labelColumn` doesn't match a column in the VIEW | Verify column names match exactly |
 | 404 from PostgREST | VIEW not granted to `web_anon`/`authenticated` | Add `GRANT SELECT ON your_view TO authenticated;` |
 
+## StatCardWidgetConfig
+
+**Version**: v0.99.0 (issue #279)
+**Registration key**: `stat_card`
+
+One number from a registered report: a large value, a label, its period, and optionally the change from an earlier period. The card reads the report registry (`schema_report_views`), never a VIEW name or column, so a report's VIEW can be renamed, split or reshaped and re-registered without editing a widget. See `docs/INTEGRATOR_GUIDE.md` (Reports) for writing and registering the VIEW.
+
+### Config Interface
+
+```typescript
+interface StatCardWidgetConfig {
+  report: string;                                    // report_key from register_report_view()
+  measure?: string;                                  // measure_key; default: the report's default_measure_key
+  bucket?: 'month' | 'quarter' | 'year' | 'fiscal_year';         // default: default_bucket_kind
+  period?: 'current' | 'previous' | 'last_complete'; // default: default_period
+  comparison?: 'none' | 'prior_period' | 'prior_year';            // default: default_comparison
+  pins?: Record<string, string | number | null>;     // axis_key → value; null = the all-values row
+  label?: string;                                    // default: the measure's display name
+}
+```
+
+`entity_key` is not used. Every key except `report` is optional; a card with `{ "report": "people_served" }` follows the report's defaults, so changing a default in the registry changes every card that does not override it.
+
+### SQL Example
+
+```sql
+INSERT INTO metadata.dashboard_widgets (dashboard_id, widget_type, config, sort_order, refresh_interval_seconds)
+VALUES (
+  5, 'stat_card',
+  jsonb_build_object(
+    'report', 'tool_borrowers',
+    'measure', 'borrowers',
+    'bucket', 'quarter',
+    'comparison', 'prior_period',
+    'pins', jsonb_build_object('category', 2),   -- the Hand Tools row; omit for all categories
+    'label', 'Hand tool borrowers this quarter'
+  ),
+  30, 300
+);
+```
+
+`label` is translated by `translate_widget_config()` (key `widget_config:dashboard.<id>.widget.<id>.label`) and listed at `/admin/translations`. The neighborhood-hub example's "NEH Lending Impact" dashboard (`init-scripts/50_neh_lending_report.sql`) has four cards.
+
+### How It Works
+
+1. **Plan** (core `planStatCard()`): finds the report, then the measure; applies the overrides (an unknown value falls back to the default with a console warning); and pins every grain column except the period column. The bucket kind column is pinned to the bucket. Each axis is pinned to the widget's `pins` value, else the axis's `default_pin`; a NULL pin selects the all-values row (`all_values_column = true`, or a NULL axis value when the axis has no such column). So the read returns one row per bucket.
+2. **Buckets**: `POST /rpc/report_periods` for the bucket kind over three years back from today (core `statCardWindow()`), which holds the current bucket, the one before it and either one's bucket a year earlier.
+3. **Read**: one `GET` on the report's VIEW (core `statCardQuery()`) selecting the period column, the measure column and its suppressed column, with the pins and `period_column=in.(…)` over those buckets. Two requests in all, with or without a comparison.
+4. **Pick** (core `pickStatCardCells()`): `current` is the bucket holding today, `previous` the one before it, `last_complete` the newest bucket that ended by today and has a row. The compared bucket is the one before (`prior_period`) or the one starting a year earlier (`prior_year`).
+5. **Compare** (core `compareStatCardCells()`): the change and percent change; the arrow's color follows the measure's `trend` (`up_is_good`, `down_is_good`, `neutral`). No comparison is shown when either cell is suppressed or empty.
+
+The VIEW's own RLS applies: an invoker VIEW counts only the rows the viewer can read.
+
+### Display
+
+| State | Shown |
+|-------|-------|
+| Value | Value in the measure's `format` (see below), `unit_label` after it, the label, the period ("December 2026", "Q4 2026", "FY 2026"), and a change badge ("↑ 12% vs. Q3 2026") whose screen-reader text is a sentence ("Up 12% from Q3 2026") |
+| Suppressed | "Too few to show" (the row's suppressed column is true); never the threshold |
+| Empty | "No data yet" (no row for the bucket, or a NULL value) |
+| Missing | "This measure is no longer in this report" when the report, the measure, or a registered column of the VIEW is gone; never a load error |
+| Error | "Failed to load this measure" |
+
+Formats: `number` up to two decimals; `money` two decimals, in that currency when `unit_label` is an ISO 4217 code (`USD`); `percent` takes a number of percent (42.5, not 0.425); `hours` up to one decimal, with the locale's hours unit when there is no `unit_label`. All use the current language's number and date formats.
+
+A `pins` key the report has no axis for is ignored with a console warning, and the card still shows. Fiscal years are named by the calendar year they start in, or "FY 2025–2026" when they span two.
+
+`refresh_interval_seconds` reloads the card in place, keeping the shown value until the new one arrives. A `reports` row in `schema_cache_versions` refetches the registry on the next navigation after any registration.
+
+### Not in this version
+
+- **Link to a filtered List page.** The card does not link to the records behind it; a report VIEW has no List page, and mapping a bucket and pins back to an entity's filters is not designed yet.
+- **Threshold colors.** The value is not colored by bands (for example, red below a target). Only the change badge is colored, by `trend`.
+- **Chart widgets reading the registry.** The chart widget still names its VIEW and columns (`entity_key`, `labelColumn`, `valueColumns`).
+
+### Troubleshooting
+
+| Problem | Cause | Fix |
+|---------|-------|-----|
+| "This measure is no longer in this report" | The report or measure key is not registered, or the VIEW lost a registered column (`schema_report_views.missing_columns`) | `SELECT report_key, missing_columns FROM schema_report_views;` then re-register the report |
+| "Too few to show" | The cell's count is below `report_min_cell_size` (default 5) | Expected; choose a larger bucket or the all-values row |
+| "No data yet" for a bucket with activity | The VIEW has no row for that bucket, or the viewer's RLS hides the rows | Check `GET /<view>?bucket_kind=eq.month&bucket_start=eq.2026-12-01` with the viewer's token |
+| A card ignores a pin | The `pins` key is not an `axis_key` of the report (console warning names it) | Use the `axis_key`, not the column name |
+| "No component registered for widget type: stat_card" | Frontend older than v0.99.0 | Upgrade the frontend |
+
 ## Widget Grid Layout
 
 Widgets use a 2-column grid system:

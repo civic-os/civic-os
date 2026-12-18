@@ -185,6 +185,8 @@ FK columns to a dimension are `BIGINT` (`program_id BIGINT REFERENCES public.pro
 
 When an empty FK to a dimension means "unassigned" (an optional secondary program, a site on a record assigned some other way), keep the column nullable and exempt it from the default fill: `SELECT set_dimension_fill_exempt('program', 'public', 'enrollments', 'secondary_program_id');` (before or after registration; re-registration keeps it).
 
+Do not generate report VIEWs or `register_report_view()` calls (v0.99.0): reports are written by report packs and integrators against `report_periods()`, `dimension_closure()` and `report_cell_suppressed()`, as `docs/INTEGRATOR_GUIDE.md` (Reports) describes. If the request asks for counts or totals on a dashboard, say so and leave it out of the schema.
+
 ## RLS Policy Pattern (4 policies per table)
 
 ```sql
