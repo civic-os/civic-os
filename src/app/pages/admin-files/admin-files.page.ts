@@ -86,7 +86,8 @@ export class AdminFilesPage implements OnInit, OnDestroy {
   private readonly apiUrl = getPostgrestUrl();
 
   // Permission
-  canViewFiles = this.auth.permission('files', 'read');
+  // Admins always pass: core creates the files permissions but grants them to no role (v0.80.2 rule).
+  canViewFiles = computed(() => this.auth.isAdmin() || this.auth.permission('files', 'read')());
 
   // Data + loading
   loading = signal(true);

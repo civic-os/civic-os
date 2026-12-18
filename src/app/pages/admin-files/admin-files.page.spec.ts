@@ -163,6 +163,20 @@ describe('AdminFilesPage', () => {
             const filesReq = httpMock.match(r => r.url.includes('files') && !r.url.includes('rpc'));
             filesReq.forEach(req => req.flush([]));
         });
+
+        it('should admit an admin without the files read permission', () => {
+            mockAuthService.hasPermission.mockReturnValue(false);
+            mockAuthService.isAdmin.mockReturnValue(true);
+            fixture = TestBed.createComponent(AdminFilesPage);
+            component = fixture.componentInstance;
+
+            expect(component.canViewFiles()).toBe(true);
+
+            const statsReq = httpMock.match(r => r.url.includes('rpc/get_file_storage_stats'));
+            statsReq.forEach(req => req.flush([{ total_count: 0, total_size_bytes: 0 }]));
+            const filesReq = httpMock.match(r => r.url.includes('files') && !r.url.includes('rpc'));
+            filesReq.forEach(req => req.flush([]));
+        });
     });
 
     describe('Entity Dropdown', () => {
