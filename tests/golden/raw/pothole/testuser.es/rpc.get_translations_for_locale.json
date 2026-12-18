@@ -890,6 +890,11 @@
     "translated_text": "Editar usuario"
   },
   {
+    "source_key": "a11y.enabled_for",
+    "source_type": "ui",
+    "translated_text": "Activada: {{entity}}"
+  },
+  {
     "source_key": "a11y.expand_menu_section",
     "source_type": "ui",
     "translated_text": "Expandir {{label}}"
@@ -2785,6 +2790,21 @@
     "translated_text": "Ver código fuente"
   },
   {
+    "source_key": "entity.unavailable_message",
+    "source_type": "ui",
+    "translated_text": "Esta página no está disponible. Puede que esté desactivada, se haya renombrado o eliminado, o que no tenga acceso a ella."
+  },
+  {
+    "source_key": "entity.unavailable_title",
+    "source_type": "ui",
+    "translated_text": "No disponible"
+  },
+  {
+    "source_key": "entity.widget_unavailable_message",
+    "source_type": "ui",
+    "translated_text": "Este contenido no está disponible. Puede que esté desactivado, se haya renombrado o eliminado, o que no tenga acceso a él."
+  },
+  {
     "source_key": "entity_management.allow_recurring",
     "source_type": "ui",
     "translated_text": "Permitir horarios recurrentes"
@@ -2798,6 +2818,21 @@
     "source_key": "entity_management.calendar_settings",
     "source_type": "ui",
     "translated_text": "Configuración del calendario"
+  },
+  {
+    "source_key": "entity_management.dimension_refused",
+    "source_type": "ui",
+    "translated_text": "{{name}} es una dimensión: los registros de otras entidades dependen de sus valores, por lo que no se puede desactivar."
+  },
+  {
+    "source_key": "entity_management.enabled",
+    "source_type": "ui",
+    "translated_text": "Activada"
+  },
+  {
+    "source_key": "entity_management.enabled_help",
+    "source_type": "ui",
+    "translated_text": "Cuando está desactivada, solo los administradores ven y usan esta entidad. Sus registros, y las automatizaciones que se ejecutan sobre ellos, se conservan."
   },
   {
     "source_key": "entity_management.map_settings",
@@ -2825,9 +2860,44 @@
     "translated_text": "Mostrar mapa en la vista de lista"
   },
   {
+    "source_key": "entity_management.toggle_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudo activar ni desactivar {{name}}."
+  },
+  {
+    "source_key": "entity_management.turned_off",
+    "source_type": "ui",
+    "translated_text": "{{name}} está desactivada. Solo los administradores pueden verla y usarla."
+  },
+  {
+    "source_key": "entity_management.turned_on",
+    "source_type": "ui",
+    "translated_text": "{{name}} está activada."
+  },
+  {
     "source_key": "entity_management.using",
     "source_type": "ui",
     "translated_text": "usando"
+  },
+  {
+    "source_key": "entity_management.warning_no_row_security",
+    "source_type": "ui",
+    "translated_text": "Esta tabla no tiene seguridad a nivel de fila, así que los demás usuarios siguen accediendo a sus filas mediante sus permisos sobre la tabla."
+  },
+  {
+    "source_key": "entity_management.warning_required_reference",
+    "source_type": "ui",
+    "translated_text": "{{table}}.{{column}} requiere un registro de esta entidad. Los demás usuarios no pueden elegir uno mientras esté desactivada, así que no pueden guardar esos registros."
+  },
+  {
+    "source_key": "entity_management.warning_ungated_policy",
+    "source_type": "ui",
+    "translated_text": "La política {{policy}} ({{command}}) no comprueba los permisos, así que los demás usuarios siguen accediendo a filas a través de ella."
+  },
+  {
+    "source_key": "entity_management.warning_view_not_enforced",
+    "source_type": "ui",
+    "translated_text": "Esta entidad es una vista. Los demás usuarios siguen accediendo a sus filas a través de ella, salvo que la vista compruebe los permisos."
   },
   {
     "source_key": "error.attachment_expired",
@@ -4253,6 +4323,11 @@
     "source_key": "nav.data",
     "source_type": "ui",
     "translated_text": "Datos"
+  },
+  {
+    "source_key": "nav.entity_off",
+    "source_type": "ui",
+    "translated_text": "Desactivada"
   },
   {
     "source_key": "nav.home",
