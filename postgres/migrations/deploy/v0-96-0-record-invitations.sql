@@ -25,6 +25,10 @@
 --      another way or a delete cancels the open invitation.
 --   9. metadata.is_bulk_import(): true for requests that carry X-Civic-OS-Import: 1.
 --  10. Template record_invitation, config key record_invite_ttl_days, result messages.
+--  11. Template record_linked and metadata._record_link_notify(): the account is told its profile
+--      was updated when staff link a record to it (a record write, or an invite or create account
+--      that links at once). Sign-in, accepting an invitation and the provisioning callback send
+--      nothing. metadata.record_link_trigger() is replaced to call it.
 --
 -- See docs/notes/RECORD_LINKING_DESIGN.md (Part 2).
 
@@ -374,7 +378,9 @@ BEGIN
       'The account with this email address already has a record here.');
   END IF;
 
-  PERFORM metadata._set_record_user(p_ext.table_name, p_record_id, v_users[1], p_source, true);
+  IF metadata._set_record_user(p_ext.table_name, p_record_id, v_users[1], p_source, true) = 1 THEN
+    PERFORM metadata._record_link_notify(p_ext.table_name, p_record_id, v_users[1]);
+  END IF;
   RETURN metadata._record_invite_result(true, 'linked',
     'This email address already has an account, so the record is now linked to it.');
 END;
@@ -933,5 +939,161 @@ If you were not expecting this invitation, you can ignore this email.$text$,
   NULL
 )
 ON CONFLICT (name) DO NOTHING;
+
+-- ============================================================================
+-- 7. PROFILE UPDATED EMAIL
+-- ============================================================================
+
+INSERT INTO metadata.notification_templates (name, description, subject_template, html_template, text_template, entity_type)
+VALUES (
+  'record_linked',
+  'Sent to an account when staff link a person''s record to it (a record write, or an invite or create account that links at once)',
+  'Your {{.Metadata.site_name}} profile has been updated',
+  $html$<div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+    <h2 style="color: #3B82F6;">Your profile has been updated</h2>
+    <p>{{if .Entity.first_name}}Hello {{.Entity.first_name}},{{else}}Hello,{{end}}</p>
+    <p>Information about you{{if .Entity.profile_name}} ({{.Entity.profile_name}}){{end}} has been added to your {{.Metadata.site_name}} profile. It is linked to your account for {{.Entity.email}}.</p>
+    <p style="margin: 24px 0;">
+        <a href="{{.Metadata.site_url}}/profile" style="background-color: #3B82F6; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Sign in</a>
+    </p>
+    <p>Sign in with {{.Entity.email}} to see and update it.</p>
+</div>$html$,
+  $text$Your profile has been updated
+
+{{if .Entity.first_name}}Hello {{.Entity.first_name}},{{else}}Hello,{{end}}
+
+Information about you{{if .Entity.profile_name}} ({{.Entity.profile_name}}){{end}} has been added to your {{.Metadata.site_name}} profile. It is linked to your account for {{.Entity.email}}.
+
+Sign in: {{.Metadata.site_url}}/profile
+
+Sign in with {{.Entity.email}} to see and update it.$text$,
+  NULL
+)
+ON CONFLICT (name) DO NOTHING;
+
+-- Tells an account that staff linked a record to it. Called only where staff link a record
+-- (the record write trigger and _record_invite_link_now), after the link was written; a sign-in,
+-- an accepted invitation and the provisioning callback link a record the person asked for.
+CREATE OR REPLACE FUNCTION metadata._record_link_notify(p_table NAME, p_record_id TEXT, p_user_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = metadata, public, pg_catalog
+AS $$
+DECLARE
+  v_ext metadata.user_profile_extensions;
+  v_row JSONB;
+BEGIN
+  SELECT * INTO v_ext FROM metadata.user_profile_extensions e
+  WHERE e.table_name = p_table AND e.link_email_column IS NOT NULL;
+  -- create_notification() raises on a missing template: an instance that deleted it sends none,
+  -- and its record saves still succeed.
+  IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM metadata.notification_templates WHERE name = 'record_linked') THEN
+    RETURN;
+  END IF;
+
+  EXECUTE format('SELECT to_jsonb(t) FROM public.%I t WHERE %I = CAST($1 AS %s)',
+                 p_table, metadata._record_pk_column(p_table), metadata._record_pk_type(p_table))
+  INTO v_row USING p_record_id;
+
+  PERFORM public.create_notification(
+    p_user_id := p_user_id,
+    p_template_name := 'record_linked',
+    p_entity_type := p_table::TEXT,
+    p_entity_id := p_record_id,
+    p_entity_data := jsonb_build_object(
+      'email', btrim(v_row->>v_ext.link_email_column),
+      'first_name', CASE WHEN v_ext.link_first_name_column IS NOT NULL
+                         THEN COALESCE(btrim(v_row->>v_ext.link_first_name_column), '') ELSE '' END,
+      'profile_name', COALESCE(v_ext.display_name, '')));
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION metadata._record_link_notify(NAME, TEXT, UUID) FROM PUBLIC;
+
+-- The v0.95.0 trigger, now telling the account when a record write links it.
+CREATE OR REPLACE FUNCTION metadata.record_link_trigger()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = metadata, public, pg_catalog
+AS $$
+DECLARE
+  v_new JSONB := to_jsonb(NEW);
+  v_old JSONB;
+  v_email_col TEXT := TG_ARGV[0];
+  v_user_col TEXT := TG_ARGV[1];
+  v_pk_col TEXT := TG_ARGV[2];
+  v_record_id TEXT := v_new->>v_pk_col;
+  v_old_user UUID;
+  v_new_user UUID := (v_new->>v_user_col)::uuid;
+  v_source TEXT;
+  v_actor UUID := metadata.current_user_id();
+  v_email TEXT;
+  v_users UUID[];
+  v_taken BOOLEAN;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    v_old := to_jsonb(OLD);
+    v_old_user := (v_old->>v_user_col)::uuid;
+
+    IF v_old_user IS DISTINCT FROM v_new_user THEN
+      v_source := COALESCE(NULLIF(current_setting('civic_os.link_source', true), ''), 'manual');
+      INSERT INTO metadata.record_links (table_name, record_id, from_user_id, to_user_id, source, actor_id)
+      VALUES (TG_TABLE_NAME, v_record_id, v_old_user, v_new_user, v_source, v_actor);
+
+      IF v_old_user IS NOT NULL THEN
+        INSERT INTO metadata.record_link_blocks (table_name, record_id, user_id, created_by)
+        VALUES (TG_TABLE_NAME, v_record_id, v_old_user, v_actor)
+        ON CONFLICT DO NOTHING;
+      END IF;
+
+      IF v_new_user IS NOT NULL THEN
+        UPDATE metadata.record_link_problems
+        SET resolved_at = now()
+        WHERE table_name = TG_TABLE_NAME AND record_id = v_record_id
+          AND resolved_at IS NULL AND dismissed_at IS NULL;
+      END IF;
+    END IF;
+
+    -- Only a record that was and stays unlinked, with a new address, is matched here; an unlink
+    -- is never followed by an automatic link.
+    IF v_new_user IS NOT NULL OR v_old_user IS NOT NULL
+       OR NULLIF(lower(btrim(v_old->>v_email_col)), '') IS NOT DISTINCT FROM NULLIF(lower(btrim(v_new->>v_email_col)), '') THEN
+      RETURN NULL;
+    END IF;
+  ELSIF v_new_user IS NOT NULL THEN
+    RETURN NULL;
+  END IF;
+
+  v_email := NULLIF(lower(btrim(v_new->>v_email_col)), '');
+  IF v_email IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  v_users := ARRAY(SELECT metadata._record_link_candidates(TG_TABLE_NAME, v_record_id, v_email));
+  IF cardinality(v_users) = 0 THEN
+    RETURN NULL;
+  ELSIF cardinality(v_users) > 1 THEN
+    PERFORM metadata._record_link_problem('ambiguous_account', TG_TABLE_NAME, v_email, v_record_id, NULL);
+    RETURN NULL;
+  END IF;
+
+  EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1)', TG_TABLE_NAME, v_user_col)
+  INTO v_taken USING v_users[1];
+  IF v_taken THEN
+    -- The check trigger refuses this; reached only when the account linked in between.
+    PERFORM metadata._record_link_problem('account_has_record', TG_TABLE_NAME, v_email, v_record_id, v_users[1]);
+    RETURN NULL;
+  END IF;
+
+  IF metadata._set_record_user(TG_TABLE_NAME, v_record_id, v_users[1], 'record_write', true) = 1 THEN
+    PERFORM metadata._record_link_notify(TG_TABLE_NAME, v_record_id, v_users[1]);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION metadata.record_link_trigger() FROM PUBLIC;
 
 COMMIT;

@@ -32,6 +32,8 @@ SELECT 1 / COUNT(*) FROM pg_class c
 WHERE c.oid = 'public.record_invitations'::regclass AND 'security_invoker=true' = ANY (c.reloptions);
 
 SELECT 1 / COUNT(*) FROM metadata.notification_templates WHERE name = 'record_invitation';
+SELECT 1 / COUNT(*) FROM metadata.notification_templates WHERE name = 'record_linked';
+SELECT 'metadata._record_link_notify(NAME, TEXT, UUID)'::regprocedure;
 SELECT 1 / COUNT(*) FROM metadata.instance_config WHERE config_key = 'record_invite_ttl_days';
 
 ROLLBACK;
