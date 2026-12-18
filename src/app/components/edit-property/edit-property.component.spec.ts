@@ -2627,6 +2627,24 @@ describe('EditPropertyComponent', () => {
             expect(component.uploadError()).toBeNull();
         });
 
+        it('shows a deleted file with the Deleted chip and no preview, and keeps Clear', () => {
+            const formGroup = new FormGroup({ photo: new FormControl<any>({
+                id: 'f-9', file_name: 'old.png', file_type: 'image/png', file_size: 10, thumbnail_status: 'completed',
+                url: null, thumb_small_url: null, deleted_at: '2026-12-01T00:00:00Z', deleted_reason: 'Deleted'
+            }) });
+            fixture.componentRef.setInput('property', fileProp());
+            fixture.componentRef.setInput('formGroup', formGroup);
+            component.ngOnInit();
+            fixture.detectChanges();
+
+            const el: HTMLElement = fixture.nativeElement;
+            expect(el.querySelector('[data-testid="deleted-file"]')?.textContent).toContain('old.png');
+            expect(el.querySelector('[data-testid="file-deleted-chip"]')).toBeTruthy();
+            expect(el.querySelector('.alert-warning')).toBeTruthy();
+            expect(el.querySelector('app-file-thumbnail')).toBeNull();
+            expect(el.querySelector('input[type="file"]')).toBeTruthy();
+        });
+
         it('leaves the control empty and shows the error when the upload fails', async () => {
             const uploads = TestBed.inject(FileUploadService);
             vi.spyOn(uploads, 'uploadFile').mockRejectedValue(new Error('Upload failed: Invalid object key'));

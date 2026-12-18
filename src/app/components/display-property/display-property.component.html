@@ -169,7 +169,13 @@
         }
       </div>
     }
-    @if (propType() == EntityPropertyType.FileImage) {
+    @if (fileDeleted()) {
+      <div class="flex flex-col items-start gap-1" data-testid="deleted-file">
+        <span class="font-medium text-base-content/70">{{ datum()?.file_name }}</span>
+        <app-file-deleted-chip [file]="datum()" />
+      </div>
+    }
+    @if (propType() == EntityPropertyType.FileImage && !fileDeleted()) {
       <button type="button" class="block w-32 h-32 rounded border overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
            [title]="'Click to view full size: ' + $safeNavigationMigration(datum()?.file_name)"
            [attr.aria-label]="'a11y.view_full_size' | translate"
@@ -180,7 +186,7 @@
         />
       </button>
     }
-    @if (propType() == EntityPropertyType.FilePDF) {
+    @if (propType() == EntityPropertyType.FilePDF && !fileDeleted()) {
       <div class="flex items-center gap-2">
         @if (datum()?.thumb_medium_url) {
           <div class="cursor-pointer relative" role="button" tabindex="0"
@@ -208,7 +214,7 @@
         </div>
       </div>
     }
-    @if (propType() == EntityPropertyType.File) {
+    @if (propType() == EntityPropertyType.File && !fileDeleted()) {
       <div class="flex items-center gap-2">
         @if (datum()?.file_type?.startsWith('image/')) {
           <div class="w-24 h-32 rounded border overflow-hidden">

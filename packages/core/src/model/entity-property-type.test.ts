@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { EntityPropertyType, fileDisplayUrl } from './index.js';
+import { EntityPropertyType, fileDisplayUrl, isFileDeleted } from './index.js';
 
 /**
  * Pins the members of EntityPropertyType, the only copy of the enum (the MCP
@@ -98,5 +98,20 @@ describe('fileDisplayUrl (v0.88.0)', () => {
     expect(fileDisplayUrl(null, 'small')).toBeNull();
     expect(fileDisplayUrl(undefined, 'original')).toBeNull();
     expect(fileDisplayUrl({ url: null, thumb_small_url: null }, 'small')).toBeNull();
+  });
+
+  it('is null for a deleted file, whatever URLs a stale row still carries (v0.97.0)', () => {
+    expect(fileDisplayUrl({ ...all, deleted_at: '2026-12-18T10:00:00Z' }, 'small')).toBeNull();
+    expect(fileDisplayUrl({ ...all, deleted_at: null }, 'small')).toBe('s');
+  });
+});
+
+describe('isFileDeleted (v0.97.0)', () => {
+  it('is true only when deleted_at is set', () => {
+    expect(isFileDeleted({ deleted_at: '2026-12-18T10:00:00Z' })).toBe(true);
+    expect(isFileDeleted({ deleted_at: null })).toBe(false);
+    expect(isFileDeleted({})).toBe(false);
+    expect(isFileDeleted(null)).toBe(false);
+    expect(isFileDeleted(undefined)).toBe(false);
   });
 });

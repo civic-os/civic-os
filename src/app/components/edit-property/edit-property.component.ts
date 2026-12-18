@@ -38,11 +38,12 @@ import { FkSearchModalComponent } from '../fk-search-modal/fk-search-modal.compo
 import { MarkdownEditorComponent } from '../markdown-editor/markdown-editor.component';
 import { PhotoGalleryEditorComponent } from '../photo-gallery-editor/photo-gallery-editor.component';
 import { FileThumbnailComponent } from '../file-thumbnail/file-thumbnail.component';
+import { FileDeletedChipComponent } from '../file-deleted-chip/file-deleted-chip.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { HelpToggletipComponent } from '../help-toggletip/help-toggletip.component';
 import { TreeSelectComponent, TreeSelectOption } from '../tree-select/tree-select.component';
 import { DimensionService } from '../../services/dimension.service';
-import { buildTree, isFillExempt } from '@civic-os/core';
+import { buildTree, isFileDeleted, isFillExempt } from '@civic-os/core';
 import { switchMap } from 'rxjs/operators';
 
 @Component({
@@ -64,6 +65,7 @@ import { switchMap } from 'rxjs/operators';
     PhotoGalleryEditorComponent,
     MarkdownEditorComponent,
     FileThumbnailComponent,
+    FileDeletedChipComponent,
     TreeSelectComponent,
     TranslatePipe
 ],
@@ -191,6 +193,8 @@ export class EditPropertyComponent {
   uploadingFile = signal(false);
   uploadError = signal<string | null>(null);
   currentFile = signal<FileReference | null>(null);
+  /** A deleted file (v0.97.0) keeps its name and the Deleted chip; a new upload replaces it. */
+  protected readonly isFileDeleted = isFileDeleted;
 
   public EntityPropertyType = EntityPropertyType;
 

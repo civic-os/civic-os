@@ -84,6 +84,7 @@ export {
   isStaticText,
   isProperty,
   fileDisplayUrl,
+  isFileDeleted,
 } from './entity.js';
 export type {
   Environment,

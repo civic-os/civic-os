@@ -246,8 +246,8 @@ export class FileUploadService {
   }
 
   /**
-   * Delete file via RPC (ownership or admin check enforced server-side)
-   * Note: Actual S3 cleanup should be handled by backend cleanup job
+   * Delete a file through `delete_file_record` (its uploader or an admin; others get 42501). The row stays,
+   * marked deleted, and the consolidated worker removes the stored objects on its next reconcile tick (v0.97.0).
    */
   async deleteFile(fileId: string): Promise<void> {
     await firstValueFrom(
