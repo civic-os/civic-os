@@ -89,7 +89,7 @@ export function propertyToSelectString(prop: SchemaEntityProperty): string {
 
   // PhotoGallery: Embed gallery with nested files and file metadata (v0.47.0)
   if (prop.type === EntityPropertyType.PhotoGallery) {
-    return `${prop.column_name}:photo_galleries!${prop.column_name}(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,${FILE_URL_FIELDS})))`;
+    return `${prop.column_name}:photo_galleries!${prop.column_name}(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,${FILE_URL_FIELDS},${FILE_DELETED_FIELDS})))`;
   }
 
   // User type: Embed user data from civic_os_users table (system type - see METADATA_SYSTEM_TABLES)
@@ -172,7 +172,7 @@ export function propertyToSelectStringForEdit(prop: SchemaEntityProperty): strin
   // PhotoGallery: Need full gallery data with files for edit form (same as detail view)
   // Editor component shows current images and allows add/remove/reorder
   if (prop.type === EntityPropertyType.PhotoGallery) {
-    return `${prop.column_name}:photo_galleries!${prop.column_name}(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,${FILE_URL_FIELDS})))`;
+    return `${prop.column_name}:photo_galleries!${prop.column_name}(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,${FILE_URL_FIELDS},${FILE_DELETED_FIELDS})))`;
   }
 
   // Everything else uses the column name directly

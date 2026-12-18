@@ -390,6 +390,20 @@ describe('DisplayPropertyComponent', () => {
             expect(fixture.nativeElement.querySelector('[data-testid="file-deleted-chip"]')).toBeNull();
             expect(fixture.nativeElement.textContent).toContain('photo.jpg');
         });
+
+        it('leaves deleted images out of a gallery, in sort order', () => {
+            fixture.componentRef.setInput('property', createMockProperty({ column_name: 'photos', type: EntityPropertyType.PhotoGallery }));
+            fixture.componentRef.setInput('datum', {
+                id: 1,
+                photo_gallery_files: [
+                    { file_id: 'b', sort_order: 2, file: { ...deleted, id: 'b', deleted_at: null, url: 'https://s3/b' } },
+                    { file_id: 'd', sort_order: 1, file: { ...deleted, id: 'd' } },
+                    { file_id: 'a', sort_order: 0, file: { ...deleted, id: 'a', deleted_at: null, url: 'https://s3/a' } },
+                ],
+            });
+
+            expect(fixture.componentInstance.getGalleryImages().map(img => img.file_id)).toEqual(['a', 'b']);
+        });
     });
 
     describe('Email Type', () => {

@@ -4,7 +4,9 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 --
 -- Restores hard delete. Rows marked deleted lose their soft-delete state and come back as live files;
--- a purged file's row then names objects that no longer exist.
+-- a purged file's row then names objects that no longer exist, so its URLs fail. Before reverting on
+-- an instance that has purged files, delete those rows (objects_purged_at IS NOT NULL) or accept
+-- broken links in their place.
 
 BEGIN;
 

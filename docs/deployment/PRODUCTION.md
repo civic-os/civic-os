@@ -872,6 +872,16 @@ docker-compose -f docker-compose.prod.yml up migrations
 docker-compose -f docker-compose.prod.yml up -d postgrest frontend
 ```
 
+#### Upgrading to v0.97.0 (deleted files)
+
+A deleted file now keeps its `metadata.files` row and the consolidated worker deletes its objects. The reconcile tick also marks every claimed file that no foreign key holds `unreferenced` (a file replaced or cleared on an Edit page, or one whose record was deleted) and deletes its objects `FILE_ORPHAN_TTL` later (default 7 days). Before v0.97.0 such files were kept forever, so the first tick after the upgrade marks every one of them the instance has ever had. On an instance with years of uploads:
+
+1. Deploy the worker with `FILE_RECONCILE_INTERVAL=0` (staged uploads from Create pages wait unclaimed meanwhile, so keep this window short).
+2. Run `consolidated-worker file-reconcile --dry-run` in the worker image. It prints how many files a tick would mark unreferenced and how many deleted files' objects are due now, in a transaction it rolls back.
+3. If the count is unexpected, check what holds those files (an integrator column without a foreign key to `metadata.files(id)` is not seen), and add the foreign key or keep the job off. Otherwise restore the interval. Until the purge, clearing `deleted_at` and `deleted_reason_id` on a row undoes the mark (`docs/development/FILE_STORAGE.md`, Deleting Files).
+
+`delete_file_record()` no longer deletes the row: an SPA loaded before the upgrade keeps working against it.
+
 #### Upgrading to v0.91.0 (PostgreSQL 17.12, CVE-2026-6460)
 
 The database image moves from `postgis/postgis:17-3.5-alpine` (PostgreSQL 17.11) to `17-3.7-alpine` (17.12, PostGIS 3.7), which fixes CVE-2026-6460, and migration `v0-91-0-revoke-public-temp` revokes `TEMPORARY` on the database from `PUBLIC`. Civic OS does not need the new image, but the CVE does: upgrade any self-hosted database to 17.12 or later. On an existing volume, follow `docs/notes/CVE_2026_6460_RESPONSE.md` (Upgrading an Existing Database). In short:

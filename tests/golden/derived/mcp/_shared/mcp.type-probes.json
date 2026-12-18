@@ -271,14 +271,14 @@
     {
       "input": {"data_type": "uuid", "join_column": "id", "join_schema": "metadata", "join_table": "photo_galleries", "udt_name": "uuid"},
       "name": "photo_galleries uuid",
-      "select": "col:photo_galleries!col(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url)))",
+      "select": "col:photo_galleries!col(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)))",
       "type": "PhotoGallery",
       "typeId": 25
     },
     {
       "input": {"data_type": "integer", "join_column": "id", "join_schema": "metadata", "join_table": "photo_galleries", "udt_name": "int4"},
       "name": "photo_galleries int4",
-      "select": "col:photo_galleries!col(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url)))",
+      "select": "col:photo_galleries!col(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)))",
       "type": "PhotoGallery",
       "typeId": 25
     },

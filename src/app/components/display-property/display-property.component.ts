@@ -201,12 +201,15 @@ export class DisplayPropertyComponent {
 
   /**
    * Get sorted gallery images from embedded gallery data.
-   * Returns empty array if no gallery or no files.
+   * Returns empty array if no gallery or no files. Deleted images (v0.97.0) are left out: they have
+   * no URLs, and the gallery editor still lists them so they can be removed.
    */
   getGalleryImages(): GalleryImage[] {
     const gallery = this.datum();
     if (!gallery?.photo_gallery_files) return [];
-    return [...gallery.photo_gallery_files].sort((a: GalleryImage, b: GalleryImage) => a.sort_order - b.sort_order);
+    return gallery.photo_gallery_files
+      .filter((img: GalleryImage) => !isFileDeleted(img.file))
+      .sort((a: GalleryImage, b: GalleryImage) => a.sort_order - b.sort_order);
   }
 
   /**
