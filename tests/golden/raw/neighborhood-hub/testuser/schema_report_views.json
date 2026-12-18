@@ -1,0 +1,63 @@
+[
+  {
+    "axes": [
+      {
+        "all_values_column": "all_categories",
+        "axis_key": "category",
+        "column_name": "category_id",
+        "default_pin": null,
+        "dimension_key": "tool_category",
+        "display_name": "Tool category",
+        "is_demographic": false,
+        "rollup": "includes_descendants",
+        "sort_order": 10
+      }
+    ],
+    "bucket_kind_column": "bucket_kind",
+    "default_bucket_kind": "month",
+    "default_comparison": "prior_period",
+    "default_measure_key": "borrowers",
+    "default_period": "current",
+    "description": "People who borrowed tools, and served reservations, by period and tool category",
+    "display_name": "Tool borrowers",
+    "grain_columns": [
+      "bucket_kind",
+      "bucket_start",
+      "category_id",
+      "all_categories"
+    ],
+    "measures": [
+      {
+        "additivity": "non_additive",
+        "cell_size_column": null,
+        "column_name": "borrowers",
+        "display_name": "Borrowers",
+        "format": "number",
+        "measure_key": "borrowers",
+        "sort_order": 10,
+        "suppressed_column": "borrowers_suppressed",
+        "trend": "up_is_good",
+        "unit_label": "people"
+      },
+      {
+        "additivity": "additive",
+        "cell_size_column": null,
+        "column_name": "reservations",
+        "display_name": "Reservations",
+        "format": "number",
+        "measure_key": "reservations",
+        "sort_order": 20,
+        "suppressed_column": null,
+        "trend": "up_is_good",
+        "unit_label": "reservations"
+      }
+    ],
+    "missing_columns": [],
+    "pack_key": null,
+    "period_column": "bucket_start",
+    "report_key": "tool_borrowers",
+    "runs_as": "invoker",
+    "sort_order": 0,
+    "view_name": "report_tool_borrowers"
+  }
+]

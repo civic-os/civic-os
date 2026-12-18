@@ -130,6 +130,16 @@
     "translated_text": "Tema predeterminado"
   },
   {
+    "source_key": "fiscal_year_start_month.description",
+    "source_type": "instance_config",
+    "translated_text": "El mes (1 a 12) en que empieza el año fiscal. Lo usan los informes agrupados por año fiscal; 1 significa el año calendario."
+  },
+  {
+    "source_key": "fiscal_year_start_month.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Mes de inicio del año fiscal"
+  },
+  {
     "source_key": "map_default_lat.description",
     "source_type": "instance_config",
     "translated_text": "Latitud del centro de los mapas nuevos."
@@ -178,6 +188,16 @@
     "source_key": "record_invite_ttl_days.display_name",
     "source_type": "instance_config",
     "translated_text": "Duración de la invitación (días)"
+  },
+  {
+    "source_key": "report_min_cell_size.description",
+    "source_type": "instance_config",
+    "translated_text": "Los recuentos de los informes mayores que 0 y menores que este número se ocultan, para que no se pueda identificar a grupos pequeños de personas. 1 muestra todos los recuentos."
+  },
+  {
+    "source_key": "report_min_cell_size.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Recuento más pequeño que se muestra en los informes"
   },
   {
     "source_key": "s3_access_key_id.description",
@@ -308,6 +328,16 @@
     "source_key": "map.display_name",
     "source_type": "instance_config_group",
     "translated_text": "Mapa"
+  },
+  {
+    "source_key": "reporting.description",
+    "source_type": "instance_config_group",
+    "translated_text": "Supresión de celdas pequeñas y el año fiscal que usan los informes"
+  },
+  {
+    "source_key": "reporting.display_name",
+    "source_type": "instance_config_group",
+    "translated_text": "Informes"
   },
   {
     "source_key": "Bid.display_name",
@@ -1320,6 +1350,21 @@
     "translated_text": "Ordenado por {{column}}, {{direction}}"
   },
   {
+    "source_key": "a11y.stat_card.change_down",
+    "source_type": "ui",
+    "translated_text": "Baja {{change}} respecto a {{period}}"
+  },
+  {
+    "source_key": "a11y.stat_card.change_flat",
+    "source_type": "ui",
+    "translated_text": "Sin cambios respecto a {{period}}"
+  },
+  {
+    "source_key": "a11y.stat_card.change_up",
+    "source_type": "ui",
+    "translated_text": "Sube {{change}} respecto a {{period}}"
+  },
+  {
     "source_key": "a11y.strikethrough",
     "source_type": "ui",
     "translated_text": "Tachado"
@@ -2285,6 +2330,21 @@
     "translated_text": "Propiedad"
   },
   {
+    "source_key": "admin_translations.source_type.report_view",
+    "source_type": "ui",
+    "translated_text": "Informes"
+  },
+  {
+    "source_key": "admin_translations.source_type.report_view_axis",
+    "source_type": "ui",
+    "translated_text": "Informes"
+  },
+  {
+    "source_key": "admin_translations.source_type.report_view_measure",
+    "source_type": "ui",
+    "translated_text": "Informes"
+  },
+  {
     "source_key": "admin_translations.source_type.static_text",
     "source_type": "ui",
     "translated_text": "Texto estático"
@@ -2528,6 +2588,46 @@
     "source_key": "dashboard.select",
     "source_type": "ui",
     "translated_text": "Seleccionar Tablero"
+  },
+  {
+    "source_key": "dashboard.stat_card.compared_to",
+    "source_type": "ui",
+    "translated_text": "vs. {{period}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.empty",
+    "source_type": "ui",
+    "translated_text": "Aún no hay datos"
+  },
+  {
+    "source_key": "dashboard.stat_card.error",
+    "source_type": "ui",
+    "translated_text": "No se pudo cargar esta medida"
+  },
+  {
+    "source_key": "dashboard.stat_card.missing",
+    "source_type": "ui",
+    "translated_text": "Esta medida ya no está en este informe"
+  },
+  {
+    "source_key": "dashboard.stat_card.period_fiscal_year",
+    "source_type": "ui",
+    "translated_text": "AF {{year}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.period_fiscal_years",
+    "source_type": "ui",
+    "translated_text": "AF {{from}}-{{to}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.period_quarter",
+    "source_type": "ui",
+    "translated_text": "T{{quarter}} {{year}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.suppressed",
+    "source_type": "ui",
+    "translated_text": "Muy pocos para mostrar"
   },
   {
     "source_key": "dashboard.unavailable.go_home",
