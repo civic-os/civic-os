@@ -47,7 +47,7 @@ const ENABLED_WARNING_KEYS: Record<string, string> = {
   required_reference: 'entity_management.warning_required_reference',
   view_not_enforced: 'entity_management.warning_view_not_enforced',
   no_row_security: 'entity_management.warning_no_row_security',
-  no_permission_policy: 'entity_management.warning_no_permission_policy',
+  ungated_policy: 'entity_management.warning_ungated_policy',
 };
 
 interface EntityData {
@@ -306,6 +306,12 @@ export class EntityManagementPage {
     const input = event.target as HTMLInputElement;
     const enabled = input.checked;
     const table = entity.table_name;
+    // aria-disabled rather than disabled while a change is in flight: disabling the
+    // focused toggle would drop keyboard focus to the page body.
+    if (this.isToggling(table)) {
+      input.checked = !enabled;
+      return;
+    }
     const name = this.getEntityName(entity);
     this.togglingStates.update(s => new Set(s).add(table));
 
@@ -343,7 +349,9 @@ export class EntityManagementPage {
 
   private warningText(warning: EntityEnabledWarning): string | null {
     const key = ENABLED_WARNING_KEYS[warning.code];
-    return key ? this.translation.get(key, { table: warning.table ?? '', column: warning.column ?? '' }) : null;
+    return key ? this.translation.get(key, {
+      table: warning.table ?? '', column: warning.column ?? '', policy: warning.policy ?? '', command: warning.command ?? '',
+    }) : null;
   }
 
   hasGeoPointProperties(entity: EntityRow): boolean {

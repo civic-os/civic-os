@@ -5927,14 +5927,14 @@ END IF;
 |---|---|
 | `required_reference` (`table`, `column`) | An enabled entity holds a `NOT NULL` foreign key into it. Non-admins can no longer pick a value for that field, so they cannot create those records. |
 | `no_row_security` | The table has no row level security. Its grants still admit every role through the API; only the app and MCP hide it. |
-| `no_permission_policy` | Row level security is on, but no policy calls `has_permission()`, so the flag does not reach the rows. |
+| `ungated_policy` (`policy`, `command`) | A permissive policy on the table never calls `has_permission()`, so it still admits rows for its command (`SELECT`, `INSERT`, `UPDATE`, `DELETE` or `ALL`) whatever the flag says. One warning per policy. The check reads the policy text, so a policy that calls `has_permission()` on one `OR` branch, or for another table, is not reported. |
 | `view_not_enforced` | A view: core cannot tell whether its base tables or triggers check permissions. |
 
-The flag only removes access that `has_permission()` grants. It never writes policies or DDL on your tables: an ownership policy (`created_by = current_user_id()`) still admits a record's owner. Add `AND metadata.entity_enabled('<table>')` to such a policy when owners must lose access too.
+The flag only removes access that `has_permission()` grants. It never writes policies or DDL on your tables: an ownership policy (`created_by = current_user_id()`) still admits a record's owner, and a policy such as `WITH CHECK (requested_by = current_user_id())` still lets any signed-in user insert. Permissive policies combine with OR, so one ungated policy opens its command. Add `AND metadata.entity_enabled('<table>')` to such a policy when that access must stop too. The check reads each policy's expression text: a policy that calls `has_permission()` on one `OR` branch is not warned about, though its other branches still admit what they match.
 
 **Rules.**
 
-- Admin JWT or the deployment role (`42501` otherwise); `22004` for a NULL argument; `42P01` when `public.<name>` is not a table or view. A view must still be registered to be an entity.
+- Admin JWT or the deployment role (`42501` otherwise); `22004` for a NULL argument; `42P01` when `public.<name>` is not a table or view; `42704` for a view with no `metadata.entities` row (register it with `upsert_entity_metadata()` first, since writing the flag would publish it as an entity).
 - `upsert_entity_metadata()` keeps the flag, so re-running install SQL does not turn an entity back on.
 - Install scripts that ship an entity off should set the flag only when the install creates the table, never on a re-run, so an organization that turned it on keeps its choice.
 - Open browsers pick up the change on their next navigation (the `entities` and `menu` cache versions move).

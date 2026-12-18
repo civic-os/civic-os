@@ -24,20 +24,20 @@ A table in `public` is an entity as soon as it exists and the caller has a grant
 
 `metadata.sees_off_entities()` is true for admins (through `is_admin()`, so impersonation applies), the deployment role (`_is_deployer()`), and a session that set `civic_os.all_entities = 'on'`. There is no per-role setting: per-role visibility stays with RBAC and #128.
 
-The GUC exists for one caller. `schema_contract_hash()` hashes `schema_entities`, and the hash must be the same for every role and across a toggle, or turning an entity off would make every typed client refuse the instance. The function is declared `SET civic_os.all_entities = 'on'`, which scopes the setting to the call. PostgREST cannot set a GUC from a request, and `has_permission()` never reads it, so it widens only the listing, never access.
+The GUC exists for one caller. `schema_contract_hash()` hashes `schema_entities`, and the hash must be the same for every role and across a toggle, or turning an entity off would make every typed client refuse the instance. The function is declared `SET civic_os.all_entities = 'on'`, which scopes the setting to the call. PostgREST cannot set a GUC from a request, and `has_permission()` never reads it, so it widens only the listing, never access. A direct database session (a read-only reporting role, say) can set it and list off entities; it gains no access either.
 
 Generated types follow the hash: `civic-os gen types --url` already asks for an admin token, which sees off entities.
 
 ### Writing the flag
 
-`public.set_entity_enabled(p_table_name, p_enabled) RETURNS jsonb`, `SECURITY DEFINER`, guarded by `metadata._is_db_admin()` (admin JWT or the deployment role, like `set_domain_version()`), so install scripts call it the same way the admin page does. It upserts only `is_enabled`; `upsert_entity_metadata()` never writes it, so re-running install SQL cannot turn an entity back on.
+`public.set_entity_enabled(p_table_name, p_enabled) RETURNS jsonb`, `SECURITY DEFINER`, guarded by `metadata._is_db_admin()` (admin JWT or the deployment role, like `set_domain_version()`), so install scripts call it the same way the admin page does. It upserts only `is_enabled`; `upsert_entity_metadata()` never writes it, so re-running install SQL cannot turn an entity back on. A view with no `metadata.entities` row is refused (`42704`): `schema_entities` lists a view only once it has a row, so writing the flag would publish an unregistered view, such as an admin-only report view, as an entity.
 
 Turning off returns warnings rather than refusing, because only the organization knows whether a gap matters:
 
 - `required_reference`: an enabled `public` table holds a `NOT NULL` foreign key into it. Non-admins cannot pick a value, so they cannot create those records.
 - `view_not_enforced`: a view; core cannot see what its base tables or triggers check.
 - `no_row_security`: no RLS, so the grant admits every role over the API.
-- `no_permission_policy`: RLS is on but no policy's `USING` or `WITH CHECK` mentions `has_permission`.
+- `ungated_policy` (`policy`, `command`): a permissive policy whose `USING` and `WITH CHECK` never mention `has_permission`. Permissive policies OR together, so one such policy opens its command whatever the flag says. Restrictive policies cannot widen access and are skipped. The check is textual: a policy that calls `has_permission()` on one `OR` branch, or for another table (a parent), passes, though it still admits rows.
 
 The one refusal is a registered dimension (`22023`, from a `BEFORE` trigger, so a direct `UPDATE` is refused too). Records in other entities reference it as a reporting axis and its default-fill triggers write it into them; with the dimension off, non-admins could neither read nor pick the value those forms carry. A dimension already has its own off switch per value (the required active column), so deactivate its values instead.
 
@@ -67,11 +67,25 @@ A flag change moves `metadata.entities.updated_at`, which moves the `entities` r
 
 **A view counts.** A registered view is an entity and can be turned off; the app and MCP stop offering it, but its base tables decide what the API returns, hence `view_not_enforced`.
 
+## Performance
+
+`has_permission()` runs once per row when a policy calls it, so its cost matters most in a per-row RLS predicate. Measured on community-center (PostgreSQL 17, `reservation_requests` padded to 10,000 rows, 5 runs, median, an editor JWT, a policy `USING (has_permission('reservation_requests', 'read'))`):
+
+| `has_permission()` body | 10,000 rows | Per call |
+|---|---|---|
+| v0.36.0 (before) | about 4.1 s | about 0.41 ms |
+| as shipped: grant query, then `entity_enabled()` | about 5.1 s | about 0.51 ms |
+| the flag inlined as an `EXISTS` in the same function | no faster | |
+| grant and flag in one SQL statement | 19.9 s | 2 ms |
+| floor: a single primary-key `EXISTS`, no guided-form check | 4.6 s | 0.46 ms |
+
+The cost is the second statement, not the guided-form step check, and the shipped body sits near the floor. Folding the flag into the grant query defeated its plan and was four times slower. A List page of 25 rows was within noise (about 16–19 ms before, 21 ms after). Policies that call `has_permission()` once per statement (wrapped in a scalar subquery, the usual advice) pay it once, not per row.
+
 ## Known gaps
 
-- **Embeds.** An FK embed into an off entity (`reservations?select=*,resource_id(*)`) returns `null` under RLS, which looks the same as a null foreign key. The app renders the column as text when the target entity is missing, but the value is gone, not hidden. Showing the stored id would need a second select of the raw column.
+- **Embeds.** An FK embed into an off entity (`reservations?select=*,resource_id(*)`) follows the target's own RLS: where its read policy calls `has_permission()` the embed is `null`, which looks the same as a null foreign key; where the target has no row security (community-center `resources`) the embed still returns the row. The app renders the column as text when the target entity is missing, but the value is gone, not hidden. Showing the stored id would need a second select of the raw column.
 - **Actions.** `schema_entity_actions` still lists actions on an off entity. The app never reaches them, since every page is unavailable, but MCP `list_actions` with a known table name would show them; executing one runs the RPC, which is only blocked if it checks `has_permission()`.
-- **Policies without `has_permission()`** and **views**: as above, warned, not enforced.
+- **Policies without `has_permission()`** and **views**: as above, warned, not enforced. In the community-center example, `reservation_requests` lets any signed-in user insert (`WITH CHECK (requested_by = current_user_id())`) and owners read their own requests; turning it off warns `ungated_policy` for `insert_own_requests` only, since the read policy calls `has_permission()` on its other `OR` branch, and both keep working.
 - **Module-level switch.** Design C (a flag on `metadata.modules` plus an ownership map) is left to the module lifecycle design that `IMPACT_REPORTING_DESIGN.md` defers. It would call `set_entity_enabled()` for each entity a module owns.
 
 ## Testing
