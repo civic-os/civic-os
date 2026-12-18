@@ -11,7 +11,8 @@
 #      - Clearing it restores the trigger at once; exempting a registered dimension's column drops it at once;
 #        both touch the registry row's updated_at; both are idempotent.
 #      - Refusals: a NOT NULL column (22023), a missing column, a column that is not an FK to the registered
-#        dimension, a malformed key (22023).
+#        dimension, the dimension table's own parent column, a malformed key (22023); clearing an exemption on
+#        that parent column installs no fill.
 #      - A column made NOT NULL after its exemption keeps the fill on re-registration.
 #      - A trigger of the same name that is not the dimension fill is left alone.
 #      - Scope: the deployment role exempts columns in any schema; over the API a non-admin JWT is refused
@@ -158,6 +159,17 @@ BEGIN
     'a malformed key (22023)';
   ASSERT pg_temp.expect_sqlstate($q$SELECT public.set_dimension_fill_exempt('fe_site', 'public', NULL, 'site_id')$q$, '22023'),
     'a NULL table (22023)';
+
+  -- the dimension table's own parent column is never filled: it cannot be exempted, and clearing adds no fill
+  ALTER TABLE public.fe_sites ADD COLUMN parent_id BIGINT REFERENCES public.fe_sites(id);
+  CREATE INDEX ON public.fe_sites(parent_id);
+  PERFORM public.register_dimension('fe_site', 'Site', 'public', 'fe_sites', p_parent_column := 'parent_id');
+  ASSERT pg_temp.expect_sqlstate($q$SELECT public.set_dimension_fill_exempt('fe_site', 'public', 'fe_sites', 'parent_id')$q$, '22023'),
+    'the parent column of the dimension table cannot be exempted (22023)';
+  PERFORM public.set_dimension_fill_exempt('fe_site', 'public', 'fe_sites', 'parent_id', false);
+  ASSERT pg_temp.triggers('public.fe_sites') NOT LIKE '%dimension_default%', 'clearing it installs no fill on the parent column';
+  INSERT INTO public.fe_sites (id, display_name) VALUES (3, 'Site C');
+  ASSERT (SELECT parent_id IS NULL FROM public.fe_sites WHERE id = 3), 'a new root stays a root';
 
   -- a column made NOT NULL after its exemption keeps the fill on re-registration
   PERFORM public.set_dimension_fill_exempt('fe_site', 'public', 'fe_tasks', 'site_id');

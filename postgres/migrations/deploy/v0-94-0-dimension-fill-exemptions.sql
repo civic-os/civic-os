@@ -370,7 +370,8 @@ GRANT EXECUTE ON FUNCTION public.register_dimension(TEXT, TEXT, NAME, NAME, NAME
 -- registry row's updated_at, which moves the properties cache version, so open browsers refetch.
 -- Generates DDL as the owner, so it is narrowed like register_dimension(): over the API only public tables.
 -- SQLSTATEs: 42501 not admin, or a table outside public over the API; 22023 malformed input, a missing table or
--- column, a NOT NULL column, or a column that does not reference the registered dimension.
+-- column, a NOT NULL column, a column that does not reference the registered dimension, or a column of the
+-- dimension's own table (its parent column is never filled, so there is nothing to exempt or restore).
 
 CREATE FUNCTION public.set_dimension_fill_exempt(
     p_dimension_key TEXT,
@@ -388,6 +389,7 @@ AS $$
 DECLARE
   v_dim metadata.dimensions%ROWTYPE;
   v_rel OID;
+  v_dim_rel OID;
   v_attnum SMALLINT;
   v_notnull BOOLEAN;
   v_references BOOLEAN := false;
@@ -421,13 +423,18 @@ BEGIN
     WHERE a.attrelid = v_rel AND a.attname = p_column_name AND a.attnum > 0 AND NOT a.attisdropped;
   END IF;
 
-  IF v_dim.dimension_key IS NOT NULL AND v_attnum IS NOT NULL THEN
+  IF v_dim.dimension_key IS NOT NULL THEN
+    v_dim_rel := to_regclass(format('%I.%I', v_dim.table_schema, v_dim.table_name));
+  END IF;
+
+  -- like register_dimension(), the dimension table's own parent column is never a fill target
+  IF v_dim.dimension_key IS NOT NULL AND v_attnum IS NOT NULL AND v_rel <> v_dim_rel THEN
     v_references := EXISTS (
       SELECT 1
       FROM pg_catalog.pg_constraint k
       JOIN pg_catalog.pg_attribute ka ON ka.attrelid = k.confrelid AND ka.attnum = k.confkey[1]
       WHERE k.contype = 'f' AND k.conrelid = v_rel AND k.conkey = ARRAY[v_attnum] AND cardinality(k.confkey) = 1
-        AND k.confrelid = to_regclass(format('%I.%I', v_dim.table_schema, v_dim.table_name))
+        AND k.confrelid = v_dim_rel
         AND ka.attname = v_dim.key_column);
   END IF;
 
@@ -440,6 +447,11 @@ BEGIN
       RAISE EXCEPTION 'Column %.%.% is NOT NULL, so it cannot go without the default fill', p_table_schema, p_table_name, p_column_name
         USING ERRCODE = '22023',
               HINT = 'Drop NOT NULL first, or keep the fill: an insert without a value would fail.';
+    END IF;
+    IF v_rel = v_dim_rel THEN
+      RAISE EXCEPTION 'Column %.%.% is on the table of dimension % itself, whose parent column is never filled',
+          p_table_schema, p_table_name, p_column_name, p_dimension_key
+        USING ERRCODE = '22023';
     END IF;
     IF v_dim.dimension_key IS NOT NULL AND NOT v_references THEN
       RAISE EXCEPTION 'Column %.%.% is not a foreign key to dimension % (%.%.%)', p_table_schema, p_table_name, p_column_name,
