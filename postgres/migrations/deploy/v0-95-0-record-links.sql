@@ -197,6 +197,20 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION metadata._record_pk_column(NAME) FROM PUBLIC;
 
+-- That key's type, for casting a record id given as text so the primary key index applies.
+CREATE OR REPLACE FUNCTION metadata._record_pk_type(p_table NAME)
+RETURNS TEXT
+LANGUAGE sql STABLE
+SET search_path = metadata, public, pg_catalog
+AS $$
+  SELECT format_type(a.atttypid, a.atttypmod)
+  FROM pg_attribute a
+  WHERE a.attrelid = to_regclass(format('public.%I', p_table))
+    AND a.attname = metadata._record_pk_column(p_table);
+$$;
+
+REVOKE EXECUTE ON FUNCTION metadata._record_pk_type(NAME) FROM PUBLIC;
+
 -- The installed objects' names: triggers sort after instance triggers (zz_), since PostgreSQL
 -- fires same-timing triggers in name order and the check must see the row the instance's own
 -- BEFORE triggers produced (client-intake fills user_id for a self-registration).
@@ -205,7 +219,11 @@ RETURNS NAME
 LANGUAGE sql IMMUTABLE
 SET search_path = metadata, public, pg_catalog
 AS $$
-  SELECT left(p_table::text, 42) || '_record_link_email';
+  -- Names longer than 42 characters keep a hash of the whole name, so two long names that share
+  -- a prefix never share an index.
+  SELECT CASE WHEN length(p_table::text) <= 42 THEN p_table::text
+              ELSE left(p_table::text, 33) || '_' || left(md5(p_table::text), 8) END
+         || '_record_link_email';
 $$;
 
 REVOKE EXECUTE ON FUNCTION metadata._record_link_index_name(NAME) FROM PUBLIC;
@@ -448,9 +466,7 @@ BEGIN
   END IF;
 
   v_pk := metadata._record_pk_column(p_table);
-  SELECT format_type(a.atttypid, a.atttypmod) INTO v_pk_type
-  FROM pg_attribute a
-  WHERE a.attrelid = to_regclass(format('public.%I', p_table)) AND a.attname = v_pk;
+  v_pk_type := metadata._record_pk_type(p_table);
 
   PERFORM set_config('civic_os.link_source', p_source, true);
   EXECUTE format(
@@ -542,9 +558,14 @@ BEGIN
             DETAIL = 'Another record that is not linked to an account already uses this email address.';
   END IF;
 
+  -- An unlink is never followed by an automatic link, so whether a matching account already has
+  -- a record does not matter to it.
+  IF TG_OP = 'UPDATE' AND v_old->>v_user_col IS NOT NULL THEN
+    RETURN NEW;
+  END IF;
+
   v_users := ARRAY(SELECT metadata._record_link_candidates(TG_TABLE_NAME, v_record_id, v_email));
   IF cardinality(v_users) = 1 THEN
-    -- Leave this record out: on an unlink it still names the account it is leaving.
     EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1 AND %I::text IS DISTINCT FROM $2)',
                    TG_TABLE_NAME, v_user_col, v_pk_col)
     INTO v_taken USING v_users[1], v_record_id;
@@ -695,16 +716,17 @@ BEGIN
     INTO v_record_id USING v_email, v_ext.table_name, p_user_id;
     CONTINUE WHEN v_record_id IS NULL;
 
+    -- Ambiguity first, as in record_link_trigger().
+    v_users := ARRAY(SELECT metadata._record_link_candidates(v_ext.table_name, v_record_id, v_email));
+    IF cardinality(v_users) > 1 THEN
+      PERFORM metadata._record_link_problem('ambiguous_account', v_ext.table_name, v_email, v_record_id, NULL);
+      CONTINUE;
+    END IF;
+
     EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1)', v_ext.table_name, v_ext.user_fk_column)
     INTO v_taken USING p_user_id;
     IF v_taken THEN
       PERFORM metadata._record_link_problem('account_has_record', v_ext.table_name, v_email, v_record_id, p_user_id);
-      CONTINUE;
-    END IF;
-
-    v_users := ARRAY(SELECT metadata._record_link_candidates(v_ext.table_name, v_record_id, v_email));
-    IF cardinality(v_users) > 1 THEN
-      PERFORM metadata._record_link_problem('ambiguous_account', v_ext.table_name, v_email, v_record_id, NULL);
       CONTINUE;
     END IF;
 
@@ -928,7 +950,8 @@ BEGIN
       USING ERRCODE = '22023', HINT = 'record_link_table_not_linked';
   END IF;
 
-  EXECUTE format('SELECT %I FROM public.%I WHERE %I::text = $1', v_user_col, p_table, metadata._record_pk_column(p_table))
+  EXECUTE format('SELECT %I FROM public.%I WHERE %I = CAST($1 AS %s)',
+                 v_user_col, p_table, metadata._record_pk_column(p_table), metadata._record_pk_type(p_table))
   INTO v_user USING p_record_id;
   IF v_user IS NULL THEN
     RAISE EXCEPTION 'Record % of % is not linked to an account', p_record_id, p_table
@@ -973,8 +996,8 @@ BEGIN
     RAISE EXCEPTION 'No such account' USING ERRCODE = '22023', HINT = 'record_link_no_account';
   END IF;
 
-  EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1 AND %I::text <> $2)',
-                 p_table, v_user_col, metadata._record_pk_column(p_table))
+  EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1 AND %I <> CAST($2 AS %s))',
+                 p_table, v_user_col, metadata._record_pk_column(p_table), metadata._record_pk_type(p_table))
   INTO v_taken USING p_user_id, p_record_id;
   IF v_taken THEN
     RAISE EXCEPTION 'That account already has a record in %', p_table

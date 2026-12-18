@@ -188,6 +188,7 @@ DROP FUNCTION IF EXISTS metadata._set_record_user(NAME, TEXT, UUID, TEXT, BOOLEA
 DROP FUNCTION IF EXISTS metadata._record_link_problem(TEXT, NAME, TEXT, TEXT, UUID);
 DROP FUNCTION IF EXISTS metadata._record_link_drop_objects(NAME);
 DROP FUNCTION IF EXISTS metadata._record_link_index_name(NAME);
+DROP FUNCTION IF EXISTS metadata._record_pk_type(NAME);
 DROP FUNCTION IF EXISTS metadata._record_pk_column(NAME);
 
 -- The v0.66.1 view, without link_email_column.

@@ -264,7 +264,7 @@ Unlike name and phone, the email address follows the token on every sign-in when
 `civic_os_users_private.email_verified_at` is what [record linking by verified email](INTEGRATOR_GUIDE.md#linking-records-by-verified-email-v0950) trusts, so it is only as good as the realm:
 
 - **Email/password registration** marks an address verified only after the user confirms it. Turn on Realm settings → Login → **Verify email** (it needs SMTP under Realm settings → Email). With it off, self-registered addresses are never verified and nothing links.
-- **Social login** providers vouch for their own addresses. Turn on **Trust Email** on each identity provider (Identity providers → provider → Advanced settings) so Keycloak passes that verification into the token.
+- **Social login** providers vouch for their own addresses. Turn on **Trust Email** on each identity provider (Identity providers → provider → Advanced settings) so Keycloak passes that verification into the token. Trust only providers that really check the address: a token that says `email_verified` is enough to link a record to its signer. Microsoft Entra ID lets each tenant's admins set a user's `email` to any address, so trust it only on a tenant-specific provider (as [the Microsoft setup](#social-login-microsoft--azure-ad) requires), never on a multi-tenant one.
 - **Accounts created through User Management** are verified in Keycloak, but carry no stamp in Civic OS until their owner signs in.
 
 Check a user's status with:

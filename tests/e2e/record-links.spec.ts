@@ -71,8 +71,19 @@ async function createUser(p: Person, roles: string[]): Promise<void> {
   expect(created.status, `create ${p.username}`).toBe(201);
   const [user] = await (await fetch(`${base}/users?username=${p.username}&exact=true`, { headers })).json();
   const mappings = [];
-  for (const role of ['user', ...roles]) mappings.push(await (await fetch(`${base}/roles/${role}`, { headers })).json());
-  await fetch(`${base}/users/${user.id}/role-mappings/realm`, { method: 'POST', headers, body: JSON.stringify(mappings) });
+  for (const role of ['user', ...roles]) {
+    // The worker's role sync creates instance roles in Keycloak; on a stack where it has not run, create the role here.
+    let found = await fetch(`${base}/roles/${role}`, { headers });
+    if (found.status === 404) {
+      const made = await fetch(`${base}/roles`, { method: 'POST', headers, body: JSON.stringify({ name: role }) });
+      expect(made.status, `create realm role ${role}`).toBe(201);
+      found = await fetch(`${base}/roles/${role}`, { headers });
+    }
+    expect(found.status, `realm role ${role}`).toBe(200);
+    mappings.push(await found.json());
+  }
+  const mapped = await fetch(`${base}/users/${user.id}/role-mappings/realm`, { method: 'POST', headers, body: JSON.stringify(mappings) });
+  expect(mapped.status, `map roles to ${p.username}`).toBe(204);
   p.id = user.id;
 }
 
