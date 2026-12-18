@@ -3,16 +3,19 @@
 # Functional Test: v0-95-0 record links by verified email (issue #227)
 # =============================================================================
 #   1. (rolled back) Configuration: link_email_column refusals (22023), the index and triggers it
-#      installs, and their removal when the column is cleared or the extension deleted.
+#      installs, and their removal when the column is cleared or the extension deleted; long
+#      table names sharing a prefix get separate indexes.
 #   2. (rolled back) Sign-in: a verified address links an unlinked record, ignoring case and spaces;
 #      an unverified address links nothing and leaves the stored address; a later unverified token
 #      or an address change clears the stamp; NULL and empty addresses never match or collide; a
-#      provisioned user who never signed in is not matched.
+#      provisioned user who never signed in is not matched; an address two verified accounts share
+#      is reported as ambiguous, not as an account that already has a record.
 #   3. (rolled back) Record writes: an insert or address change links to the one verified account;
 #      a duplicate unlinked address and an account that has a record raise named 23514 errors; a
 #      linked record is never moved; an ambiguous address and an account that already has a record
 #      leave one problem row whose occurrences grow; dismissed problems stay dismissed.
-#   4. (rolled back) Admin: unlink sticks and blocks relinking, move links and clears the block,
+#   4. (rolled back) Admin: unlink sticks and blocks relinking (also when another verified account
+#      with the address has a record), move links and clears the block,
 #      both are in record_link_history with the actor; non-admins see empty views and get 42501;
 #      instance triggers fire on a link; a failure inside linking leaves sign-in working.
 #   5. (committed, cleaned up) Concurrency: two sessions inserting one unlinked address leave one row.
@@ -107,7 +110,7 @@ run_section() {  # $1 = label; SQL on stdin follows the fixture
 }
 
 # Users (fixed ids so failures are readable)
-#   a1 Amina, b1 Bo, c1 Cy, d1 Di, e1 Ed, f1 Fay, 91 Gus, 81 Hal, 71/72 Ivy twins, ad Admin
+#   a1 Amina, a2 Amina Two, b1 Bo, c1 Cy, d1 Di, e1 Ed, f1 Fay, 91 Gus, 81 Hal, 71/72 Ivy twins, 61/62 Jo twins, ad Admin
 
 # -----------------------------------------------------------------------------
 echo -e "${BOLD}1. Configuration (rolled back)${NC}"
@@ -172,6 +175,24 @@ DO $$
 BEGIN
   ASSERT to_regclass('public.rl_bad_record_link_email') IS NULL, 'index dropped on delete';
   ASSERT NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.rl_bad'::regclass AND tgname LIKE 'zz_civic_os_record_link%'), 'triggers dropped on delete';
+END $$;
+
+-- Long table names that share a prefix get an index each, and clearing one keeps the other's.
+CREATE TABLE public.rl_long_name_padding_padding_padding_padding_one (id BIGSERIAL PRIMARY KEY, email TEXT, user_id UUID UNIQUE);
+CREATE TABLE public.rl_long_name_padding_padding_padding_padding_two (id BIGSERIAL PRIMARY KEY, email TEXT, user_id UUID UNIQUE);
+INSERT INTO metadata.entities (table_name) VALUES
+  ('rl_long_name_padding_padding_padding_padding_one'), ('rl_long_name_padding_padding_padding_padding_two');
+INSERT INTO metadata.user_profile_extensions (table_name, user_fk_column, link_email_column) VALUES
+  ('rl_long_name_padding_padding_padding_padding_one', 'user_id', 'email'),
+  ('rl_long_name_padding_padding_padding_padding_two', 'user_id', 'email');
+UPDATE metadata.user_profile_extensions SET link_email_column = NULL
+WHERE table_name = 'rl_long_name_padding_padding_padding_padding_one';
+DO $$
+BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = 'public.rl_long_name_padding_padding_padding_padding_one'::regclass
+                     AND NOT indisprimary AND indexrelid::regclass::text LIKE '%record_link_email'), 'cleared long table kept its index';
+  ASSERT EXISTS (SELECT 1 FROM pg_index WHERE indrelid = 'public.rl_long_name_padding_padding_padding_padding_two'::regclass
+                 AND indexrelid::regclass::text LIKE '%record_link_email'), 'second long table lost its index';
 END $$;
 
 -- A non-admin API caller cannot turn linking off (RLS leaves the row unchanged).
@@ -259,6 +280,20 @@ UPDATE public.rl_clients SET email = 'GUS@example.test' WHERE name = 'Gus';
 DO $$
 BEGIN
   ASSERT pg_temp.user_of('Gus') IS NULL, 'Gus linked by an address change';
+END $$;
+
+-- D-4: sign-in reports an address two verified accounts share as ambiguous, before asking whether
+-- the account signing in already has a record
+SELECT pg_temp.sign_in('00000000-0000-4000-8000-000000000061', 'jo@example.test', true, 'Jo One');
+INSERT INTO public.rl_clients (name, email, user_id) VALUES ('Jo', 'jo.own@example.test', '00000000-0000-4000-8000-000000000061');
+SELECT pg_temp.sign_in('00000000-0000-4000-8000-000000000062', 'jo@example.test', true, 'Jo Two');
+INSERT INTO public.rl_clients (name, email) VALUES ('Jo Spare', 'jo@example.test');
+SELECT pg_temp.sign_in('00000000-0000-4000-8000-000000000061', 'jo@example.test', true, 'Jo One');
+DO $$
+BEGIN
+  ASSERT pg_temp.user_of('Jo Spare') IS NULL, 'ambiguous record linked at sign-in';
+  ASSERT (SELECT occurrences FROM metadata.record_link_problems WHERE kind = 'ambiguous_account' AND email_normalized = 'jo@example.test') = 2, 'sign-in did not report the ambiguity';
+  ASSERT NOT EXISTS (SELECT 1 FROM metadata.record_link_problems WHERE kind = 'account_has_record' AND email_normalized = 'jo@example.test'), 'sign-in reported account_has_record for an ambiguous address';
 END $$;
 ROLLBACK;
 SQL
@@ -459,6 +494,18 @@ BEGIN
   PERFORM pg_temp.as_claims('00000000-0000-4000-8000-0000000000ad', true);
   ASSERT pg_temp.expect_sqlstate(format($q$SELECT public.move_profile_record('rl_clients', %L, '00000000-0000-4000-8000-0000000000a1')$q$,
     (SELECT id FROM public.rl_clients WHERE name = 'Spare')), '22023'), 'move to an account with a record';
+END $$;
+-- An unlink is not refused because another verified account with the address has a record.
+UPDATE metadata.civic_os_users_private SET email = 'amina.new@example.test'
+WHERE id = '00000000-0000-4000-8000-0000000000a1';
+SELECT pg_temp.sign_in('00000000-0000-4000-8000-0000000000a2', 'amina@example.test', true, 'Amina Two');
+INSERT INTO public.rl_clients (name, email, user_id) VALUES ('Amina Two', 'two@example.test', '00000000-0000-4000-8000-0000000000a2');
+SELECT pg_temp.as_claims('00000000-0000-4000-8000-0000000000ad', true);
+SELECT public.unlink_profile_record('rl_clients', (SELECT id::text FROM public.rl_clients WHERE name = 'Amina'));
+DO $$
+BEGIN
+  ASSERT pg_temp.user_of('Amina') IS NULL, 'unlink refused or reverted';
+  ASSERT pg_temp.user_of('Amina Two') = '00000000-0000-4000-8000-0000000000a2', 'other record moved';
 END $$;
 ROLLBACK;
 SQL

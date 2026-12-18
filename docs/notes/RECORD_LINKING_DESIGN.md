@@ -13,7 +13,7 @@ There are two ways to close the gap, and they share one write path:
 1. **Match by verified email (#227).** When a record's address equals a user's verified address, link them. This works with no staff action and no message sent, and it is as strong as the identity provider's email verification.
 2. **Bring the person in from the record (#225).** A role that may edit the record invites the person (an email with a one-time link) or creates their account. The link is made through the token or the new account's id, not by matching.
 
-Both paths write through `metadata._link_record()`, which records every link in one history.
+Both paths write through `metadata._set_record_user()`, which records every link in one history.
 
 ## Terms
 
@@ -39,7 +39,7 @@ An `AFTER` trigger on the config row installs, per table:
 
 - `zz_civic_os_record_link_check`, a `BEFORE INSERT OR UPDATE OF <email>, <user col>` row trigger running `metadata.record_link_check()`, which raises the named errors below;
 - `zz_civic_os_record_link`, an `AFTER INSERT OR UPDATE OF <email>, <user col>` row trigger running `metadata.record_link_trigger()`, which links and records history;
-- `<table>_record_link_email`, a partial unique index on `lower(trim(<email>)) WHERE <user col> IS NULL`, which serves matching and backs the duplicate rule.
+- `<table>_record_link_email`, a partial unique index on `lower(trim(<email>)) WHERE <user col> IS NULL`, which serves matching and backs the duplicate rule. A table name over 42 characters becomes its first 33 characters, an underscore and 8 hex characters of its MD5 (`metadata._record_link_index_name()`), so the name fits in 63 bytes and long names sharing a prefix do not collide.
 
 The `zz_` prefix makes both triggers fire after the table's own triggers of the same timing (PostgreSQL fires them by name), so the check sees the user column an instance trigger such as client-intake's `auto_set_client_user_id()` already set. Clearing the column, or deleting the config row, drops all three. Only an admin JWT or the deployment role (`metadata._is_db_admin()`) may set the column. The RLS on `user_profile_extensions` already limits writes to admins, and the trigger also checks for the deployment role, which has no JWT.
 
@@ -91,13 +91,13 @@ Both checks run in the `BEFORE` trigger, so the row is never written. Refusing i
 
 ### The write path
 
-`metadata._link_record(p_table, p_record_id, p_user_id, p_source)` is the only function that writes a link:
+`metadata._set_record_user(p_table, p_record_id, p_user_id, p_source, p_only_unlinked)` is the only function that writes a link:
 
 ```
 UPDATE <table> SET <user col> = $user WHERE <pk> = $id AND <user col> IS NULL
 ```
 
-It runs as an ordinary `UPDATE`, so the instance's own triggers on the table still fire (audit, status changes, notifications). It sets the GUC `civic_os.link_source` for the statement, so the link trigger records the source it was given instead of `manual`. It returns whether a row changed. Unlink and move write through a sibling, `metadata._relink_record()`, which may clear or replace the user column and records `admin_unlink` or `admin_move`.
+It runs as an ordinary `UPDATE`, so the instance's own triggers on the table still fire (audit, status changes, notifications). It sets the GUC `civic_os.link_source` for the statement, so the link trigger records the source it was given instead of `manual`. It returns whether a row changed. Unlink and move write through the same function with `p_only_unlinked = false`, so it may clear or replace the user column, and it records `admin_unlink` or `admin_move`.
 
 The link trigger also records changes it didn't cause. When staff set or clear the user column by hand on the Edit page, the history shows source `manual` with the editor as actor. Every way the column changes leaves one history row.
 
@@ -166,7 +166,7 @@ The table must be an extension with `link_email_column` set. Its address and dis
 
 `metadata.record_invitations` holds one live invitation per record: table, record id, address, status, `token_hash` (SHA-256 of a 32-byte random token; the token itself is only in the email), `expires_at` (14 days, from config key `record_invite_ttl_days`), `send_count`, `last_sent_at`, `invited_by`, `accepted_by`, error, times.
 
-The email (template `record_invitation`, through the notification system) links to `{SITE_URL}/invite/<token>`. The page there signs the person in, or sends them to register, and then calls `accept_record_invitation(p_token)`. That function links the record to `current_user_id()` through `_link_record(…, 'invite')` if the record is still unlinked and the user has no record in the table. It does not compare addresses: holding the token proves the inbox, so a person who signs up with a different address still gets their record.
+The email (template `record_invitation`, through the notification system) links to `{SITE_URL}/invite/<token>`. The page there signs the person in, or sends them to register, and then calls `accept_record_invitation(p_token)`. That function links the record to `current_user_id()` through `_set_record_user(…, 'invite', true)` if the record is still unlinked and the user has no record in the table. It does not compare addresses: holding the token proves the inbox, so a person who signs up with a different address still gets their record.
 
 The token is single use. Inviting again resends to the same row with a fresh token (status `resent`) and invalidates the old one. Statuses: `sent`, `resent`, `accepted`, `expired` (set when read after `expires_at`), `failed` (delivery failed), `canceled` (the record was linked another way or deleted).
 

@@ -7088,7 +7088,7 @@ Only an admin JWT or the deployment role may set it. Clearing it (or deleting th
 - the table has a single-column primary key;
 - no two unlinked records already share an address (the error gives the count; merge or correct them first).
 
-Setting it installs two row triggers on the table (`zz_civic_os_record_link_check` before and `zz_civic_os_record_link` after insert or update of the email and user columns) and a partial unique index `<table>_record_link_email` on `lower(trim(email))` for unlinked rows.
+Setting it installs two row triggers on the table (`zz_civic_os_record_link_check` before and `zz_civic_os_record_link` after insert or update of the email and user columns) and a partial unique index `<table>_record_link_email` on `lower(trim(email))` for unlinked rows. A table name over 42 characters is shortened to its first 33 characters plus an 8-character hash, so two long names that share a prefix still get separate indexes.
 
 **When records link.**
 
