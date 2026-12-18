@@ -80,12 +80,17 @@ func (w *ThumbnailWorker) Work(ctx context.Context, job *river.Job[ThumbnailArgs
 
 	// Query database for file metadata (single source of truth)
 	var bucket, s3Key, fileType string
-	var isPublic bool
-	query := `SELECT s3_bucket, s3_original_key, file_type, is_public FROM metadata.files WHERE id = $1`
-	err := w.dbPool.QueryRow(ctx, query, job.Args.FileID).Scan(&bucket, &s3Key, &fileType, &isPublic)
+	var isPublic, deleted bool
+	query := `SELECT s3_bucket, s3_original_key, file_type, is_public, deleted_at IS NOT NULL FROM metadata.files WHERE id = $1`
+	err := w.dbPool.QueryRow(ctx, query, job.Args.FileID).Scan(&bucket, &s3Key, &fileType, &isPublic, &deleted)
 	if err != nil {
 		log.Printf("[Job %d] Error querying file metadata: %v", job.ID, err)
 		return fmt.Errorf("failed to query file metadata from database: %w", err)
+	}
+	// A deleted file needs no thumbnails; its purge waits for this job to end (v0.97.0).
+	if deleted {
+		log.Printf("[Job %d] File %s is deleted, no thumbnails generated", job.ID, job.Args.FileID)
+		return nil
 	}
 	log.Printf("[Job %d] File: %s (type: %s, bucket: %s)", job.ID, s3Key, fileType, bucket)
 
@@ -294,7 +299,9 @@ func thumbnailPutInput(bucket, key string, data []byte, isPublic bool) *s3.PutOb
 	return input
 }
 
-// updateThumbnailStatus updates the database with thumbnail keys and status
+// updateThumbnailStatus updates the database with thumbnail keys and status. A file deleted while the
+// job ran still records its keys, so the purge that waits for this job deletes the thumbnails too; a
+// purged file is left alone (v0.97.0).
 func (w *ThumbnailWorker) updateThumbnailStatus(ctx context.Context, fileID, status string, thumbnailKeys map[string]string) error {
 	var smallKey, mediumKey, largeKey *string
 
@@ -318,6 +325,7 @@ func (w *ThumbnailWorker) updateThumbnailStatus(ctx context.Context, fileID, sta
 		    s3_thumbnail_large_key = $4,
 		    updated_at = NOW()
 		WHERE id = $5
+		  AND objects_purged_at IS NULL
 	`
 
 	_, err := w.dbPool.Exec(ctx, query, status, smallKey, mediumKey, largeKey, fileID)

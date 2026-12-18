@@ -29,6 +29,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "privatize-acls" {
 		os.Exit(runPrivatizeACLs(os.Args[2:]))
 	}
+	// consolidated-worker file-reconcile (v0.97.0): one reconcile tick, for operators and tests
+	if len(os.Args) > 1 && os.Args[1] == "file-reconcile" {
+		os.Exit(runFileReconcile(os.Args[2:]))
+	}
 	// consolidated-worker recurring-sweep [--dry-run] (v0.89.0)
 	if len(os.Args) > 1 && os.Args[1] == "recurring-sweep" {
 		os.Exit(runRecurringSweep(os.Args[2:]))
