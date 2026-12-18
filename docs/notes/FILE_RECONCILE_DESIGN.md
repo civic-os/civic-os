@@ -63,7 +63,7 @@ The same tick deletes what nothing will claim, oldest first, in batches:
 - **Stray objects.** Objects under `{type}/_new/` whose file row is claimed or gone, older than the TTL: delete them. This finishes interrupted moves.
 - **Stale upload requests.** `metadata.file_upload_requests` rows older than 24 hours, as the table comment already promises but nothing does.
 
-Deleting objects for rows removed by `delete_file_record()` (claimed files) is a separate change, issue #165: it needs a tombstone, because the row is gone.
+Deleting objects for rows removed by `delete_file_record()` (claimed files) is a separate change, issue #165: it needs a tombstone, because the row is gone. Built in v0.97.0 without a tombstone (see Amendment: deleted files).
 
 ### Migration and configuration
 
@@ -118,3 +118,11 @@ Building steps 2 to 4 changed these points. Each closes a gap found while buildi
    - Go unit tests cover the key mapping, the configuration and the copy, claim and delete sequence over fakes.
    - The legacy `{type}//{file}` repair is covered by the Go and SQL tests only, because RustFS refuses such keys.
 
+## Amendment: deleted files (v0.97.0, issue #165)
+
+Decision 3 deferred deleting claimed files' objects to #165, assuming a tombstone because the row would be gone. Instead the row stays: `delete_file_record()` became a soft delete (`deleted_at`, `deleted_by`, a `file_deleted_reason` category), and the tick gained two steps between the orphan delete and the `_new/` sweep:
+
+- **Mark unreferenced** (`metadata.mark_unreferenced_files()`): claimed files more than a day old, uploaded for a file or PhotoGallery column that no longer holds them and that no foreign key to `metadata.files` holds, are marked deleted with reason `unreferenced`. This covers a replaced or cleared file and the files of a deleted record.
+- **Purge** (`metadata.files_to_purge()`, `mark_file_purged()`): restores `unreferenced` files referenced again, then deletes the objects of deleted files (reason `deleted` at once, every other reason after `FILE_ORPHAN_TTL`) and stamps `objects_purged_at` when every key is gone.
+
+Unclaimed staged orphans are still hard deleted (step 4 above). `consolidated-worker file-reconcile` runs one tick. See `docs/notes/FILE_DELETE_DESIGN.md`.

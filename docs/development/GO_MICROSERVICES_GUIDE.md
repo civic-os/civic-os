@@ -1347,6 +1347,8 @@ RECURRING_SWEEP_INTERVAL=6h        # Go duration; 0 disables the sweep
 
 The recurring sweep (`recurring_sweep.go`) queues `expand_recurring_series` jobs on the `recurring` queue for active series missing future dates. `consolidated-worker recurring-sweep [--dry-run]` runs one tick and prints what it queued or would queue. See `docs/notes/RECURRING_TIMESLOT_DESIGN.md` (Expansion Horizon).
 
+The file reconcile tick (`file_reconcile.go`, `FILE_RECONCILE_INTERVAL`) claims staged files, deletes orphans and, since v0.97.0, marks claimed files no record holds as deleted (`unreferenced`) and deletes the objects of deleted files (`FILE_ORPHAN_TTL` is the grace for automatic deletes). `consolidated-worker file-reconcile` runs one tick, prints `claimed`, `marked_unreferenced`, `purged`, `purge_failed` and `errors`, and exits 1 when a step failed. See `docs/development/FILE_STORAGE.md` (Deleting Files).
+
 ---
 
 ### Development vs Production Configuration

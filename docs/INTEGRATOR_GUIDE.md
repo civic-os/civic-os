@@ -452,6 +452,7 @@ Fields:
 - `thumbnail_status` - Enum: 'pending', 'processing', 'completed', 'failed', 'not_applicable'
 - `entity_table`, `entity_id` - Back-reference to owning entity
 - `created_by` (UUID FK) - User who uploaded the file
+- `deleted_at`, `deleted_by`, `deleted_reason_id`, `objects_purged_at` (v0.97.0) - Soft-delete state; see Deleting Files and Retention Jobs below
 
 **File Storage Architecture** (v0.10.0+):
 
@@ -481,6 +482,32 @@ Civic OS provides a complete file upload workflow; the database signs uploads an
 **Implementation Guide**: See `docs/development/FILE_STORAGE.md` for complete setup instructions including adding file properties to your schema, validation configuration, and deployment examples.
 
 **Signed File URLs and Private Files** (v0.88.0): files are private by default. `public.files` returns `url`, `thumb_small_url`, `thumb_medium_url`, `thumb_large_url` and `download_url`, signed in SQL for private files after RLS on `metadata.files` has filtered the rows, so a caller who cannot see a file gets no URL, and URLs expire (valid at least 15 minutes after they are read; a file keeps the same URL for 5 minutes, so browsers cache it). `download_url` downloads under the file's name. Only static assets are public (`is_public`, direct URLs and `public-read` objects), because emails and dashboards need stable addresses. To show a file to anonymous visitors, grant `read` on its entity to the `anonymous` role: they then get signed URLs for the rows RLS lets them read. Who gets a file's URL follows the `metadata.files` policy: admins, the uploader, every role holding `read` on the file's entity, and anyone RLS lets see the owning record. Holding `read` on an entity therefore shows **all** of its files, even where row RLS narrows the records to their owners; for owner-only records such as ID documents, grant `read` only to staff and let owners reach their own files through record RLS (the neighborhood-hub example does this for `borrowers`). Never build a URL from the `s3_*` key columns in custom SQL, templates or apps; read the view's URL columns. The worker publishes its S3 settings at startup (`/admin/config`, File storage); until then URLs are NULL and uploads fail with a translated "File storage is not set up yet". After upgrading, run `consolidated-worker privatize-acls` to make older objects private. See `docs/development/FILE_STORAGE.md` (Signed URLs and Private Files) and `docs/notes/SIGNED_FILE_URLS_DESIGN.md`.
+
+#### Deleting Files and Retention Jobs (v0.97.0)
+
+A deleted file keeps its `metadata.files` row as the record of what was there, who deleted it, when and why; the consolidated worker deletes its objects (the original and the thumbnails). Records that still reference it keep a valid foreign key, and the app shows the file's name with a "Deleted" chip and the reason. `public.files` adds `deleted_at`, `deleted_reason_key`, `deleted_reason`, `deleted_reason_description` and `objects_purged_at`, and returns NULL URLs for a deleted file.
+
+Reasons are the core category group `file_deleted_reason`, translated like any category:
+
+| Key | Set by | Objects deleted |
+|---|---|---|
+| `deleted` | `delete_file_record(p_file_id)`: the uploader or an admin (`42501` otherwise); `/admin/files` has a Delete button | at the worker's next tick |
+| `unreferenced` | the worker, for a file replaced or cleared on an Edit page, or whose record was deleted | after `FILE_ORPHAN_TTL` (default 7 days); restored if a record references it again first |
+| `retention` | your SQL, through `metadata.delete_file()` | after `FILE_ORPHAN_TTL` |
+
+You may add reason keys to the group; they behave like `retention`. Do not delete or re-key the three core rows (issue #243 will protect them).
+
+**Record delete, replace and clear.** Nothing to set up. The worker marks a file `unreferenced` when it was uploaded for a file or PhotoGallery column (`property_name`), is more than a day old, and no foreign key to `metadata.files` anywhere holds it. Files uploaded through action parameters, static assets and files without a `property_name` are never swept: delete them explicitly. Gallery rows outlive a deleted record, so their files are not swept yet.
+
+**Retention jobs.** For time-based cleanup, write a scheduled job (Scheduled Jobs System) whose function calls `metadata.delete_file(file_id, 'retention')`:
+
+- `delete_file()` is not exposed through PostgREST and is closed to `PUBLIC`: call it from a `SECURITY DEFINER` function with a fixed `search_path`, and revoke `EXECUTE` on that function from `PUBLIC`.
+- The reason is required. `NULL`, `unreferenced` and unknown keys raise `22023`; an unknown file raises `P0002`. It returns `false` for a file already deleted, so a job can run any number of times.
+- Keep the period in an `instance_config` key (Instance Configuration) so operators change it at `/admin/config`.
+- The record that held the file is untouched. Clear its column yourself only if the record should stop showing the deleted file.
+- To undo a bad run, clear `deleted_at` and `deleted_reason_id` on the affected rows before `FILE_ORPHAN_TTL` passes. After the purge the objects are gone.
+
+client-intake ships a working job: `init-scripts/35_consent_evidence_retention.sql` deletes the evidence of consents revoked or expired more than `consent_evidence_retention_days` (default 365) ago. See `docs/development/FILE_STORAGE.md` (Deleting Files) and `docs/notes/FILE_DELETE_DESIGN.md`.
 
 ---
 
