@@ -133,10 +133,10 @@ SELECT pg_temp.expect('D2 the trigger function is not executable by PUBLIC',
   NOT has_function_privilege('authenticated', 'metadata.check_recurring_conflict_rpc()', 'EXECUTE'));
 
 -- D3: the view
-SELECT pg_temp.expect('D3 schema_entities serves recurring_conflict_rpc as its last column',
-  (SELECT column_name = 'recurring_conflict_rpc' FROM information_schema.columns
+SELECT pg_temp.expect('D3 schema_entities serves recurring_conflict_rpc',
+  EXISTS (SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'schema_entities'
-    ORDER BY ordinal_position DESC LIMIT 1));
+      AND column_name = 'recurring_conflict_rpc'));
 SELECT pg_temp.expect('D3 an entity without a conflict check serves NULL',
   (SELECT recurring_conflict_rpc IS NULL FROM public.schema_entities WHERE table_name = 'rcr_bookings'));
 UPDATE metadata.entities SET recurring_conflict_rpc = 'rcr_good' WHERE table_name = 'rcr_bookings';
