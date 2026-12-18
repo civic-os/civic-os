@@ -5605,9 +5605,9 @@ DETAIL: public.programs.parent_id: type integer, required bigint (required by sh
 
 | Element | Keys (required in bold) | Checks |
 |---|---|---|
-| `table` | **`name`** (`schema.table`), `columns`, `writes`, `source` | The relation exists and is a table, not a view. Per column (**`name`**, `type`, `nullable`, `references` as `schema.table.column`): it exists, its type is compatible, its nullability is compatible, a single-column FK points at the given column |
+| `table` | **`name`** (`schema.table`), `columns`, `writes`, `source` | The relation exists and is a table, not a view. Per column (**`name`**, `type`, `nullable`, `references` as `schema.table.column`, and `keys`, `keys_column` since v0.98.0): it exists, its type is compatible, its nullability is compatible, a single-column FK points at the given column, the listed keys exist in the table it points at (below) |
 | `rpc` | **`name`** (`schema.function`), **`args`** (types in order, possibly `[]`), `returns`, `source` | The exact signature resolves; `returns` (`bigint`, `setof bigint`, `TABLE(a integer, b text)`) matches after normalizing type names |
-| `dimension` | **`key`**, `table`, `columns` (roles `key`, `label`, `parent`, `active`, `external_id`, and `sort` since v0.86.0), `source` | The key is registered (`missing_dimension`); when given, the registry names the same table and, per declared role, the same column, and that column still exists (`dimension_mismatch`, which is how a registry row left stale by a column rename comes to light). Undeclared roles are not compared. `sort` compares with the registry's sort column, including one taken from the `sort_order` convention. Before v0.85.0: `missing_core_feature` |
+| `dimension` | **`key`**, `table`, `columns` (roles `key`, `label`, `parent`, `active`, `external_id`, and `sort` since v0.86.0), `keys` (v0.98.0), `source` | The key is registered (`missing_dimension`); `keys` exist in the registry's `external_id` column (below); when given, the registry names the same table and, per declared role, the same column, and that column still exists (`dimension_mismatch`, which is how a registry row left stale by a column rename comes to light). Undeclared roles are not compared. `sort` compares with the registry's sort column, including one taken from the `sort_order` convention. Before v0.85.0: `missing_core_feature` |
 | `module` | **`key`**, `version` (`MAJOR.MINOR`), `source` | The key is registered (`missing_module`); with `version: "1.2"`, the installed version has major 1 and minor 2 or higher (`module_version_mismatch`). Before v0.85.0: `missing_core_feature` |
 
 `template` and `source` are free labels used only in messages. Types are written in SQL spelling and normalized, so `int8`, `bigint` and `BIGINT` are the same and `varchar(50)` carries its length. A malformed declaration (an unknown element kind or key, a missing name, an unqualified name, a type that does not resolve) is a bug in the script, and both functions raise `22023` at once.
@@ -5626,9 +5626,34 @@ DETAIL: public.programs.parent_id: type integer, required bigint (required by sh
 
 A view that projects a widened column must be re-created with `DROP VIEW` and `CREATE VIEW` (repeating `WITH (security_invoker = true)`): `CREATE OR REPLACE VIEW` refuses to change a column's type.
 
-**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`. Info: `widened`, `now_required`.
+**Keys (v0.98.0).** A script that looks up a Status, a Category, a dimension value or a row of its own lookup table by key (`WHERE status_key = 'approved'`) breaks just as surely when an organization deletes or renames that value as when a column goes. List the keys on the column that holds them, and the check looks each one up through the column's live foreign key:
 
-Both functions read `pg_catalog` only, write nothing, and run as the caller; `authenticated` may call them, so other tools can run the same check.
+```json
+{"element": "table", "name": "public.requests", "columns": [
+  {"name": "status_id", "keys": ["approved", "paid"]},
+  {"name": "program_id", "keys": ["youth"]},
+  {"name": "fund_id", "keys": ["general"], "keys_column": "fund_code"}
+]}
+```
+
+| The foreign key points at | Keys are looked up in |
+|---|---|
+| `metadata.statuses` | `status_key`, among the statuses of the column's `status_entity_type` in `metadata.properties` |
+| `metadata.categories` | `category_key`, among the categories of the column's `category_entity_type` |
+| A registered dimension with an `external_id` column | that column |
+| Anything else | the column `keys_column` names (it also overrides the three above) |
+
+A `dimension` element takes `keys` too, looked up in its `external_id` column. Only the listed keys are checked; values the instance adds are ignored. Each key that has no row is a `missing_key` error, so `assert_interface()` stops the install. A dimension value whose rows are all inactive (the registry's active column is false) is still there for lookups and history: it is an `inactive_key` info row. When the lookup cannot be made at all (the column has no foreign key, a Status or Category column has no type in `metadata.properties`, no key column applies, the key column is gone, or the caller lacks `USAGE` on its schema or `SELECT` on it) the column gets one `keys_unresolved` error instead. A missing table, column or dimension reports only that. `keys` must be a non-empty array of distinct, non-blank strings, and `keys_column` needs `keys` (`22023` otherwise).
+
+Keys are checked when the comparison runs, at install and upgrade. A value an organization deletes afterwards is not caught until the next run. The lookups run with the caller's rights, so a row row-level security hides reads as missing: run installs as the deployment role or an admin.
+
+```
+DETAIL: public.requests.status_id: key closed is missing (no row in metadata.statuses.status_key for status request) (required by shared/requests)
+```
+
+**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`; from v0.98.0 also `missing_key`, `keys_unresolved`. Info: `widened`, `now_required`; from v0.98.0 also `inactive_key`.
+
+Both functions write nothing and run as the caller; they read `pg_catalog` and the registries, and, for declared keys, the tables those keys live in. `authenticated` may call them, so other tools can run the same check.
 
 #### `bump_domain_version()`
 
