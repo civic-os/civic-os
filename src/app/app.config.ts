@@ -92,7 +92,9 @@ export const appConfig: ApplicationConfig = {
         return [
           provideMatomo(
             { mode: 'deferred' },
-            withRouter()  // Automatic router tracking (replaces MatomoRouterTrackerService)
+            // Automatic router tracking. Invitation links carry a sign-in token
+            // in the path, which must never reach analytics.
+            withRouter({ exclude: [/\/invite\//] })
           )
         ];
       }

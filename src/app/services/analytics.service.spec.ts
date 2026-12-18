@@ -39,7 +39,8 @@ describe('AnalyticsService', () => {
             setUserId: vi.fn().mockName("MatomoTracker.setUserId"),
             resetUserId: vi.fn().mockName("MatomoTracker.resetUserId"),
             optUserOut: vi.fn().mockName("MatomoTracker.optUserOut"),
-            forgetUserOptOut: vi.fn().mockName("MatomoTracker.forgetUserOptOut")
+            forgetUserOptOut: vi.fn().mockName("MatomoTracker.forgetUserOptOut"),
+            setCustomUrl: vi.fn().mockName("MatomoTracker.setCustomUrl")
         };
 
         // Clear localStorage
@@ -200,6 +201,24 @@ describe('AnalyticsService', () => {
             localStorage.setItem('analytics_enabled', 'false');
             service.trackEvent('Entity', 'Create', 'issues');
             expect(mockTracker.trackEvent).not.toHaveBeenCalled();
+        });
+
+        it('should report an invitation page without its token', () => {
+            const before = window.location.pathname + window.location.search + window.location.hash;
+            history.replaceState(null, '', '/invite/' + 'a'.repeat(64) + '?state=x#code=y');
+            try {
+                service.trackEvent('Auth', 'Login');
+                expect(mockTracker.setCustomUrl).toHaveBeenCalledWith(window.location.origin + '/invite/:token');
+                expect(mockTracker.setCustomUrl.mock.invocationCallOrder[0])
+                    .toBeLessThan(mockTracker.trackEvent.mock.invocationCallOrder[0]);
+            } finally {
+                history.replaceState(null, '', before);
+            }
+        });
+
+        it('should leave other pages to the browser address', () => {
+            service.trackEvent('Entity', 'Create', 'issues');
+            expect(mockTracker.setCustomUrl).not.toHaveBeenCalled();
         });
 
     });

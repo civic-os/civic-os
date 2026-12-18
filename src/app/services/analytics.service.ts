@@ -20,6 +20,9 @@ import { MatomoInitializerService, MatomoTracker } from 'ngx-matomo-client';
 import { getMatomoConfig } from '../config/runtime';
 import { ConfigService } from './config.service';
 
+/** Invitation links (/invite/<token>) carry a sign-in token, which must never reach analytics. */
+const INVITE_PATH = /\/invite\/[^/?#]*/;
+
 /**
  * Analytics service for tracking user interactions and application usage.
  *
@@ -162,6 +165,7 @@ export class AnalyticsService {
       return;
     }
 
+    this.redactTokenUrl();
     if (customTitle) {
       this.tracker.trackPageView(customTitle);
     } else {
@@ -193,7 +197,20 @@ export class AnalyticsService {
       return;
     }
 
+    this.redactTokenUrl();
     this.tracker.trackEvent(category, action, name, value);
+  }
+
+  /**
+   * Matomo reports the browser's address with every hit unless a custom URL is set. On an
+   * invitation page (the router skips its page view, so no custom URL is set yet) name the
+   * page without the token, query or fragment.
+   */
+  private redactTokenUrl(): void {
+    const { origin, pathname } = window.location;
+    if (INVITE_PATH.test(pathname)) {
+      this.tracker?.setCustomUrl(origin + pathname.replace(INVITE_PATH, '/invite/:token'));
+    }
   }
 
   /**
