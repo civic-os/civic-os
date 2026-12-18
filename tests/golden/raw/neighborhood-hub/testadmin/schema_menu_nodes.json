@@ -154,6 +154,20 @@
     "target_key": null
   },
   {
+    "base_display_name": null,
+    "collapsed_by_default": false,
+    "dashboard_display_name": "NEH Lending Impact",
+    "dashboard_id": 5,
+    "display_name": null,
+    "icon": null,
+    "is_hidden": false,
+    "node_key": "dashboard:5",
+    "node_kind": "dashboard",
+    "parent_node_key": "tool_lending",
+    "sort_order": 60,
+    "target_key": null
+  },
+  {
     "base_display_name": "Event Kits",
     "collapsed_by_default": false,
     "dashboard_display_name": null,

@@ -126,6 +126,12 @@
       "file": "schema_dimensions",
       "method": "GET",
       "path": "schema_dimensions"
+    },
+    {
+      "consumer": "core schema-client getReports() (frontend stat card widget, v0.99.0)",
+      "file": "schema_report_views",
+      "method": "GET",
+      "path": "schema_report_views"
     }
   ],
   "example": "storymap",
@@ -334,6 +340,15 @@
         "column_name"
       ]
     },
+    "schema_report_views": {
+      "note": "row order preserved as returned; order within runs tied on serverKeys is canonicalized and is not contract",
+      "orderSource": "server",
+      "serverKeys": [
+        "sort_order",
+        "report_key"
+      ],
+      "tieKeys": []
+    },
     "static_text": {
       "note": "no defined order from server or consumer; sorted by tieKeys",
       "orderSource": "natural-key",
@@ -393,6 +408,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -422,6 +438,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -453,6 +470,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -483,6 +501,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -514,6 +533,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -544,6 +564,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -575,6 +596,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -605,6 +627,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -636,6 +659,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -666,6 +690,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
