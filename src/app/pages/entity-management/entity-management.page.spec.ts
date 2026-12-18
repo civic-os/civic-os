@@ -22,7 +22,7 @@ import { provideRouter } from '@angular/router';
 import { EntityManagementPage } from './entity-management.page';
 import { SchemaService } from '../../services/schema.service';
 import { EntityManagementService } from '../../services/entity-management.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { provideTranslationTesting } from '../../testing/translation-testing';
 import { advanceTime, useFakeTimeInEachTest } from '../../testing/fake-time';
@@ -485,13 +485,18 @@ describe('EntityManagementPage', () => {
             const el = await load([{ ...mockEntities[0], is_enabled: false }, mockEntities[1]]);
             expect(toggle(el, 'Issue').checked).toBe(false);
             expect(toggle(el, 'WorkPackage').checked).toBe(true);
+            expect(toggle(el, 'Issue').getAttribute('aria-label')).toBe('Enabled: Issue');
             expect(el.querySelector('#enabled-help-Issue')?.textContent).toContain('only admins');
             expect(el.querySelectorAll('.badge-warning').length).toBe(1);
         });
 
         it('turns an entity off, shows its warnings and refreshes the schema', async () => {
             mockEntityManagementService.setEntityEnabled.mockReturnValue(of({
-                success: true, warnings: [{ code: 'required_reference', table: 'Bid', column: 'issue_id' }, { code: 'unknown_code' }]
+                success: true, warnings: [
+                    { code: 'required_reference', table: 'Bid', column: 'issue_id' },
+                    { code: 'ungated_policy', policy: 'insert_own', command: 'INSERT' },
+                    { code: 'unknown_code' },
+                ]
             }));
             const el = await load();
             const input = toggle(el, 'Issue');
@@ -506,6 +511,7 @@ describe('EntityManagementPage', () => {
             expect(note.lines).toEqual([
                 'Issues is turned off. Only admins can see and use it.',
                 expect.stringContaining('Bid.issue_id requires a record'),
+                expect.stringContaining('The insert_own policy (INSERT) does not check permissions'),
             ]);
             expect(mockSchemaService.refreshCache).toHaveBeenCalled();
             expect(el.querySelector('.alert-warning')?.textContent).toContain('Bid.issue_id');
@@ -518,6 +524,27 @@ describe('EntityManagementPage', () => {
             input.checked = true;
             input.dispatchEvent(new Event('change'));
             expect(component.enabledNotes().get('Issue')).toEqual({ kind: 'info', lines: ['Issues is turned on.'] });
+        });
+
+        it('stays focusable while a change is saving and ignores a second change until it ends', async () => {
+            const pending = new Subject<{ success: boolean; warnings: never[] }>();
+            mockEntityManagementService.setEntityEnabled.mockReturnValue(pending);
+            const el = await load();
+            const input = toggle(el, 'Issue');
+            input.checked = false;
+            input.dispatchEvent(new Event('change'));
+            fixture.detectChanges();
+            expect(input.disabled).toBe(false);
+            expect(input.getAttribute('aria-disabled')).toBe('true');
+
+            input.checked = true;
+            input.dispatchEvent(new Event('change'));
+            expect(input.checked).toBe(false);
+            expect(mockEntityManagementService.setEntityEnabled).toHaveBeenCalledTimes(1);
+
+            pending.next({ success: true, warnings: [] });
+            fixture.detectChanges();
+            expect(input.hasAttribute('aria-disabled')).toBe(false);
         });
 
         it('puts the toggle back and explains a refused dimension', async () => {

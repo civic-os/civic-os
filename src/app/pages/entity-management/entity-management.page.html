@@ -110,7 +110,8 @@
                       type="checkbox"
                       class="toggle toggle-sm"
                       [checked]="isEnabled(entity)"
-                      [disabled]="isToggling(entity.table_name)"
+                      [attr.aria-disabled]="isToggling(entity.table_name) || null"
+                      [attr.aria-label]="'a11y.enabled_for' | translate:{ entity: entity.table_name }"
                       [attr.aria-describedby]="'enabled-help-' + entity.table_name"
                       (change)="onEnabledChange(entity, $event)" />
                     <span class="label-text text-xs">{{ 'entity_management.enabled' | translate }}</span>
@@ -119,7 +120,7 @@
                     {{ 'entity_management.enabled_help' | translate }}
                   </p>
                   @if (enabledNotes().get(entity.table_name); as note) {
-                    <div class="alert alert-soft text-xs mt-2 py-2"
+                    <div class="alert text-xs mt-2 py-2"
                          [class.alert-info]="note.kind === 'info'"
                          [class.alert-warning]="note.kind === 'warning'"
                          [class.alert-error]="note.kind === 'error'">

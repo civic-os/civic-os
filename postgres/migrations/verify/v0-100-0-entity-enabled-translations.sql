@@ -5,12 +5,13 @@
 
 BEGIN;
 
-SELECT 1 / (CASE WHEN COUNT(*) = 78 THEN 1 ELSE 0 END)
+SELECT 1 / (CASE WHEN COUNT(*) = 90 THEN 1 ELSE 0 END)
 FROM metadata.translations
 WHERE source_type = 'ui'
   AND source_key IN (
   'nav.entity_off',
   'entity_management.enabled',
+  'a11y.enabled_for',
   'entity_management.enabled_help',
   'entity_management.turned_on',
   'entity_management.turned_off',
@@ -19,9 +20,10 @@ WHERE source_type = 'ui'
   'entity_management.warning_required_reference',
   'entity_management.warning_view_not_enforced',
   'entity_management.warning_no_row_security',
-  'entity_management.warning_no_permission_policy',
+  'entity_management.warning_ungated_policy',
   'entity.unavailable_title',
-  'entity.unavailable_message'
+  'entity.unavailable_message',
+  'entity.widget_unavailable_message'
   )
   AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps');
 

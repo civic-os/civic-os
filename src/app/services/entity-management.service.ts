@@ -28,11 +28,16 @@ export interface EntityMetadata {
   sort_order: number | null;
 }
 
-/** A warning set_entity_enabled() returns (v0.100.0); table and column name a required reference. */
+/**
+ * A warning set_entity_enabled() returns (v0.100.0): table and column name a required reference,
+ * policy and command a row level security policy that does not call has_permission().
+ */
 export interface EntityEnabledWarning {
-  code: 'required_reference' | 'view_not_enforced' | 'no_row_security' | 'no_permission_policy' | string;
+  code: 'required_reference' | 'view_not_enforced' | 'no_row_security' | 'ungated_policy' | string;
   table?: string;
   column?: string;
+  policy?: string;
+  command?: string;
 }
 
 /** The outcome of turning an entity on or off: its warnings, or the SQLSTATE that refused it. */

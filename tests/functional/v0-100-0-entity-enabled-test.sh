@@ -13,8 +13,8 @@
 #   - public.user_profile_extensions: an off extension is hidden from users and never required;
 #   - the menu and profile_extensions cache versions move when the flag changes;
 #   - set_entity_enabled(): 42501 for a non-admin session, 22004 for NULLs, 42P01 for a missing table or a
-#     sequence, 22023 for a registered dimension (also through a direct UPDATE); its warnings
-#     (required_reference, no_row_security, no_permission_policy, view_not_enforced) and none when turning on;
+#     sequence, 42704 for an unregistered view, 22023 for a registered dimension (also through a direct UPDATE); its warnings
+#     (required_reference, no_row_security, ungated_policy, view_not_enforced) and none when turning on;
 #   - upsert_entity_metadata() keeps the flag and save_menu_tree() keeps an off entity's node;
 #   - grants: the helpers are closed to PUBLIC, set_entity_enabled() is open to authenticated only.
 #
@@ -56,7 +56,7 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.expect_sqlstate(text, text), pg_temp.as_claims(uuid, boolean) TO PUBLIC;
 
 -- Throwaway entities: ee_main (RLS with a has_permission() policy), ee_ref (a NOT NULL foreign key into
--- ee_main), ee_open (no RLS), ee_rls (RLS, policy without has_permission()), ee_view, ee_step (a step of a
+-- ee_main), ee_open (no RLS), ee_rls (RLS, one permissive policy without has_permission(), one with, one restrictive without), ee_view, ee_step (a step of a
 -- guided form on ee_main), ee_dim (a registered dimension).
 CREATE TABLE public.ee_main (id BIGSERIAL PRIMARY KEY, display_name TEXT);
 ALTER TABLE public.ee_main ENABLE ROW LEVEL SECURITY;
@@ -69,6 +69,8 @@ CREATE TABLE public.ee_open (id BIGSERIAL PRIMARY KEY, display_name TEXT);
 CREATE TABLE public.ee_rls (id BIGSERIAL PRIMARY KEY, display_name TEXT);
 ALTER TABLE public.ee_rls ENABLE ROW LEVEL SECURITY;
 CREATE POLICY ee_rls_read ON public.ee_rls FOR SELECT USING (true);
+CREATE POLICY ee_rls_insert ON public.ee_rls FOR INSERT WITH CHECK (public.has_permission('ee_rls', 'create'));
+CREATE POLICY ee_rls_limit ON public.ee_rls AS RESTRICTIVE FOR UPDATE USING (id > 0);
 CREATE VIEW public.ee_view WITH (security_invoker = true) AS SELECT id, display_name FROM public.ee_main;
 CREATE TABLE public.ee_step (id BIGSERIAL PRIMARY KEY, main_id BIGINT REFERENCES public.ee_main(id), display_name TEXT);
 CREATE INDEX ON public.ee_step (main_id);
@@ -137,7 +139,7 @@ BEGIN
     format('required_reference for ee_ref.main_id: %s', v_res);
   ASSERT NOT v_res->'warnings' @> '[{"column":"opt_id"}]'::jsonb, 'a nullable reference is not a warning';
   SELECT array_agg(w->>'code') INTO v_codes FROM jsonb_array_elements(v_res->'warnings') w;
-  ASSERT NOT v_codes && ARRAY['no_row_security', 'no_permission_policy', 'view_not_enforced'],
+  ASSERT NOT v_codes && ARRAY['no_row_security', 'ungated_policy', 'view_not_enforced'],
     format('ee_main is protected by a has_permission() policy: %s', v_res);
   ASSERT (SELECT NOT is_enabled FROM metadata.entities WHERE table_name = 'ee_main'), 'the row was created off';
 
@@ -251,7 +253,15 @@ BEGIN
   v_res := public.set_entity_enabled('ee_open', false);
   ASSERT v_res->'warnings' @> '[{"code":"no_row_security"}]'::jsonb, format('no_row_security: %s', v_res);
   v_res := public.set_entity_enabled('ee_rls', false);
-  ASSERT v_res->'warnings' @> '[{"code":"no_permission_policy"}]'::jsonb, format('no_permission_policy: %s', v_res);
+  ASSERT v_res->'warnings' @> '[{"code":"ungated_policy","policy":"ee_rls_read","command":"SELECT"}]'::jsonb,
+    format('ungated_policy names the policy and command: %s', v_res);
+  ASSERT (SELECT count(*) FROM jsonb_array_elements(v_res->'warnings') w WHERE w->>'code' = 'ungated_policy') = 1,
+    format('a has_permission() policy and a restrictive policy are not warned about: %s', v_res);
+  ASSERT pg_temp.expect_sqlstate('SELECT public.set_entity_enabled(''ee_view'', true)', '42704'),
+    'an unregistered view: 42704';
+  ASSERT NOT EXISTS (SELECT 1 FROM metadata.entities WHERE table_name = 'ee_view'),
+    'a refused unregistered view gets no metadata.entities row';
+  INSERT INTO metadata.entities (table_name) VALUES ('ee_view');
   v_res := public.set_entity_enabled('ee_view', false);
   ASSERT v_res->'warnings' @> '[{"code":"view_not_enforced"}]'::jsonb, format('view_not_enforced: %s', v_res);
   ASSERT (SELECT NOT is_enabled FROM metadata.entities WHERE table_name = 'ee_view'), 'a view can be turned off';

@@ -104,7 +104,9 @@ GRANT EXECUTE ON FUNCTION metadata.sees_off_entities() TO web_anon, authenticate
 -- 3. metadata.has_permission(): an off entity grants nothing to non-admins
 -- ============================================================================
 -- The v0.36.0 body, then the flag. Checking the grant first keeps the common refusal as cheap as
--- before; the flag costs one primary-key lookup only when a permission is held.
+-- before. When a permission is held the flag is a second statement (entity_enabled(), a primary-key
+-- lookup plus the guided-form step check): about 0.1 ms per call, measured in a per-row RLS predicate;
+-- folding it into the grant query was slower (docs/notes/ENTITY_ENABLED_DESIGN.md, Performance).
 
 CREATE OR REPLACE FUNCTION metadata.has_permission(
   p_table_name TEXT,
@@ -275,12 +277,16 @@ CREATE TRIGGER entity_enabled_stamp_menu_insert
 -- 8. public.set_entity_enabled()
 -- ============================================================================
 -- SQLSTATEs: 42501 neither an admin JWT nor the deployment role; 22004 a NULL argument;
--- 42P01 no such table or view in public; 22023 a registered dimension (from the trigger).
+-- 42P01 no such table or view in public; 42704 a view with no metadata.entities row; 22023 a
+-- registered dimension (from the trigger).
 -- Warnings (turning off only), each {code, ...}:
 --   required_reference   an enabled entity holds a NOT NULL foreign key into it (table, column):
 --                        non-admins can no longer pick a value for that field
 --   no_row_security      a table without row level security: its grants still admit every role
---   no_permission_policy row level security on, but no policy calls has_permission()
+--   ungated_policy       a permissive policy (policy, command) whose USING and WITH CHECK never call
+--                        has_permission(), so it admits rows whatever the flag says (one per policy;
+--                        the check reads the expression text, so a policy that calls has_permission()
+--                        on one OR branch, or for another table, passes though it still admits rows)
 --   view_not_enforced    a view: core cannot tell whether its base tables or triggers check permissions
 
 CREATE FUNCTION public.set_entity_enabled(p_table_name NAME, p_enabled BOOLEAN)
@@ -311,6 +317,12 @@ BEGIN
   IF v_kind NOT IN ('r', 'p', 'v') THEN
     RAISE EXCEPTION 'public.% is not a table or view', p_table_name USING ERRCODE = '42P01';
   END IF;
+  -- schema_entities lists a view only once it has a metadata.entities row, so writing the flag
+  -- for an unregistered view would publish it as an entity.
+  IF v_kind = 'v' AND NOT EXISTS (SELECT 1 FROM metadata.entities e WHERE e.table_name = p_table_name) THEN
+    RAISE EXCEPTION 'public.% is a view that is not registered as an entity', p_table_name
+      USING ERRCODE = '42704', HINT = 'Register it with upsert_entity_metadata() first.';
+  END IF;
 
   INSERT INTO metadata.entities (table_name, is_enabled)
   VALUES (p_table_name, p_enabled)
@@ -339,12 +351,22 @@ BEGIN
       v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'view_not_enforced'));
     ELSIF NOT v_rls THEN
       v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'no_row_security'));
-    ELSIF NOT EXISTS (
-      SELECT 1 FROM pg_policy pol
-      WHERE pol.polrelid = v_rel
-        AND (pg_get_expr(pol.polqual, pol.polrelid) ILIKE '%has_permission%'
-             OR pg_get_expr(pol.polwithcheck, pol.polrelid) ILIKE '%has_permission%')) THEN
-      v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'no_permission_policy'));
+    ELSE
+      -- permissive policies OR together, so any one that skips has_permission() opens its command
+      SELECT v_warnings || COALESCE(jsonb_agg(
+               jsonb_build_object('code', 'ungated_policy', 'policy', p.polname, 'command', p.cmd)
+               ORDER BY p.polname), '[]'::jsonb)
+        INTO v_warnings
+      FROM (
+        SELECT pol.polname::text AS polname,
+               CASE pol.polcmd WHEN 'r' THEN 'SELECT' WHEN 'a' THEN 'INSERT' WHEN 'w' THEN 'UPDATE'
+                               WHEN 'd' THEN 'DELETE' ELSE 'ALL' END AS cmd
+        FROM pg_policy pol
+        WHERE pol.polrelid = v_rel
+          AND pol.polpermissive
+          AND COALESCE(pg_get_expr(pol.polqual, pol.polrelid), '') NOT ILIKE '%has_permission%'
+          AND COALESCE(pg_get_expr(pol.polwithcheck, pol.polrelid), '') NOT ILIKE '%has_permission%'
+      ) p;
     END IF;
   END IF;
 
