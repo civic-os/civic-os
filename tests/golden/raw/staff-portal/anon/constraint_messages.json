@@ -18,6 +18,18 @@
     "table_name": "offboarding_feedback"
   },
   {
+    "column_name": null,
+    "constraint_name": "record_link_account_has_record",
+    "error_message": "An account with this email address already has a record here.",
+    "table_name": "*"
+  },
+  {
+    "column_name": null,
+    "constraint_name": "record_link_duplicate_email",
+    "error_message": "Another record that is not linked to an account already uses this email address.",
+    "table_name": "*"
+  },
+  {
     "column_name": "requirement_id",
     "constraint_name": "staff_documents_staff_member_id_requirement_id_key",
     "error_message": "This document requirement has already been assigned to this staff member.",

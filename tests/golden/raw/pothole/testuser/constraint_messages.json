@@ -30,6 +30,18 @@
     "table_name": "*"
   },
   {
+    "column_name": null,
+    "constraint_name": "record_link_account_has_record",
+    "error_message": "An account with this email address already has a record here.",
+    "table_name": "*"
+  },
+  {
+    "column_name": null,
+    "constraint_name": "record_link_duplicate_email",
+    "error_message": "Another record that is not linked to an account already uses this email address.",
+    "table_name": "*"
+  },
+  {
     "column_name": "severity_level",
     "constraint_name": "severity_valid_range",
     "error_message": "Severity must be between 1 (low) and 5 (critical)",

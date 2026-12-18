@@ -7,6 +7,7 @@
       "manager"
     ],
     "is_required": false,
+    "link_email_column": "email",
     "sort_order": 1,
     "table_name": "clients",
     "user_fk_column": "user_id",

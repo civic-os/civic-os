@@ -3,6 +3,8 @@
     {"column_name": null, "constraint_name": "dimension_row_delete", "error_message": "This record is used for reporting and cannot be deleted. Mark it inactive instead.", "table_name": "*"},
     {"column_name": "overall_rating", "constraint_name": "offboarding_feedback_overall_rating_check", "error_message": "Overall rating must be between 1 and 5.", "table_name": "offboarding_feedback"},
     {"column_name": "staff_member_id", "constraint_name": "offboarding_feedback_staff_member_id_key", "error_message": "Offboarding feedback has already been submitted for this staff member.", "table_name": "offboarding_feedback"},
+    {"column_name": null, "constraint_name": "record_link_account_has_record", "error_message": "An account with this email address already has a record here.", "table_name": "*"},
+    {"column_name": null, "constraint_name": "record_link_duplicate_email", "error_message": "Another record that is not linked to an account already uses this email address.", "table_name": "*"},
     {"column_name": "requirement_id", "constraint_name": "staff_documents_staff_member_id_requirement_id_key", "error_message": "This document requirement has already been assigned to this staff member.", "table_name": "staff_documents"},
     {"column_name": "user_id", "constraint_name": "staff_members_user_id_unique", "error_message": "This user is already linked to a staff member.", "table_name": "staff_members"},
     {"column_name": "end_date", "constraint_name": "time_off_requests_check", "error_message": "End date must be on or after the start date.", "table_name": "time_off_requests"},
@@ -175,6 +177,26 @@
       "payload": {"code": "23514", "details": "Failing row violates constraint \"offboarding_feedback_staff_member_id_key\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
     },
     {
+      "parseToHuman": "Invalid record link account has record. Check the value and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23514", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_account_has_record\""}
+    },
+    {
+      "parseToHuman": "Invalid record link account has record. Check the value and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23514", "details": "Failing row violates constraint \"record_link_account_has_record\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
+      "parseToHuman": "Invalid record link duplicate email. Check the value and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23514", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_duplicate_email\""}
+    },
+    {
+      "parseToHuman": "Invalid record link duplicate email. Check the value and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23514", "details": "Failing row violates constraint \"record_link_duplicate_email\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
       "parseToHuman": "Invalid staff documents staff member id requirement id key. Check the value and try again. (staff_documents_staff_member_id_requirement_id_key)",
       "parseToHumanWithLookup": "This document requirement has already been assigned to this staff member.",
       "payload": {"code": "23514", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"staff_documents_staff_member_id_requirement_id_key\""}
@@ -268,6 +290,26 @@
       "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (offboarding_feedback_staff_member_id_key)",
       "parseToHumanWithLookup": "Offboarding feedback has already been submitted for this staff member.",
       "payload": {"code": "23P01", "details": "Failing row violates constraint \"offboarding_feedback_staff_member_id_key\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23P01", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_account_has_record\""}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23P01", "details": "Failing row violates constraint \"record_link_account_has_record\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23P01", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_duplicate_email\""}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23P01", "details": "Failing row violates constraint \"record_link_duplicate_email\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
     },
     {
       "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (staff_documents_staff_member_id_requirement_id_key)",

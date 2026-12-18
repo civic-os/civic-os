@@ -30,6 +30,18 @@
     "table_name": "*"
   },
   {
+    "column_name": null,
+    "constraint_name": "record_link_account_has_record",
+    "error_message": "Una cuenta con esta dirección de correo electrónico ya tiene un registro aquí.",
+    "table_name": "*"
+  },
+  {
+    "column_name": null,
+    "constraint_name": "record_link_duplicate_email",
+    "error_message": "Otro registro que no está vinculado a una cuenta ya usa esta dirección de correo electrónico.",
+    "table_name": "*"
+  },
+  {
     "column_name": "severity_level",
     "constraint_name": "severity_valid_range",
     "error_message": "Severity must be between 1 (low) and 5 (critical)",
