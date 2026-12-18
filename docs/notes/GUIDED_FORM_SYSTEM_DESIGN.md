@@ -1,7 +1,7 @@
 # Guided Form System Design
 
-**Status**: Design — revised, implementation ready
-**Version target**: TBD (next minor after 0.42.x)
+**Status**: Implemented (v0.48.0; amended through v0.90.0)
+**Version target**: v0.48.0
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Trackable Notifications Design
 
-> **Status**: Implemented
+> **Status**: Implemented (phase 1); click rewriting, `rawHTML`, bounces, throttling and reporting are open (#261, #262, #263)
 > **Version target**: v0.70.0
 > **Author**: Claude + Daniel
 > **Date**: 2026-08-05
