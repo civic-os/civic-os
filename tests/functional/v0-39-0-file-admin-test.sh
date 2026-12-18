@@ -624,10 +624,11 @@ if [ -n "$ADMIN_TOKEN" ] && [ -n "$LEGACY_ID" ]; then
     -d "{\"p_file_id\": \"$LEGACY_ID\"}")
   assert_http_status "4e. Owner can delete file via RPC" "204" "$DEL_STATUS"
 
-  # Verify it's gone
+  # Since v0.97.0 a delete keeps the row as a soft-deleted record with no URLs
   DELETED_CHECK=$(curl -s -H "Authorization: Bearer $ADMIN_TOKEN" \
-    "$POSTGREST_URL/files?id=eq.$LEGACY_ID&select=id" | jq 'length')
-  assert_eq "4e. Deleted file no longer visible" "0" "$DELETED_CHECK"
+    "$POSTGREST_URL/files?id=eq.$LEGACY_ID&select=deleted_at,deleted_reason_key,url" \
+    | jq -r '.[0] | "\(.deleted_at != null) \(.deleted_reason_key) \(.url)"')
+  assert_eq "4e. Deleted file kept as deleted, with no URL" "true deleted null" "$DELETED_CHECK"
 fi
 
 # =============================================================================

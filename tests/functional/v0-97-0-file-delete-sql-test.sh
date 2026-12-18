@@ -16,6 +16,10 @@
 #   - mark_unreferenced_files(): marks claimed files older than a day that their column no longer holds
 #     (file and photo gallery columns), never one any foreign key holds, a staged file, a file without a
 #     property name, a recent one or one with a live thumbnail job;
+#   - delete_orphaned_galleries(): deletes linked galleries unchanged for a day that no foreign key holds,
+#     oldest first up to the limit, and their image rows, so mark_unreferenced_files() then marks the images;
+#     never a draft, a recent gallery, one its column or another foreign key holds, or one whose property is
+#     not a gallery column;
 #   - files_to_purge(): 22023 under 1 hour; reason deleted at once, others after the grace; restores a
 #     re-referenced unreferenced file but not a retention one; includes deleted staged files; waits for a
 #     live thumbnail job; leaves out purged files;
@@ -241,6 +245,52 @@ BEGIN
     'a second run marks nothing new among the test files';
 END $$;
 
+-- ---- delete_orphaned_galleries() ---------------------------------------------
+CREATE TABLE public.fd_gallery_holder (id BIGSERIAL PRIMARY KEY, gallery UUID REFERENCES metadata.photo_galleries(id));
+INSERT INTO metadata.photo_galleries (id, entity_type, entity_id, property_name) VALUES
+  ('00000000-0000-7000-8000-0000000000c2', 'fd_items', '20', 'gallery'),   -- its record is gone: deleted
+  ('00000000-0000-7000-8000-0000000000c3', 'fd_items', '21', 'gallery'),   -- held by its column
+  ('00000000-0000-7000-8000-0000000000c4', 'fd_items', '22', 'gallery'),   -- changed an hour ago
+  ('00000000-0000-7000-8000-0000000000c5', 'fd_items', NULL, 'gallery'),   -- a draft
+  ('00000000-0000-7000-8000-0000000000c6', 'fd_items', '23', 'doc'),       -- not a gallery column
+  ('00000000-0000-7000-8000-0000000000c7', 'fd_items', '24', 'gallery'),   -- held by another foreign key
+  ('00000000-0000-7000-8000-0000000000c8', 'fd_items', '25', 'gallery');   -- deleted on the second call
+SELECT pg_temp.file('00000000-0000-7000-8000-000000000031', 'fd_items', '20', 'gallery');
+SELECT pg_temp.file('00000000-0000-7000-8000-000000000032', 'fd_items', '21', 'gallery');
+INSERT INTO metadata.photo_gallery_files (gallery_id, file_id) VALUES
+  ('00000000-0000-7000-8000-0000000000c2', '00000000-0000-7000-8000-000000000031'),
+  ('00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-000000000032');
+INSERT INTO public.fd_items (id, gallery) VALUES (21, '00000000-0000-7000-8000-0000000000c3');
+INSERT INTO public.fd_gallery_holder (gallery) VALUES ('00000000-0000-7000-8000-0000000000c7');
+-- after the image rows, whose trigger touches updated_at; c2 is the oldest gallery in the database
+UPDATE metadata.photo_galleries SET updated_at = CASE id
+    WHEN '00000000-0000-7000-8000-0000000000c2' THEN timestamptz '2000-01-01'
+    WHEN '00000000-0000-7000-8000-0000000000c4' THEN now() - interval '1 hour'
+    ELSE now() - interval '2 days' END
+WHERE id IN ('00000000-0000-7000-8000-0000000000c2', '00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-0000000000c4',
+             '00000000-0000-7000-8000-0000000000c5', '00000000-0000-7000-8000-0000000000c6', '00000000-0000-7000-8000-0000000000c7',
+             '00000000-0000-7000-8000-0000000000c8');
+
+DO $$
+DECLARE
+  v_gone uuid[];
+BEGIN
+  ASSERT metadata.delete_orphaned_galleries(1) = 1, 'the limit caps the deletes';
+  ASSERT NOT EXISTS (SELECT 1 FROM metadata.photo_galleries WHERE id = '00000000-0000-7000-8000-0000000000c2'), 'oldest first';
+  ASSERT NOT EXISTS (SELECT 1 FROM metadata.photo_gallery_files WHERE gallery_id = '00000000-0000-7000-8000-0000000000c2'),
+    'its image rows cascade';
+  ASSERT metadata.delete_orphaned_galleries(10000) >= 1, 'the second call deletes the rest';
+  SELECT coalesce(array_agg(x), '{}') INTO v_gone FROM unnest(ARRAY[
+    '00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-0000000000c4', '00000000-0000-7000-8000-0000000000c5',
+    '00000000-0000-7000-8000-0000000000c6', '00000000-0000-7000-8000-0000000000c7', '00000000-0000-7000-8000-0000000000c8']::uuid[]) x
+  WHERE NOT EXISTS (SELECT 1 FROM metadata.photo_galleries g WHERE g.id = x);
+  ASSERT v_gone = ARRAY['00000000-0000-7000-8000-0000000000c8']::uuid[],
+    format('only c8 is deleted; held, recent, draft and non-gallery ones stay, deleted: %s', v_gone);
+  ASSERT metadata.mark_unreferenced_files(10000) >= 1, 'the images are marked next';
+  ASSERT pg_temp.deleted('00000000-0000-7000-8000-000000000031') = 'unreferenced', 'an image of a deleted gallery';
+  ASSERT pg_temp.deleted('00000000-0000-7000-8000-000000000032') = 'live', 'an image of a held gallery';
+END $$;
+
 -- ---- files_to_purge() / mark_file_purged() -----------------------------------
 DO $$
 DECLARE
@@ -303,7 +353,7 @@ DECLARE
 BEGIN
   FOREACH v_fn IN ARRAY ARRAY[
     'metadata.delete_file(uuid, text)', 'metadata._file_deleted_reason_id(text)', 'metadata._file_references_query()',
-    'metadata.mark_unreferenced_files(integer)', 'metadata.files_to_purge(interval, integer)',
+    'metadata.mark_unreferenced_files(integer)', 'metadata.delete_orphaned_galleries(integer)', 'metadata.files_to_purge(interval, integer)',
     'metadata.mark_file_purged(uuid, text)', 'metadata.unclaimed_file_references(integer)']::regprocedure[]
   LOOP
     ASSERT (SELECT prosecdef AND array_to_string(proconfig, ',') LIKE 'search_path=%' FROM pg_proc WHERE oid = v_fn),

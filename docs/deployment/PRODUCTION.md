@@ -877,7 +877,7 @@ docker-compose -f docker-compose.prod.yml up -d postgrest frontend
 A deleted file now keeps its `metadata.files` row and the consolidated worker deletes its objects. The reconcile tick also marks every claimed file that no foreign key holds `unreferenced` (a file replaced or cleared on an Edit page, or one whose record was deleted) and deletes its objects `FILE_ORPHAN_TTL` later (default 7 days). Before v0.97.0 such files were kept forever, so the first tick after the upgrade marks every one of them the instance has ever had. On an instance with years of uploads:
 
 1. Deploy the worker with `FILE_RECONCILE_INTERVAL=0` (staged uploads from Create pages wait unclaimed meanwhile, so keep this window short).
-2. Run `consolidated-worker file-reconcile --dry-run` in the worker image. It prints how many files a tick would mark unreferenced and how many deleted files' objects are due now, in a transaction it rolls back.
+2. Run `consolidated-worker file-reconcile --dry-run` in the worker image. It prints how many orphaned photo galleries a tick would delete, how many files it would mark unreferenced (their images included) and how many deleted files' objects are due now, in a transaction it rolls back.
 3. If the count is unexpected, check what holds those files (an integrator column without a foreign key to `metadata.files(id)` is not seen), and add the foreign key or keep the job off. Otherwise restore the interval. Until the purge, clearing `deleted_at` and `deleted_reason_id` on a row undoes the mark (`docs/development/FILE_STORAGE.md`, Deleting Files).
 
 `delete_file_record()` no longer deletes the row: an SPA loaded before the upgrade keeps working against it.

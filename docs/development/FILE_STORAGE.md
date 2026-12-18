@@ -381,7 +381,7 @@ A deleted file keeps its `metadata.files` row; the consolidated worker deletes i
 
 The tick marks a file `unreferenced` only when it is claimed, more than a day old, uploaded for a file or PhotoGallery column (`property_name`), and no foreign key to `metadata.files` holds it. Action-parameter uploads, static assets and files without a `property_name` are deleted only explicitly. `FILE_RECONCILE_INTERVAL=0` stops every automatic mark and purge. Files replaced before v0.97.0 were kept, so the first tick after the upgrade marks all of them: count them first with `consolidated-worker file-reconcile --dry-run`.
 
-A deleted PhotoGallery image stays in its gallery until removed in the gallery editor, which still lists it; the Detail page and the lightbox leave it out.
+A deleted PhotoGallery image stays in its gallery until removed in the gallery editor, which still lists it; the Detail page and the lightbox leave it out. The tick also deletes a linked gallery that no foreign key holds any more (its record was deleted or its column cleared) once it has been unchanged for a day (`metadata.delete_orphaned_galleries()`); its images are then marked `unreferenced` in the same tick.
 
 Undo: until the purge, clearing `deleted_at` and `deleted_reason_id` makes a file live again. After it, the row stays and its URLs stay NULL.
 
@@ -410,7 +410,7 @@ The PhotoGallery property type builds on the file storage system to manage order
 - **Thumbnail generation**: The same consolidated worker thumbnail pipeline generates 150x150, 400x400, and 800x800 thumbnails for gallery images.
 - **Junction table**: `metadata.photo_gallery_files` links galleries to files with additional columns for `sort_order`, `caption`, and `alt_text`. This is a separate junction table from the direct FK pattern used by `FileImage`/`FilePDF`/`File` property types.
 - **File Admin visibility**: Gallery files appear in the File Admin page (`/admin/files`) automatically, since they are rows in `metadata.files`. The `property_name` column tracks which gallery property uploaded each file.
-- **Orphan cleanup**: Draft galleries (from abandoned Create pages) are cleaned up after 12 hours by `metadata.cleanup_draft_galleries` (server-side function, hidden from PostgREST), which cascades deletion to `photo_gallery_files` and then to `metadata.files`, triggering S3 cleanup via the consolidated worker.
+- **Orphan cleanup**: Draft galleries (from abandoned Create pages) are cleaned up after 12 hours by `metadata.cleanup_draft_galleries` (server-side function, hidden from PostgREST), which cascades deletion to `photo_gallery_files`. Since v0.97.0 the file reconcile tick also deletes linked galleries no column holds (`metadata.delete_orphaned_galleries`), and marks the images of either kind `unreferenced`, so their objects go after `FILE_ORPHAN_TTL` (see Deleting Files).
 
 ### Key Differences from Single-File Properties
 

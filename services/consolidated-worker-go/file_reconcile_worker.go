@@ -31,14 +31,17 @@ import (
 //      statement (metadata.claim_file), then deletes the old objects;
 //   2. deletes staged files nothing has referenced for FILE_ORPHAN_TTL (row first, then
 //      objects);
-//   3. marks deleted (reason unreferenced) the claimed files that no foreign key holds any
-//      more (metadata.mark_unreferenced_files): a replaced or cleared file, or the files of a
-//      deleted record. Their rows stay as soft-deleted records;
-//   4. deletes the objects of deleted files: reason 'deleted' at once, others after
+//   3. deletes linked photo galleries that no column holds any more, a day after their last
+//      change (metadata.delete_orphaned_galleries); their image rows cascade;
+//   4. marks deleted (reason unreferenced) the claimed files that no foreign key holds any
+//      more (metadata.mark_unreferenced_files): a replaced or cleared file, the files of a
+//      deleted record, or the images of a gallery step 3 deleted. Their rows stay as
+//      soft-deleted records;
+//   5. deletes the objects of deleted files: reason 'deleted' at once, others after
 //      FILE_ORPHAN_TTL (metadata.files_to_purge), then records the purge
 //      (metadata.mark_file_purged) only when every key is gone;
-//   5. sweeps objects left under {type}/_new/ by interrupted moves or failed uploads;
-//   6. deletes metadata.file_upload_requests rows older than 24 hours.
+//   6. sweeps objects left under {type}/_new/ by interrupted moves or failed uploads;
+//   7. deletes metadata.file_upload_requests rows older than 24 hours.
 //
 // Like GalleryCleanupCron, a Go ticker in the consolidated worker only, not a River
 // periodic job. Design: docs/notes/FILE_RECONCILE_DESIGN.md.
@@ -52,6 +55,7 @@ const (
 	strayObjectScanLimit         = 1000
 	staleUploadRequestAge        = 24 * time.Hour
 	markUnreferencedBatch        = 500
+	orphanedGalleryBatch         = 500
 )
 
 // fileReconcileConfig reads FILE_RECONCILE_INTERVAL (Go duration, "0" disables) and FILE_ORPHAN_TTL
@@ -162,6 +166,7 @@ type fileReconcileDB interface {
 	DeleteOrphanedStagedFiles(ctx context.Context, ttl time.Duration, limit int) ([]orphanedFile, error)
 	StagedFileStates(ctx context.Context, ids []string) (map[string]bool, error)
 	DeleteStaleUploadRequests(ctx context.Context, age time.Duration) (int, error)
+	DeleteOrphanedGalleries(ctx context.Context, limit int) (int, error)
 	MarkUnreferencedFiles(ctx context.Context, limit int) (int, error)
 	FilesToPurge(ctx context.Context, grace time.Duration, limit int) ([]fileToPurge, error)
 	MarkFilePurged(ctx context.Context, fileID, originalKey string) (bool, error)
@@ -236,8 +241,9 @@ func (c *FileReconcileCron) Stop() {
 // runFileReconcile is `consolidated-worker file-reconcile [--dry-run]`: it runs one tick with the
 // worker's FILE_ORPHAN_TTL, S3 and database settings, prints what it did, and exits 1 when a step
 // failed (a delete that will be retried is not a failure). FILE_RECONCILE_INTERVAL does not apply.
-// --dry-run changes nothing: it counts the files a tick would mark unreferenced and the files whose
-// objects are due for deletion, in a transaction it rolls back, and touches no object.
+// --dry-run changes nothing: it counts the galleries a tick would delete, the files it would mark
+// unreferenced and the files whose objects are due for deletion, in a transaction it rolls back, and
+// touches no object.
 func runFileReconcile(args []string) int {
 	fs := flag.NewFlagSet("file-reconcile", flag.ContinueOnError)
 	dryRun := fs.Bool("dry-run", false, "count what a tick would mark and purge without changing anything")
@@ -255,56 +261,60 @@ func runFileReconcile(args []string) int {
 
 	_, ttl := fileReconcileConfig(os.Getenv)
 	if *dryRun {
-		marked, due, err := fileReconcileDryRun(ctx, pool, ttl)
+		galleries, marked, due, err := fileReconcileDryRun(ctx, pool, ttl)
 		if err != nil {
 			log.Printf("[file-reconcile] dry run: %v", err)
 			return 1
 		}
-		fmt.Fprintf(os.Stdout, "dry_run=true would_mark_unreferenced=%d would_purge=%d\n", marked, due)
+		fmt.Fprintf(os.Stdout, "dry_run=true would_delete_galleries=%d would_mark_unreferenced=%d would_purge=%d\n", galleries, marked, due)
 		return 0
 	}
 	cron := NewFileReconcileCron(pool, initializeS3Client(ctx).S3Client, getEnv("S3_BUCKET", "civic-os-files"), 0, ttl)
 	st := cron.RunTick(ctx)
-	fmt.Fprintf(os.Stdout, "claimed=%d claimed_elsewhere=%d stale=%d unreferenced=%d copy_failed=%d orphans_deleted=%d marked_unreferenced=%d purged=%d purge_failed=%d stray_objects_deleted=%d upload_requests_deleted=%d errors=%d\n",
+	fmt.Fprintf(os.Stdout, "claimed=%d claimed_elsewhere=%d stale=%d unreferenced=%d copy_failed=%d orphans_deleted=%d galleries_deleted=%d marked_unreferenced=%d purged=%d purge_failed=%d stray_objects_deleted=%d upload_requests_deleted=%d errors=%d\n",
 		st.Claimed, st.ClaimedElsewhere, st.Stale, st.Unreferenced, st.CopyFailed, st.OrphansDeleted,
-		st.MarkedUnreferenced, st.Purged, st.PurgeFailed, st.StrayObjectsDeleted, st.UploadRequestsDeleted, st.Errors)
+		st.GalleriesDeleted, st.MarkedUnreferenced, st.Purged, st.PurgeFailed, st.StrayObjectsDeleted, st.UploadRequestsDeleted, st.Errors)
 	if st.Errors > 0 {
 		return 1
 	}
 	return 0
 }
 
-// fileReconcileDryRun counts, inside a transaction it always rolls back, the claimed files no
-// foreign key holds (which a tick marks unreferenced, all of them, not one batch) and the deleted
-// files whose objects a tick would delete now: explicit deletes, and automatic ones past the grace.
-// Files it would newly mark are not counted as due: they wait out the grace first.
-func fileReconcileDryRun(ctx context.Context, pool *pgxpool.Pool, grace time.Duration) (int, int, error) {
+// fileReconcileDryRun counts, inside a transaction it always rolls back, the linked galleries no
+// column holds (which a tick deletes), the claimed files no foreign key holds once they are gone
+// (which a tick marks unreferenced; all of them, not one batch) and the deleted files whose objects
+// a tick would delete now: explicit deletes, and automatic ones past the grace. Files it would newly
+// mark are not counted as due: they wait out the grace first.
+func fileReconcileDryRun(ctx context.Context, pool *pgxpool.Pool, grace time.Duration) (int, int, int, error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var marked, due int
+	var galleries, marked, due int
+	if err := tx.QueryRow(ctx, `SELECT metadata.delete_orphaned_galleries(2147483647)`).Scan(&galleries); err != nil {
+		return 0, 0, 0, err
+	}
 	if err := tx.QueryRow(ctx, `SELECT metadata.mark_unreferenced_files(2147483647)`).Scan(&marked); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM metadata.files_to_purge(make_interval(secs => $1), 2147483647)`,
 		grace.Seconds()).Scan(&due); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return marked, due, nil
+	return galleries, marked, due, nil
 }
 
 // tickStats counts what one tick did, for its log line.
 type tickStats struct {
 	Claimed, ClaimedElsewhere, Stale, Unreferenced, CopyFailed int
 	OrphansDeleted, StrayObjectsDeleted, UploadRequestsDeleted int
-	MarkedUnreferenced, Purged, PurgeFailed                    int
+	GalleriesDeleted, MarkedUnreferenced, Purged, PurgeFailed  int
 	Errors                                                     int
 }
 
-// RunTick runs the six steps once. Each step logs and skips its own failures, so one
+// RunTick runs the seven steps once. Each step logs and skips its own failures, so one
 // bad file or an S3 outage never stops the others.
 func (c *FileReconcileCron) RunTick(ctx context.Context) tickStats {
 	var st tickStats
@@ -339,6 +349,13 @@ func (c *FileReconcileCron) RunTick(ctx context.Context) tickStats {
 	for _, o := range orphans {
 		c.deleteKeys(ctx, o.Bucket, o.Keys.list())
 		st.OrphansDeleted++
+	}
+
+	// Before the mark: a deleted gallery's images lose their junction rows, so this tick marks them.
+	st.GalleriesDeleted, err = c.db.DeleteOrphanedGalleries(ctx, orphanedGalleryBatch)
+	if err != nil {
+		log.Printf("[FileReconcile] Error deleting orphaned galleries: %v", err)
+		st.Errors++
 	}
 
 	st.MarkedUnreferenced, err = c.db.MarkUnreferencedFiles(ctx, markUnreferencedBatch)
@@ -376,9 +393,9 @@ func (c *FileReconcileCron) RunTick(ctx context.Context) tickStats {
 	}
 
 	if st != (tickStats{}) {
-		log.Printf("[FileReconcile] Tick: claimed %d, claimed elsewhere %d, stale %d, unreferenced %d, copy failed %d; orphans deleted %d; marked unreferenced %d, purged %d, purge failed %d; stray objects deleted %d, upload requests deleted %d; errors %d",
+		log.Printf("[FileReconcile] Tick: claimed %d, claimed elsewhere %d, stale %d, unreferenced %d, copy failed %d; orphans deleted %d; galleries deleted %d, marked unreferenced %d, purged %d, purge failed %d; stray objects deleted %d, upload requests deleted %d; errors %d",
 			st.Claimed, st.ClaimedElsewhere, st.Stale, st.Unreferenced, st.CopyFailed,
-			st.OrphansDeleted, st.MarkedUnreferenced, st.Purged, st.PurgeFailed,
+			st.OrphansDeleted, st.GalleriesDeleted, st.MarkedUnreferenced, st.Purged, st.PurgeFailed,
 			st.StrayObjectsDeleted, st.UploadRequestsDeleted, st.Errors)
 	}
 	return st
@@ -590,6 +607,12 @@ func (p *pgFileReconcileDB) StagedFileStates(ctx context.Context, ids []string) 
 func (p *pgFileReconcileDB) DeleteStaleUploadRequests(ctx context.Context, age time.Duration) (int, error) {
 	var n int
 	err := p.pool.QueryRow(ctx, `SELECT metadata.delete_stale_upload_requests(make_interval(secs => $1))`, age.Seconds()).Scan(&n)
+	return n, err
+}
+
+func (p *pgFileReconcileDB) DeleteOrphanedGalleries(ctx context.Context, limit int) (int, error) {
+	var n int
+	err := p.pool.QueryRow(ctx, `SELECT metadata.delete_orphaned_galleries($1)`, limit).Scan(&n)
 	return n, err
 }
 

@@ -432,6 +432,92 @@ COMMENT ON FUNCTION metadata.mark_unreferenced_files(INTEGER) IS
   'Marks deleted, reason unreferenced, the claimed files (older than a day, no live thumbnail job) uploaded for a public file or photo gallery column that neither that column nor any other foreign key to metadata.files still holds. Returns how many it marked, at most p_limit. Worker only. Since v0.97.0.';
 
 -- ---------------------------------------------------------------------------
+-- 6b. Worker: delete linked photo galleries that no column holds any more (a deleted record's gallery,
+--     or one whose column was cleared). A gallery is a candidate when it is linked (entity_id set; drafts
+--     are cleanup_draft_galleries()'s), unchanged for a day, and its entity type and property name name a
+--     public column with a foreign key to metadata.photo_galleries. A candidate that any foreign key to
+--     metadata.photo_galleries still holds is left alone. Its photo_gallery_files rows cascade, so the
+--     same tick's mark_unreferenced_files() marks its images 'unreferenced', purged after the grace.
+-- ---------------------------------------------------------------------------
+CREATE FUNCTION metadata.delete_orphaned_galleries(p_limit INTEGER DEFAULT 500)
+RETURNS INTEGER
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, metadata
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_candidates UUID[];
+  v_held_sql TEXT;
+  v_held UUID[];
+  v_count INTEGER;
+BEGIN
+  -- Linked galleries, unchanged for a day, whose column still exists.
+  SELECT array_agg(g.id) INTO v_candidates
+  FROM metadata.photo_galleries g
+  WHERE g.entity_id IS NOT NULL
+    AND g.updated_at < NOW() - INTERVAL '1 day'
+    AND EXISTS (
+      SELECT 1
+      FROM pg_constraint con
+      JOIN pg_class c ON c.oid = con.conrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[1]
+      WHERE con.contype = 'f'
+        AND con.confrelid = 'metadata.photo_galleries'::regclass
+        AND con.conparentid = 0
+        AND cardinality(con.conkey) = 1
+        AND n.nspname = 'public'
+        AND c.relname = g.entity_type
+        AND a.attname = g.property_name);
+  IF v_candidates IS NULL THEN
+    RETURN 0;
+  END IF;
+
+  -- The candidates any foreign key to metadata.photo_galleries holds, in any schema, except the gallery's
+  -- own image rows (photo_gallery_files), which belong to it and go with it.
+  SELECT string_agg(format('SELECT t.%I FROM %I.%I t WHERE t.%I = ANY ($1)',
+                           a.attname, n.nspname, c.relname, a.attname), ' UNION ')
+  INTO v_held_sql
+  FROM pg_constraint con
+  JOIN pg_class c ON c.oid = con.conrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = con.conkey[1]
+  WHERE con.contype = 'f'
+    AND con.confrelid = 'metadata.photo_galleries'::regclass
+    AND con.conrelid <> 'metadata.photo_gallery_files'::regclass
+    AND con.conparentid = 0
+    AND cardinality(con.conkey) = 1;
+  IF v_held_sql IS NOT NULL THEN
+    EXECUTE format('SELECT array_agg(h) FROM (%s) held(h)', v_held_sql) INTO v_held USING v_candidates;
+  END IF;
+
+  WITH due AS (
+    SELECT g.id
+    FROM metadata.photo_galleries g
+    WHERE g.id = ANY (v_candidates)
+      AND NOT (g.id = ANY (COALESCE(v_held, '{}'::uuid[])))
+      AND g.updated_at < NOW() - INTERVAL '1 day'
+    ORDER BY g.updated_at, g.id
+    LIMIT p_limit
+    FOR UPDATE SKIP LOCKED
+  )
+  DELETE FROM metadata.photo_galleries g
+  USING due
+  WHERE g.id = due.id;
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION metadata.delete_orphaned_galleries(INTEGER) FROM PUBLIC;
+
+COMMENT ON FUNCTION metadata.delete_orphaned_galleries(INTEGER) IS
+  'Deletes linked photo galleries (unchanged for a day) of a public gallery column that no foreign key to metadata.photo_galleries holds; their image rows cascade, and the same reconcile tick marks the images unreferenced. Returns how many it deleted, at most p_limit. Worker only. Since v0.97.0.';
+
+-- ---------------------------------------------------------------------------
 -- 7. Worker: the deleted files whose objects are due for deletion. First restores 'unreferenced' files
 --    that a foreign key holds again. Then returns, locked against other workers for this statement, the
 --    claimed deleted files with kept objects and no live thumbnail job whose reason is 'deleted' or whose
