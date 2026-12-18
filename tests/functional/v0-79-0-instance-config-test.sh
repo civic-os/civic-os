@@ -82,8 +82,8 @@ GRANT EXECUTE ON FUNCTION pg_temp.val(text) TO PUBLIC;
 -- ---------------------------------------------------------------------------
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE config_key NOT LIKE 't\_%' AND NOT is_secret) = 11, 'eleven framework keys are seeded (besides the v0.88.0 secret keys; v0.96.0 adds record_invite_ttl_days)';
-  ASSERT (SELECT count(*) FROM metadata.instance_config_groups WHERE group_key <> 'file_storage') = 4, 'four framework groups are seeded (besides the v0.88.0 file_storage group)';
+  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE config_key NOT LIKE 't\_%' AND NOT is_secret) = 13, 'thirteen framework keys are seeded (besides the v0.88.0 secret keys; v0.96.0 adds record_invite_ttl_days, v0.99.0 report_min_cell_size and fiscal_year_start_month)';
+  ASSERT (SELECT count(*) FROM metadata.instance_config_groups WHERE group_key <> 'file_storage') = 5, 'five framework groups are seeded (besides the v0.88.0 file_storage group; v0.99.0 adds reporting)';
   ASSERT (SELECT count(*) FROM metadata.instance_config WHERE config_key NOT LIKE 't\_%' AND NOT is_secret AND config_value IS NOT NULL) = 0,
     'framework keys start NULL (not set)';
   ASSERT (SELECT reloptions @> ARRAY['security_invoker=true'] FROM pg_class WHERE oid = 'public.instance_config'::regclass),
@@ -132,7 +132,7 @@ BEGIN
   ASSERT (SELECT bool_and(is_public) FROM public.instance_config), 'web_anon sees only is_public rows';
   ASSERT NOT EXISTS (SELECT 1 FROM public.instance_config WHERE config_key IN ('sms_configured', 't_string')),
     'web_anon does not see sms_configured or temporary non-public keys';
-  ASSERT (SELECT count(*) FROM metadata.instance_config_groups WHERE group_key <> 'file_storage') = 4, 'web_anon reads the groups';
+  ASSERT (SELECT count(*) FROM metadata.instance_config_groups WHERE group_key <> 'file_storage') = 5, 'web_anon reads the groups';
   ASSERT public.get_config('sms_configured') IS NULL, 'get_config is NULL for web_anon on a non-public key';
   ASSERT public.get_config('no_such_key') IS NULL, 'get_config is NULL for an unknown key';
   ASSERT pg_temp.expect_sqlstate($q$SELECT public.set_instance_config('app_title', 'x')$q$, '42501'),
@@ -146,12 +146,13 @@ SELECT set_config('request.jwt.claims',
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM public.instance_config WHERE config_key NOT LIKE 't\_%') = 11,
-    'an authenticated user sees all 11 framework rows';
-  ASSERT (SELECT count(*) FROM public.instance_config) = 19, 'and the 8 temporary rows too';
+  ASSERT (SELECT count(*) FROM public.instance_config WHERE config_key NOT LIKE 't\_%') = 13,
+    'an authenticated user sees all 13 framework rows';
+  ASSERT (SELECT count(*) FROM public.instance_config) = 21, 'and the 8 temporary rows too';
   ASSERT (SELECT array_agg(config_key) FROM public.instance_config WHERE config_key NOT LIKE 't\_%') =
     ARRAY['app_title','default_theme','default_locale','supported_locales','sms_configured','matomo_enabled',
-          'stripe_publishable_key','record_invite_ttl_days','map_default_lat','map_default_lng','map_default_zoom'],
+          'stripe_publishable_key','record_invite_ttl_days','map_default_lat','map_default_lng','map_default_zoom',
+          'report_min_cell_size','fiscal_year_start_month'],
     'rows come back ordered by group, sort order, key';
   ASSERT (SELECT group_display_name FROM public.instance_config WHERE config_key = 'map_default_zoom') = 'Map'
      AND (SELECT group_icon FROM public.instance_config WHERE config_key = 'app_title') = 'palette'
@@ -496,7 +497,7 @@ then
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null <<'SQL'
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE NOT is_secret) = 11, 'no temporary key remains';
+  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE NOT is_secret) = 13, 'no temporary key remains';
   ASSERT (SELECT count(*) FROM metadata.instance_config WHERE NOT is_secret AND config_value IS NOT NULL) = 0, 'every framework key is back to NULL';
 END $$;
 SQL
