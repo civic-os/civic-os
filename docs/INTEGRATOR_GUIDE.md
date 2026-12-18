@@ -6984,6 +6984,7 @@ VALUES
 | `user_fk_constraint` | `NAME` | FK constraint name for PostgREST embedding hints. Defaults to `{table_name}_{user_fk_column}_fkey` if NULL (optional) |
 | `exempt_roles` | `NAME[]` | Roles exempt from `is_required` enforcement. When the current user holds any listed role, the VIEW returns `is_required=false`. Default `'{}'` (no exemptions). (v0.66.1+) |
 | `link_email_column` | `NAME` | The record's email column. Setting it links unlinked records to accounts by verified address; NULL (default) turns linking off. See [Linking Records by Verified Email](#linking-records-by-verified-email-v0950). (v0.95.0+) |
+| `link_first_name_column`, `link_last_name_column` | `NAME` | The person's first and last name columns, needed to create their account from the record. See [Inviting a Person from Their Record](#inviting-a-person-from-their-record-v0960). (v0.96.0+) |
 
 #### Exempting Roles from Profile Completion (v0.66.1+)
 
@@ -7121,6 +7122,64 @@ Neither names the account or the other record. Households that share one address
 All three are admin only (`42501`). A refusal raises `22023` with a `record_link_*` hint (`table_not_linked`, `not_linked`, `no_account`, `account_taken`, `no_record`, `problem_closed`) that the app translates. Every change of a linked user column, including manual edits on the Edit page, leaves a row in `public.record_link_history`; that view and `public.record_link_problems` return rows only to admins.
 
 **Limits.** Linking trusts the identity provider's verification: a shared or recycled inbox links whoever holds it. For records too sensitive to link on an address alone, leave linking off. See `docs/notes/RECORD_LINKING_DESIGN.md` for the design and its risks.
+
+### Inviting a Person from Their Record (v0.96.0+)
+
+Staff who may edit a linked record can bring the person on it into the system, without user management rights. There are two paths. Pick one per action:
+
+- **Invite.** Core emails the person a single-use link. They sign in or register, and the record links to whichever account accepts it. Use this when the realm allows self-registration.
+- **Create the account.** Core creates the user with no roles beyond `user`, links the record as soon as the account exists, and Keycloak sends its set-password email. Use this when self-registration is off, or the person can't register on their own.
+
+The table must have `link_email_column` set (above). The create path also needs the person's name, read from two optional columns on the extension:
+
+```sql
+UPDATE metadata.user_profile_extensions
+SET link_first_name_column = 'first_name',
+    link_last_name_column = 'last_name'
+WHERE table_name = 'clients';
+```
+
+Both name text columns. Only an admin JWT or the deployment role may set them (`42501`), and a missing or non-text column raises `22023`.
+
+**Calling them.** `invite_record_person(p_table, p_record_id)` and `provision_record_person(p_table, p_record_id)` are `SECURITY INVOKER`. They read the record as the caller, so RLS decides which records a caller reaches, and they require `update` permission on the table (or admin). Permission comes from the record's own entity: a role that can edit clients can invite clients. Call them from an entity action RPC (as client-intake does in `34_client_invitations.sql`) or from a trigger:
+
+```sql
+CREATE FUNCTION public.invite_client(p_entity_id BIGINT) RETURNS JSONB
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, metadata, pg_catalog AS $$
+DECLARE v JSONB := public.invite_record_person('clients', p_entity_id::TEXT);
+BEGIN
+  RETURN jsonb_build_object('success', (v->>'success')::BOOLEAN, 'message', v->>'message', 'refresh', true);
+END $$;
+```
+
+Only a missing permission (`42501`: no `update` on the table, or a row policy that keeps the caller from editing this record), a record the caller can't see (`P0002`) and a table without `link_email_column` (`22023`) raise. Every other outcome returns `{success, status, message}`, with `message` translated into the caller's language, so an action shows it as is:
+
+| `status` | Path | `success` | Meaning |
+|---|---|---|---|
+| `sent` / `resent` | invite | true | Invitation emailed. Inviting again sends a fresh link and voids the old one. |
+| `linked` | both | true | A verified account with this address had no record here, so the record linked now and nothing was sent or created. |
+| `requested` | create | true | The account is being created; the record links when it is ready. |
+| `already_linked` | both | false | The record already names a user. |
+| `no_email` | both | false | The record has no address. |
+| `no_name` | create | false | The name columns aren't set, or are empty on this record. |
+| `account_exists` | create | false | An account with this address exists but isn't verified: invite instead. |
+| `account_has_record` | both | false | The verified account with this address already has a record here. |
+| `ambiguous_account` | both | false | Two accounts share the address. |
+| `provision_pending` | create | false | An account for this record is already being created. |
+
+**Accepting.** The email (template `record_invitation`) links to `/invite/<token>`. The page asks a signed-out visitor to sign in or create an account, then calls `accept_record_invitation(p_token)`, which links the record to the signed-in user. It doesn't compare addresses: holding the link proves the inbox, so a person who registers with another address still gets the record. The link works once; opening it again shows the same result to the same user and "already used" to anyone else. Links last `record_invite_ttl_days` days (instance config, default 14). The invitation is canceled when the record's address changes, when the record links another way, or when it is deleted.
+
+**Invitation state.** `public.record_invitations` lists each record's invitation (status `sent`, `resent`, `accepted`, `expired`, `failed` or `canceled`, times, send count, inviter) to admins, to the inviter, and to roles with `update` on the table that can read the record. It never shows the token. When the email can't be delivered (no template, a rendering error, a permanent SMTP refusal, or the last retry failing), the worker marks the invitation `failed` with the error. Show it with a related list or a status column on the instance's own view.
+
+**Bulk imports.** Core never invites by itself. A trigger that invites on insert should skip Excel imports, which it can detect with `metadata.is_bulk_import()` (true when the request carries `X-Civic-OS-Import: 1`, which the List page import sends):
+
+```sql
+IF NOT metadata.is_bulk_import() AND NEW.email IS NOT NULL THEN
+  PERFORM public.invite_record_person(TG_TABLE_NAME, NEW.id::TEXT);
+END IF;
+```
+
+**Security notes.** The token is 32 random bytes and the database stores only its SHA-256. The send job's arguments hold the token until River prunes the finished job (24 hours by default). River's job table is in the `metadata` schema, which the API does not expose, so only database sessions read it: don't grant read-only reporting roles `metadata.river_job` on instances where invitations protect sensitive records. Accepting needs a signed-in user, and a user who already has a record in the table can't accept a second one.
 
 ### v0.65.2 Upgrade Notes
 

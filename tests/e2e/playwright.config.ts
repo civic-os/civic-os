@@ -66,5 +66,13 @@ export default defineConfig({
       timeout: 3 * 60_000,
       use: { trace: 'off', screenshot: 'only-on-failure' },
     },
+    {
+      name: 'record-invitations',
+      testDir: import.meta.dirname,
+      testMatch: /\/tests\/e2e\/record-invitations\.spec\.ts$/,
+      testIgnore: ['**/node_modules/**', '**/.artifacts/**'],
+      timeout: 3 * 60_000,
+      use: { trace: 'off', screenshot: 'only-on-failure' },
+    },
   ],
 });

@@ -8,6 +8,8 @@
     ],
     "is_required": false,
     "link_email_column": "email",
+    "link_first_name_column": "first_name",
+    "link_last_name_column": "last_name",
     "sort_order": 1,
     "table_name": "clients",
     "user_fk_column": "user_id",

@@ -68,6 +68,17 @@
       "usedBy": ["clients.refer:enabled_condition"]
     },
     {
+      "condition": {"field": "email", "operator": "is_not_null"},
+      "failures": {
+        "<null data>": "__throws:TypeError__",
+        "<undefined data>": "__throws:TypeError__",
+        "{\"email\":null}": "email is null, must have a value",
+        "{\"email\":{\"id\":null}}": "email is null, must have a value",
+        "{}": "email is null, must have a value"
+      },
+      "usedBy": ["clients.create_account:enabled_condition", "clients.invite_to_sign_in:enabled_condition"]
+    },
+    {
       "condition": {"field": "status_id.status_key", "operator": "eq", "value": "active"},
       "failures": {
         "<null data>": "status_id.status_key is null, expected \"active\"",
@@ -148,6 +159,18 @@
         "{}": "status_id.status_key is null, must be one of [\"draft\",\"scheduled\"]"
       },
       "usedBy": ["newsletters.send_now:visibility_condition"]
+    },
+    {
+      "condition": {"field": "user_id", "operator": "is_null"},
+      "failures": {
+        "<null data>": "__throws:TypeError__",
+        "<undefined data>": "__throws:TypeError__",
+        "{\"user_id\":\"x\"}": "user_id is \"x\", must be null",
+        "{\"user_id\":{\"display_name\":\"N\",\"id\":\"x\"}}": "user_id is \"x\", must be null",
+        "{\"user_id\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": "user_id is {\"display_name\":\"N\",\"status_key\":\"k\"}, must be null",
+        "{\"user_id\":{\"other\":1}}": "user_id is {\"other\":1}, must be null"
+      },
+      "usedBy": ["clients.create_account:visibility_condition", "clients.invite_to_sign_in:visibility_condition"]
     }
   ]
 }
