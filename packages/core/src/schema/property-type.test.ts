@@ -185,7 +185,7 @@ describe('select string builders', () => {
 
   const files = 'f:files!f(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)';
   const payment = 'p:payment_transactions!p(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)';
-  const gallery = 'g:photo_galleries!g(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url)))';
+  const gallery = 'g:photo_galleries!g(id,created_at,photo_gallery_files(file_id,sort_order,caption,alt_text,file:files!file_id(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)))';
 
   it('embedded system types', () => {
     for (const t of [T.File, T.FileImage, T.FilePDF]) {

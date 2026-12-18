@@ -197,7 +197,7 @@ FILE_ORPHAN_TTL=168h         # unreferenced staged files older than this are del
                              # since v0.97.0 also the grace before the objects of automatically deleted files go
 ```
 
-`consolidated-worker file-reconcile` runs one tick with these settings (`FILE_RECONCILE_INTERVAL` does not apply), prints its counts and exits 1 when a step failed.
+`consolidated-worker file-reconcile` runs one tick with these settings (`FILE_RECONCILE_INTERVAL` does not apply), prints its counts and exits 1 when a step failed. With `--dry-run` it changes nothing and prints how many files a tick would mark unreferenced (all of them, not one batch) and how many deleted files' objects are due now; run it before the first tick after upgrading to v0.97.0 (`docs/deployment/PRODUCTION.md`, Upgrading to v0.97.0).
 
 **Bucket CORS**: Browsers upload straight to the store with a presigned PUT, so the bucket needs a CORS rule. MinIO allowed every origin by default; RustFS allows none until a rule is set. The `s3-init` service in each example compose file sets the rule (any origin; GET, PUT and HEAD; all headers; `ETag` exposed) together with a public-read policy limited to `static_assets/` (RustFS ignores object ACLs by design: its S3 compatibility matrix lists ACL authorization as intentionally unsupported, `PutObjectAcl` accepts canned headers without storing them, and `GetObjectAcl` always reports owner-only `FULL_CONTROL`, unchanged through 1.0.7. So in development the policy is what makes static assets public, and every other object is reachable only through signed URLs), using `curl --aws-sigv4` from the RustFS image, so no separate client image is needed. If you build your own compose file around RustFS, copy that service. Root credentials come from `S3_ROOT_USER` and `S3_ROOT_PASSWORD` (both default to `minioadmin`).
 
@@ -379,7 +379,9 @@ A deleted file keeps its `metadata.files` row; the consolidated worker deletes i
 | Replaced or cleared on an Edit page, or its record deleted | `unreferenced` (the tick marks it) | after `FILE_ORPHAN_TTL`; restored if referenced again before then |
 | `metadata.delete_file(p_file_id, p_reason_key)` from integrator SQL | `retention` or an integrator's key | after `FILE_ORPHAN_TTL` |
 
-The tick marks a file `unreferenced` only when it is claimed, more than a day old, uploaded for a file or PhotoGallery column (`property_name`), and no foreign key to `metadata.files` holds it. Action-parameter uploads, static assets and files without a `property_name` are deleted only explicitly. `FILE_RECONCILE_INTERVAL=0` stops every automatic mark and purge.
+The tick marks a file `unreferenced` only when it is claimed, more than a day old, uploaded for a file or PhotoGallery column (`property_name`), and no foreign key to `metadata.files` holds it. Action-parameter uploads, static assets and files without a `property_name` are deleted only explicitly. `FILE_RECONCILE_INTERVAL=0` stops every automatic mark and purge. Files replaced before v0.97.0 were kept, so the first tick after the upgrade marks all of them: count them first with `consolidated-worker file-reconcile --dry-run`.
+
+A deleted PhotoGallery image stays in its gallery until removed in the gallery editor, which still lists it; the Detail page and the lightbox leave it out.
 
 Undo: until the purge, clearing `deleted_at` and `deleted_reason_id` makes a file live again. After it, the row stays and its URLs stay NULL.
 

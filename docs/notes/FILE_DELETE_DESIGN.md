@@ -71,6 +71,10 @@ The thumbnail worker returns without generating for a file already deleted. Its 
 
 `consolidated-worker file-reconcile` runs one tick with the worker's settings, prints its counts and exits 1 when a step failed. `FILE_RECONCILE_INTERVAL=0` stops the ticker and with it every automatic mark and purge.
 
+**The upgrade backlog.** Before v0.97.0 a replaced or cleared file was kept forever, so the first tick after the upgrade marks every such file the instance ever had, and their objects go after the grace. That is the intended end state (the issue asked for it), but an instance whose file column has no foreign key to `metadata.files(id)` would lose files it still uses, since the tick sees only foreign keys. `consolidated-worker file-reconcile --dry-run` counts the files a tick would mark (every candidate, not one batch) and the deleted files whose objects are due now, in a transaction it rolls back, so an operator can deploy with `FILE_RECONCILE_INTERVAL=0`, look at the count, and then turn the tick on (`docs/deployment/PRODUCTION.md`, Upgrading to v0.97.0). The grace is the second safety net: a mark is undone by clearing `deleted_at` before the purge.
+
+**Galleries.** A deleted gallery image keeps its junction row, so it stays in the gallery until someone removes it. Gallery embeds select the deleted fields; the Detail page and the lightbox leave a deleted image out, since it has no URL, and the gallery editor lists it so it can be removed. MCP formats a deleted file as `name (deleted: reason)`.
+
 ### Retention jobs
 
 A retention policy is integrator SQL: a scheduled job (`metadata.scheduled_jobs`) that picks the files a policy has expired and calls `metadata.delete_file(id, 'retention')` (or the integrator's own reason key). The grace is the undo window: until the worker purges, an operator who finds a bad run clears `deleted_at` and `deleted_reason_id` on the affected rows and the files are live again; the next run marks them again unless the policy or the data changed. After the purge nothing brings the objects back.

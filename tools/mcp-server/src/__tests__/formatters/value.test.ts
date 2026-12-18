@@ -394,6 +394,15 @@ describe('formatValue() File types', () => {
   it('returns raw string for non-object file value', () => {
     expect(formatValue('raw-file-id', fileProp)).toBe('raw-file-id');
   });
+
+  it('marks a deleted file with its reason', () => {
+    const deleted = { id: 'uuid-d', file_name: 'consent.pdf', deleted_at: '2026-12-18T10:00:00Z', deleted_reason: 'Retention period' };
+    expect(formatValue(deleted, pdfProp)).toBe('consent.pdf (deleted: Retention period)');
+  });
+
+  it('marks a deleted file without a reason', () => {
+    expect(formatValue({ id: 'uuid-d', file_name: 'a.txt', deleted_at: '2026-12-18T10:00:00Z', deleted_reason: null }, fileProp)).toBe('a.txt (deleted)');
+  });
 });
 
 // ---------------------------------------------------------------------------

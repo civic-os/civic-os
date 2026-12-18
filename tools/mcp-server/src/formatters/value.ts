@@ -196,11 +196,19 @@ function formatPayment(value: unknown): string {
   return String(value);
 }
 
-/** Format embedded file object */
+/**
+ * Format embedded file object. A deleted file (v0.97.0) keeps its name and says it was deleted,
+ * with the translated reason, so a client never reports a deleted file as on file.
+ */
 function formatFile(value: unknown): string {
   if (typeof value === 'object' && value !== null) {
     const obj = value as Record<string, unknown>;
-    return String(obj.file_name ?? obj.id ?? value);
+    const name = String(obj.file_name ?? obj.id ?? value);
+    if (obj.deleted_at) {
+      const reason = typeof obj.deleted_reason === 'string' && obj.deleted_reason ? `: ${obj.deleted_reason}` : '';
+      return `${name} (deleted${reason})`;
+    }
+    return name;
   }
   return String(value);
 }

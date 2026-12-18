@@ -154,6 +154,10 @@ export interface Database {
               thumb_small_url: string | null;
               thumb_medium_url: string | null;
               thumb_large_url: string | null;
+              deleted_at: string | null;
+              deleted_reason_key: string | null;
+              deleted_reason: string | null;
+              deleted_reason_description: string | null;
             };
           }>;
         } | null;
