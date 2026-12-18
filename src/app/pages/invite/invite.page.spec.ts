@@ -28,7 +28,7 @@ import { TranslationService } from '../../services/translation.service';
 describe('InvitePage', () => {
   let authenticated: WritableSignal<boolean>;
   let userRefreshed: WritableSignal<boolean>;
-  let auth: { authenticated: WritableSignal<boolean>; userRefreshed: WritableSignal<boolean>; loginWithRedirect: ReturnType<typeof vi.fn>; register: ReturnType<typeof vi.fn> };
+  let auth: { authenticated: WritableSignal<boolean>; userRefreshed: WritableSignal<boolean>; loginWithRedirect: ReturnType<typeof vi.fn> };
   let data: { callRpc: ReturnType<typeof vi.fn> };
   let profile: { invalidateCache: ReturnType<typeof vi.fn> };
 
@@ -53,22 +53,22 @@ describe('InvitePage', () => {
   beforeEach(() => {
     authenticated = signal(false);
     userRefreshed = signal(false);
-    auth = { authenticated, userRefreshed, loginWithRedirect: vi.fn(), register: vi.fn() };
+    auth = { authenticated, userRefreshed, loginWithRedirect: vi.fn() };
     data = { callRpc: vi.fn() };
     profile = { invalidateCache: vi.fn() };
   });
 
-  it('offers sign-in and registration, both returning to the invitation, when signed out', () => {
+  it('offers Continue to the sign-in page, returning to the invitation, when signed out', () => {
     const fixture = create('a b');
     const page = fixture.componentInstance;
     expect(page.state()).toBe('signed_out');
     expect(data.callRpc).not.toHaveBeenCalled();
 
-    page.signIn();
-    page.register();
-    const expected = window.location.origin + '/invite/a%20b';
-    expect(auth.loginWithRedirect).toHaveBeenCalledWith(expected);
-    expect(auth.register).toHaveBeenCalledWith(expected);
+    const buttons = fixture.nativeElement.querySelectorAll('button');
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].textContent.trim()).toBe('invite.continue');
+    buttons[0].click();
+    expect(auth.loginWithRedirect).toHaveBeenCalledWith(window.location.origin + '/invite/a%20b');
   });
 
   it('waits for the sign-in refresh before accepting', async () => {

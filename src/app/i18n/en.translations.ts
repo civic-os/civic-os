@@ -997,9 +997,8 @@ export const EN_TRANSLATIONS: Record<string, string> = {
 
   // Record invitation landing page (v0.96.0)
   'invite.title': 'Your invitation',
-  'invite.intro': 'Sign in or create an account to accept this invitation.',
-  'invite.sign_in': 'Sign in',
-  'invite.register': 'Create an account',
+  'invite.intro': 'To accept this invitation, continue to the sign-in page. You can use an account you already have, such as Google or Microsoft where shown, or create a new one.',
+  'invite.continue': 'Continue',
   'invite.working': 'Accepting your invitation…',
   'invite.accepted': "You're all set. Your record is now linked to your account.",
   'invite.go_profile': 'Go to my profile',

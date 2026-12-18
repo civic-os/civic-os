@@ -12,9 +12,9 @@
  *
  *   01 staff invite a walk-in from the client's Detail page; Inbucket holds the email
  *      with its /invite/ link
- *   02 the link, opened signed out, offers sign in and create account; registering a
- *      new account (another address) returns to the page, accepts, links the record,
- *      and the profile shows it
+ *   02 the link, opened signed out, offers one Continue to the sign-in page; registering
+ *      there with a new account (another address) returns to the page, accepts, links
+ *      the record, and the profile shows it
  *   03 "Create Account" on another client: the worker creates the account and links
  *      the record before anyone signs in, and the welcome email arrives
  *   04 an Excel import of clients sends X-Civic-OS-Import: 1 and sends no invitation
@@ -209,15 +209,17 @@ test('01 staff invite a walk-in and the email carries the invitation link', asyn
   await page.context().close();
 });
 
-test('02 the link offers sign in and registration, and registering accepts and links the record', async ({ browser }) => {
+test('02 the link offers Continue to the sign-in page, and registering there accepts and links the record', async ({ browser }) => {
   const page = await newPage(browser, 'en');
   await page.goto(`/invite/${walkinInviteToken}`);
   await expect(page.getByRole('heading', { name: 'Your invitation' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await shot(page, '02-invite-signed-out');
 
-  await page.getByRole('button', { name: 'Create an account', exact: true }).click();
-  await page.waitForURL(/\/protocol\/openid-connect\/registrations/);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.waitForURL(/\/protocol\/openid-connect\/auth/);
+  await page.locator('#kc-registration a').click();
+  await page.waitForURL(/\/login-actions\/registration|\/protocol\/openid-connect\/registrations/);
   await page.locator('#firstName').fill(walkinOwn.first);
   await page.locator('#lastName').fill('Walkin');
   await page.locator('#email').fill(walkinOwn.email);
@@ -305,8 +307,7 @@ test('05 in Arabic the action result and the invite page are translated and righ
   await invite.goto(`/invite/${token}`);
   await expect(invite.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(invite.getByRole('heading', { name: 'دعوتك' })).toBeVisible();
-  await expect(invite.getByRole('button', { name: 'تسجيل الدخول', exact: true })).toBeVisible();
-  await expect(invite.getByRole('button', { name: 'إنشاء حساب', exact: true })).toBeVisible();
+  await expect(invite.getByRole('button', { name: 'متابعة', exact: true })).toBeVisible();
   await shot(invite, '05-ar-invite-page');
 
   // The walk-in, signed in, opens an invitation meant for someone else's record.

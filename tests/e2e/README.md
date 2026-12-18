@@ -776,10 +776,10 @@ cd tests/e2e && npx playwright test --project record-invitations
 | Test | What is checked |
 |---|---|
 | 01 | Staff run Invite to Sign In on a walk-in's record, see "Invitation sent.", and the email carries a `/invite/<token>` link; the record stays unlinked |
-| 02 | Signed out, the link offers Sign in and Create an account; registering through Keycloak returns to the page, which accepts, and the person reads their own record and reaches their profile; opening the link again still shows the accepted state |
+| 02 | Signed out, the link offers one Continue to Keycloak's sign-in page; registering there returns to the page, which accepts, and the person reads their own record and reaches their profile; opening the link again still shows the accepted state |
 | 03 | Create Account reports that the account is being created, the record links before the person signs in, the welcome email has no invitation link, and the actions disappear once linked |
 | 04 | A List page Excel import sends `X-Civic-OS-Import: 1` and the imported client gets no invitation |
-| 05 | In Arabic (RTL) the action's result is translated; the signed-out invite page is translated; a person who already has a record is refused with an alert and the record stays unlinked |
+| 05 | In Arabic (RTL) the action's result is translated; the signed-out invite page's Continue is translated; a person who already has a record is refused with an alert and the record stays unlinked |
 
 Screenshots and the generated import file go to `.artifacts/record-invitations/`.
 

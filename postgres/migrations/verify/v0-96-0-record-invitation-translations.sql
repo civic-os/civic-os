@@ -5,9 +5,9 @@
 
 BEGIN;
 
--- the invitation result messages (11 keys) and the landing page strings (17 keys)
+-- the invitation result messages (11 keys) and the landing page strings (16 keys)
 -- in the six core locales
-SELECT 1 / (CASE WHEN COUNT(*) = 168 THEN 1 ELSE 0 END) FROM metadata.translations
+SELECT 1 / (CASE WHEN COUNT(*) = 162 THEN 1 ELSE 0 END) FROM metadata.translations
 WHERE source_type = 'ui'
   AND (source_key LIKE 'record\_invitations.result.%' OR source_key LIKE 'invite.%')
   AND locale IN ('en', 'es', 'fr', 'de', 'ar', 'ps');

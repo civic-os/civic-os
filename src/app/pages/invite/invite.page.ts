@@ -43,8 +43,9 @@ const KNOWN_REFUSALS: ReadonlySet<string> = new Set([
 
 /**
  * Accepts a record invitation (`/invite/:token`, the link in the
- * `record_invitation` email). Signed out, it offers sign-in and registration,
- * both returning here; signed in, it waits for the sign-in refresh (which
+ * `record_invitation` email). Signed out, it offers one Continue to the
+ * sign-in page, which offers social and existing accounts and registration,
+ * returning here; signed in, it waits for the sign-in refresh (which
  * creates the user row the link points at) and calls
  * `accept_record_invitation()` once.
  */
@@ -89,10 +90,6 @@ export class InvitePage {
 
   signIn(): void {
     this.auth.loginWithRedirect(this.returnUrl());
-  }
-
-  register(): void {
-    this.auth.register(this.returnUrl());
   }
 
   retry(): void {
