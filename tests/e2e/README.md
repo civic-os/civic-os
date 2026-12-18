@@ -739,6 +739,27 @@ accepts the legacy name: the dev image installs `tzdata-legacy` for that, which
 Debian 13 split out of `tzdata` (#220; the Alpine production image has the
 names).
 
+## Record links
+
+`record-links.spec.ts` (v0.95.0, #227) drives record linking by verified
+email in the client-intake example as `testadmin` and users it
+creates through the Keycloak admin API (a `staff` user and three people,
+`rl-<name>-<run>`, so reruns on a kept
+stack never collide). It needs the client-intake stack with
+`33_client_email_link.sql` applied and a dev server on port 4200:
+
+```bash
+cd tests/e2e && npx playwright test --project record-links
+```
+
+| Test | What is checked |
+|---|---|
+| 01 | A staff-entered record whose address differs only in case links at the walk-in's first sign-in; with `refresh_current_user` delayed 3 s, the profile check waits and opens the profile instead of the completion form |
+| 02 | Staff create a client for an existing user and it links; a second unlinked record with the same address is refused with the translated `record_link_duplicate_email` message in English and in Arabic (RTL) |
+| 03 | An admin unlinks a record and moves another from the profile page (the buttons' accessible names are their visible text, described by the section name); a later sign-in does not relink; history names the admin; staff see neither control |
+
+Screenshots go to `.artifacts/record-links/`.
+
 ## Layout
 
 | Path | Purpose |
@@ -747,7 +768,8 @@ names).
 | `run-integrity.sh` | Data-integrity suite runner (`run-equivalence.sh <example> --integrity` for pothole, then community-center) |
 | `integrity.spec.ts` | Data-integrity suite, pothole: UI input, `psql` checks, edit-page round trip |
 | `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes; series template values |
-| `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file) |
+| `record-links.spec.ts` | Record linking by verified email, client-intake: sign-in and write-time links, the duplicate refusal, admin unlink and move (see "Record links") |
+| `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file); `record-links` runs alone |
 | `flows/auth.setup.ts` | Real Keycloak UI login per role → `storageState`; captures the FK map, guided-form parents and role user ids into `raw/_*.json` |
 | `flows/<example>.spec.ts` | Flows; one `test()` per flow, steps via `harness.step()` |
 | `lib/harness.ts` | Fixtures: pinned context, recorder, `step`, `setup`, `api`, `registerIds` |
