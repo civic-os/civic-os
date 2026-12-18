@@ -1,6 +1,6 @@
 {
   "actionAnomalies": {},
-  "actionCounts": {"probes": 20, "resolvedToSelf": 20},
+  "actionCounts": {"probes": 24, "resolvedToSelf": 24},
   "columnAnomalies": {},
   "columnCounts": {"probes": 432, "resolvedToSelf": 432},
   "entities": {

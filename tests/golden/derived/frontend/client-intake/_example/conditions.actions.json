@@ -88,6 +88,23 @@
       "warnCalls": 0
     },
     {
+      "condition": {"field": "email", "operator": "is_not_null"},
+      "fieldNames": ["email"],
+      "results": {
+        "<null data>": false,
+        "<undefined data>": false,
+        "{\"email\":\"x\"}": true,
+        "{\"email\":null}": false,
+        "{\"email\":{\"display_name\":\"N\",\"id\":\"x\"}}": true,
+        "{\"email\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": false,
+        "{\"email\":{\"id\":null}}": false,
+        "{\"email\":{\"other\":1}}": true,
+        "{}": false
+      },
+      "usedBy": ["clients.create_account:enabled_condition", "clients.invite_to_sign_in:enabled_condition"],
+      "warnCalls": 0
+    },
+    {
       "condition": {"field": "status_id.status_key", "operator": "eq", "value": "active"},
       "fieldNames": ["status_id"],
       "results": {
@@ -191,6 +208,23 @@
         "{}": false
       },
       "usedBy": ["newsletters.send_now:visibility_condition"],
+      "warnCalls": 0
+    },
+    {
+      "condition": {"field": "user_id", "operator": "is_null"},
+      "fieldNames": ["user_id"],
+      "results": {
+        "<null data>": false,
+        "<undefined data>": false,
+        "{\"user_id\":\"x\"}": false,
+        "{\"user_id\":null}": true,
+        "{\"user_id\":{\"display_name\":\"N\",\"id\":\"x\"}}": false,
+        "{\"user_id\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": true,
+        "{\"user_id\":{\"id\":null}}": true,
+        "{\"user_id\":{\"other\":1}}": false,
+        "{}": true
+      },
+      "usedBy": ["clients.create_account:visibility_condition", "clients.invite_to_sign_in:visibility_condition"],
       "warnCalls": 0
     }
   ]

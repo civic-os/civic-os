@@ -760,6 +760,29 @@ cd tests/e2e && npx playwright test --project record-links
 
 Screenshots go to `.artifacts/record-links/`.
 
+## Record invitations
+
+`record-invitations.spec.ts` (v0.96.0, #225) drives invitations and account
+creation from a client record in the client-intake example as a `staff`
+user it creates (people are `ri-<name>-<run>`). It needs the client-intake
+stack with `33_client_email_link.sql` and `34_client_invitations.sql`
+applied, the consolidated worker running, Inbucket on port 9100
+(`INBUCKET_ORIGIN` overrides it) and a dev server on port 4200:
+
+```bash
+cd tests/e2e && npx playwright test --project record-invitations
+```
+
+| Test | What is checked |
+|---|---|
+| 01 | Staff run Invite to Sign In on a walk-in's record, see "Invitation sent.", and the email carries a `/invite/<token>` link; the record stays unlinked |
+| 02 | Signed out, the link offers Sign in and Create an account; registering through Keycloak returns to the page, which accepts, and the person reads their own record and reaches their profile; opening the link again still shows the accepted state |
+| 03 | Create Account reports that the account is being created, the record links before the person signs in, the welcome email has no invitation link, and the actions disappear once linked |
+| 04 | A List page Excel import sends `X-Civic-OS-Import: 1` and the imported client gets no invitation |
+| 05 | In Arabic (RTL) the action's result is translated; the signed-out invite page is translated; a person who already has a record is refused with an alert and the record stays unlinked |
+
+Screenshots and the generated import file go to `.artifacts/record-invitations/`.
+
 ## Layout
 
 | Path | Purpose |
@@ -769,6 +792,7 @@ Screenshots go to `.artifacts/record-links/`.
 | `integrity.spec.ts` | Data-integrity suite, pothole: UI input, `psql` checks, edit-page round trip |
 | `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes; series template values |
 | `record-links.spec.ts` | Record linking by verified email, client-intake: sign-in and write-time links, the duplicate refusal, admin unlink and move (see "Record links") |
+| `record-invitations.spec.ts` | Record invitations, client-intake: invite and register, create the account, import without inviting, Arabic (see "Record invitations") |
 | `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file); `record-links` runs alone |
 | `flows/auth.setup.ts` | Real Keycloak UI login per role → `storageState`; captures the FK map, guided-form parents and role user ids into `raw/_*.json` |
 | `flows/<example>.spec.ts` | Flows; one `test()` per flow, steps via `harness.step()` |
