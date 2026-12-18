@@ -317,19 +317,7 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'a11y.record_links.dismiss', 'fr', 'Ignorer le problème pour {{email}}'),
 ('ui', 'a11y.record_links.dismiss', 'de', 'Problem für {{email}} verwerfen'),
 ('ui', 'a11y.record_links.dismiss', 'ar', 'تجاهل مشكلة {{email}}'),
-('ui', 'a11y.record_links.dismiss', 'ps', 'د {{email}} ستونزه لرې کړئ'),
-('ui', 'a11y.record_links.unlink', 'en', 'Unlink {{name}} from this account'),
-('ui', 'a11y.record_links.unlink', 'es', 'Desvincular {{name}} de esta cuenta'),
-('ui', 'a11y.record_links.unlink', 'fr', 'Délier {{name}} de ce compte'),
-('ui', 'a11y.record_links.unlink', 'de', '{{name}} von diesem Konto trennen'),
-('ui', 'a11y.record_links.unlink', 'ar', 'إلغاء ربط {{name}} من هذا الحساب'),
-('ui', 'a11y.record_links.unlink', 'ps', '{{name}} له دې حساب څخه بېل کړئ'),
-('ui', 'a11y.record_links.move', 'en', 'Move {{name}} to another account'),
-('ui', 'a11y.record_links.move', 'es', 'Mover {{name}} a otra cuenta'),
-('ui', 'a11y.record_links.move', 'fr', 'Déplacer {{name}} vers un autre compte'),
-('ui', 'a11y.record_links.move', 'de', '{{name}} zu einem anderen Konto verschieben'),
-('ui', 'a11y.record_links.move', 'ar', 'نقل {{name}} إلى حساب آخر'),
-('ui', 'a11y.record_links.move', 'ps', '{{name}} بل حساب ته ولېږدوئ')
+('ui', 'a11y.record_links.dismiss', 'ps', 'د {{email}} ستونزه لرې کړئ')
 ON CONFLICT (source_type, source_key, locale) DO NOTHING;
 
 COMMIT;
