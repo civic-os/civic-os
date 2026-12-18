@@ -162,14 +162,17 @@ Widening is not transitive across kinds: `smallint` → `numeric` is an error. T
 | `module_version_mismatch` | module | error |
 | `missing_rpc` | rpc | error |
 | `missing_core_feature` | dimension, module | error |
+| `missing_key` | table column, dimension (`keys`, v0.98.0) | error |
+| `inactive_key` | table column, dimension (only inactive rows hold the key) | info |
+| `keys_unresolved` | table column, dimension (the lookup cannot be made) | error |
 
 ### Introspection source
 
-The function reads `pg_catalog` directly. `information_schema` is filtered by the caller's privileges, and `schema_properties` covers only `public` and adds Civic OS interpretation (property types) on top. Dimension tables may live outside `public` (`accounting.funding_sources`), and the comparison is about the schema, not the UI's reading of it.
+The function reads `pg_catalog` directly, and, since v0.98.0, the tables that hold declared keys (decision 10). `information_schema` is filtered by the caller's privileges, and `schema_properties` covers only `public` and adds Civic OS interpretation (property types) on top. Dimension tables may live outside `public` (`accounting.funding_sources`), and the comparison is about the schema, not the UI's reading of it.
 
 ### Security
 
-Both functions write nothing and reveal only catalog facts and registry rows that authenticated users can already read through the metadata VIEWs. They are `SECURITY INVOKER`, `EXECUTE` is revoked from `PUBLIC` and granted to `authenticated`, and no in-body guard is needed. The grant lets other tools use the same check later: the MCP server or the schema editor could warn when an edit touches a declared element. That use is not designed here.
+Both functions write nothing and reveal only catalog facts and registry rows that authenticated users can already read through the metadata VIEWs, plus, since v0.98.0, whether a declared key exists in a table: the lookup checks the caller's column privilege first and runs under their row-level security, so it reveals nothing a `SELECT` would not. They are `SECURITY INVOKER`, `EXECUTE` is revoked from `PUBLIC` and granted to `authenticated`, and no in-body guard is needed. The grant lets other tools use the same check later: the MCP server or the schema editor could warn when an edit touches a declared element. That use is not designed here.
 
 ### Non-goals
 
@@ -267,6 +270,20 @@ Two of them generate DDL as the function owner, so the admin JWT path is narrowe
 | 7 | **An install stores the interface it declared** (open question 1). `register_module(p_module_key, p_display_name, p_version, p_interface JSONB)` (v0.86.1) saves the declaration, validated by the `compare_interface()` parser (`22023` when malformed), in `metadata.modules.interface`. It follows the latest registration, like the version; the v0.85.0 three-argument form is kept (v0.85.0 is released) and registers with none. No warning is built yet: a later schema editor or Instance Management MCP warning reads the stored declarations, and modules installed from v0.86.1 on already carry theirs. | Warn now: larger scope while the Instance Management MCP is unbuilt. Store nothing: drift shows only at the next install, and modules installed before a warning existed would never carry declarations |
 | 8 | **The registry keeps column names and reports stale ones at read time** (open question 2). `schema_dimensions.missing_columns` (v0.86.1) lists the registry columns, in role order, that the table no longer has (every named column when the table is gone). Core's `dimensionFor()` treats such a dimension as unregistered, so its FK columns fall back to the ordinary dropdown instead of failing; `compare_interface()` keeps reporting `dimension_mismatch`; re-registering repairs it. | Refuse renames with an event trigger: needs a superuser and is refused on some managed databases (the Impact Reporting design already rejects event triggers). Store `attnum`: follows renames, but also follows a rename that changes a column's meaning, unnoticed. Names alone: forms fail until the next install reports it |
 | 9 | **Unique constraints may be declared; check constraints may not** (open question 3). The shape is settled now and built with the first script that relies on one: a `table` element takes `unique`, a list of column lists (`"unique": [["external_id"]]`), each met by any unique index or constraint, without a predicate, over exactly those columns in any order; a missing one is an error (`missing_unique`). | Build now: no script needs it yet. Check constraints too: comparing expressions is brittle across `pg_get_constraintdef()` formatting, and a name-only check proves little. Neither: each script checks in its own SQL |
+
+### Decision 10: keys a script relies on
+
+*Recorded 2026-12-18, issue #234; built in v0.98.0.*
+
+An install script that writes `WHERE status_key = 'approved'` or `WHERE external_id = 'youth'` depends on that row as much as on the column. Before v0.98.0 a deleted or renamed value passed the check and the script failed later, or silently inserted nothing.
+
+| # | Decision | Alternative and trade-off |
+|---|---|---|
+| 10 | **A column of a `table` element may list `keys`; a `dimension` element may too.** The column's live single-column FK names the table. Keys are looked up in `status_key` (`metadata.statuses`) or `category_key` (`metadata.categories`), scoped by the column's `status_entity_type` or `category_entity_type` in `metadata.properties`, or in the registered dimension's `external_id` column; `keys_column` names the column for any other table and overrides these. Each key with no row is `missing_key` (error); a key only inactive dimension rows hold is `inactive_key` (info), since lookups and history still find it; a lookup that cannot be made (no FK, no status or category type, no key column, a dropped key column, no `USAGE` or `SELECT`) is one `keys_unresolved` error per column. Only listed keys are checked; a missing table, column or dimension reports only that. **Decided 2026-12-18.** | A `keys` element naming the table and column directly: no FK needed, but a script would restate what the FK already says, and a repointed FK would go unnoticed. Inactive as an error: stricter, but blocks installs on values an organization retired on purpose and the script only reads |
+| 10a | **Keys are checked only when the comparison runs.** A value deleted after install is not caught until the next install or upgrade. **Accepted 2026-12-18.** | A delete guard on declared keys: catches it at once, but core would install triggers on instance lookup tables from stored declarations, and organizations could no longer retire values |
+| 10b | **The function stays `SECURITY INVOKER`.** Lookups use dynamic SQL with quoted identifiers and bound values, after checking that the column exists and that the caller has `USAGE` on its schema and `SELECT` on it (a refusal is `keys_unresolved`, never an exception). Rows RLS hides read as missing, so installs run as the deployment role or an admin. | Definer lookups: see every row, but an `authenticated` caller could probe any table for a value |
+
+Helpers: `metadata._interface_keys_ok(jsonb)` validates the shape (a non-empty array of distinct, non-blank strings; `22023` otherwise, and `keys_column` requires `keys`), and `metadata._interface_key_rows()` does the lookup. Both are invoker, revoked from `PUBLIC` and granted to `authenticated`.
 
 ## Phasing
 

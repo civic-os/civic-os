@@ -117,7 +117,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
 - [x] **MCP Server** (v0.72.1) - Semantic API over PostgREST for LLM clients. See `docs/notes/MCP_SERVER_DESIGN.md`.
   - [ ] **Instance Management MCP** - Validated operations for configuring metadata and evolving schema. See `docs/notes/INSTANCE_MANAGEMENT_MCP_DESIGN.md` and #291.
 - [ ] **Deterministic Schema SDK** - Generate deploy/revert migrations from TypeScript. See `docs/notes/DETERMINISTIC_SCHEMA_SDK_DESIGN.md` and #289.
-- [x] **Domain Version** (v0.77.0) and **Module Install Support** (v0.84.0–v0.86.1). See `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`.
+- [x] **Domain Version** (v0.77.0) and **Module Install Support** (v0.84.0–v0.86.1; keys a script relies on, v0.98.0). See `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`.
 - [~] **Frontend SDK** - `@civic-os/core` and `@civic-os/cli`, form model, render plans and page facades. See `docs/notes/FRONTEND_SDK_DESIGN.md`.
   - [ ] Angular library (#292) and React library (#293)
   - [ ] Test harness consolidation (#294)
