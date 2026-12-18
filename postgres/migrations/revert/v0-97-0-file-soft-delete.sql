@@ -81,6 +81,7 @@ COMMENT ON FUNCTION metadata.unclaimed_file_references(INTEGER) IS
 
 DROP FUNCTION metadata.mark_file_purged(UUID, TEXT);
 DROP FUNCTION metadata.files_to_purge(INTERVAL, INTEGER);
+DROP FUNCTION metadata.delete_orphaned_galleries(INTEGER);
 DROP FUNCTION metadata.mark_unreferenced_files(INTEGER);
 DROP FUNCTION metadata._file_references_query();
 

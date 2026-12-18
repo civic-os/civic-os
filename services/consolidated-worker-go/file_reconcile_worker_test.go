@@ -125,6 +125,11 @@ type fakeReconcileDB struct {
 	stateIDs      []string
 	uploadsPurged int
 
+	galleriesDeleted int
+	galleryErr       error
+	galleryLimit     int
+	calls            []string // order of the gallery and mark steps
+
 	marked      int
 	markErr     error
 	markLimit   int
@@ -155,8 +160,14 @@ func (f *fakeReconcileDB) DeleteStaleUploadRequests(context.Context, time.Durati
 	return f.uploadsPurged, nil
 }
 
+func (f *fakeReconcileDB) DeleteOrphanedGalleries(_ context.Context, limit int) (int, error) {
+	f.galleryLimit = limit
+	f.calls = append(f.calls, "galleries")
+	return f.galleriesDeleted, f.galleryErr
+}
 func (f *fakeReconcileDB) MarkUnreferencedFiles(_ context.Context, limit int) (int, error) {
 	f.markLimit = limit
+	f.calls = append(f.calls, "mark")
 	return f.marked, f.markErr
 }
 func (f *fakeReconcileDB) FilesToPurge(_ context.Context, grace time.Duration, _ int) ([]fileToPurge, error) {
@@ -413,6 +424,29 @@ func TestPurgeDeletesEveryKeyThenRecordsThePurge(t *testing.T) {
 	}
 	if want := []string{fid + " " + f.Keys.Original}; !reflect.DeepEqual(db.purgedCalls, want) {
 		t.Errorf("purge recorded as %v, want %v", db.purgedCalls, want)
+	}
+}
+
+func TestOrphanedGalleriesAreDeletedBeforeTheMark(t *testing.T) {
+	// A deleted gallery's images lose their junction rows, so the same tick must mark them.
+	db := &fakeReconcileDB{galleriesDeleted: 2, marked: 3}
+	st := newCron(db, newFakeStore()).RunTick(context.Background())
+	if st != (tickStats{GalleriesDeleted: 2, MarkedUnreferenced: 3}) {
+		t.Fatalf("stats = %+v", st)
+	}
+	if want := []string{"galleries", "mark"}; !reflect.DeepEqual(db.calls, want) {
+		t.Errorf("step order = %v, want %v", db.calls, want)
+	}
+	if db.galleryLimit != orphanedGalleryBatch {
+		t.Errorf("gallery limit = %d", db.galleryLimit)
+	}
+}
+
+func TestGalleryDeleteFailureDoesNotStopTheMark(t *testing.T) {
+	db := &fakeReconcileDB{galleryErr: errors.New("boom"), marked: 1}
+	st := newCron(db, newFakeStore()).RunTick(context.Background())
+	if st != (tickStats{MarkedUnreferenced: 1, Errors: 1}) {
+		t.Fatalf("stats = %+v", st)
 	}
 }
 

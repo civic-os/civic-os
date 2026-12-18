@@ -98,16 +98,16 @@ Draft galleries that are never linked (user abandons Create page) are cleaned up
 
 - `metadata.cleanup_draft_galleries` function deletes draft galleries older than 12 hours (in metadata schema, hidden from PostgREST — called only by consolidated worker)
 - Associated `photo_gallery_files` rows are CASCADE-deleted
-- Associated `metadata.files` rows are CASCADE-deleted (triggering S3 cleanup by the consolidated worker)
+- Their images are marked deleted (`unreferenced`) by the file reconcile tick and their objects purged after `FILE_ORPHAN_TTL` (v0.97.0, `docs/notes/FILE_DELETE_DESIGN.md`)
 - Cleanup runs automatically via the consolidated worker's daily cron job (~3:00 AM)
 
 ### Entity Deletion
 
 When an entity record is deleted:
 
-1. The FK column on the entity is set to NULL (or the gallery is CASCADE-deleted if configured)
-2. `photo_galleries` row deletion cascades to `photo_gallery_files`
-3. `metadata.files` cleanup happens via the consolidated worker's orphan file detection
+1. The gallery row stays, held by nothing (the record's FK column went with the record)
+2. Since v0.97.0 the file reconcile tick deletes it once unchanged for a day (`metadata.delete_orphaned_galleries()`, also for a gallery whose column was cleared); the deletion cascades to `photo_gallery_files`
+3. The same tick marks the images `unreferenced`, and their objects are purged after `FILE_ORPHAN_TTL` (`docs/notes/FILE_DELETE_DESIGN.md`)
 
 ## Frontend Components
 

@@ -61,6 +61,14 @@ Each reconcile tick calls `metadata.mark_unreferenced_files(p_limit)` (500), whi
 
 This covers a replaced or cleared file on an Edit page and the files of a deleted record, without a trigger on any instance table.
 
+**Galleries of deleted records.** A gallery holds its images through `photo_gallery_files`, so a deleted record's gallery would keep them forever. Just before the mark, the tick calls `metadata.delete_orphaned_galleries(p_limit)` (500), which deletes a gallery only when all of these hold:
+
+- it is linked (`entity_id` set; drafts are `cleanup_draft_galleries()`'s) and unchanged for a day (`updated_at`, which image adds and removes move);
+- its `(entity_type, property_name)` names a public PhotoGallery column (a foreign key to `metadata.photo_galleries`);
+- **no** foreign key column to `metadata.photo_galleries`, in any schema, holds it, apart from `photo_gallery_files`, its own image rows.
+
+Its image rows cascade, and the mark that follows in the same tick finds the images held by nothing and marks them `unreferenced`, so they are purged after the grace like any other automatic delete. The gallery row itself is gone at once: a record put back inside the grace (by restoring a database row, say) gets its images back only by hand, which is accepted, since nothing in the app reattaches a gallery.
+
 ### Purging
 
 `metadata.files_to_purge(p_grace, p_limit)` first restores `unreferenced` files that a foreign key holds again (a record put the file back inside the grace), then returns deleted, unpurged rows under `FOR UPDATE SKIP LOCKED`: reason `deleted` at once, every other reason once `deleted_at` is older than the grace. The grace is the worker's `FILE_ORPHAN_TTL` (default 7 days, at least 1 hour, `22023` below that). Files with a live thumbnail job wait.
@@ -69,9 +77,9 @@ The worker deletes each key (a missing object counts as deleted; RustFS and S3 a
 
 The thumbnail worker returns without generating for a file already deleted. Its final UPDATE is guarded by `objects_purged_at IS NULL`, not `deleted_at IS NULL`, so a file deleted while its job runs still records its thumbnail keys, and the purge (which waited for the job) deletes them.
 
-`consolidated-worker file-reconcile` runs one tick with the worker's settings, prints its counts and exits 1 when a step failed. `FILE_RECONCILE_INTERVAL=0` stops the ticker and with it every automatic mark and purge.
+`consolidated-worker file-reconcile` runs one tick with the worker's settings (claim, orphans, galleries, mark, purge, `_new/` sweep, stale uploads), prints its counts and exits 1 when a step failed. `FILE_RECONCILE_INTERVAL=0` stops the ticker and with it every automatic mark and purge.
 
-**The upgrade backlog.** Before v0.97.0 a replaced or cleared file was kept forever, so the first tick after the upgrade marks every such file the instance ever had, and their objects go after the grace. That is the intended end state (the issue asked for it), but an instance whose file column has no foreign key to `metadata.files(id)` would lose files it still uses, since the tick sees only foreign keys. `consolidated-worker file-reconcile --dry-run` counts the files a tick would mark (every candidate, not one batch) and the deleted files whose objects are due now, in a transaction it rolls back, so an operator can deploy with `FILE_RECONCILE_INTERVAL=0`, look at the count, and then turn the tick on (`docs/deployment/PRODUCTION.md`, Upgrading to v0.97.0). The grace is the second safety net: a mark is undone by clearing `deleted_at` before the purge.
+**The upgrade backlog.** Before v0.97.0 a replaced or cleared file was kept forever, so the first tick after the upgrade marks every such file the instance ever had, and their objects go after the grace. That is the intended end state (the issue asked for it), but an instance whose file column has no foreign key to `metadata.files(id)` would lose files it still uses, since the tick sees only foreign keys. `consolidated-worker file-reconcile --dry-run` counts the galleries a tick would delete, the files it would mark (every candidate, not one batch) and the deleted files whose objects are due now, in a transaction it rolls back, so an operator can deploy with `FILE_RECONCILE_INTERVAL=0`, look at the count, and then turn the tick on (`docs/deployment/PRODUCTION.md`, Upgrading to v0.97.0). The grace is the second safety net: a mark is undone by clearing `deleted_at` before the purge.
 
 **Galleries.** A deleted gallery image keeps its junction row, so it stays in the gallery until someone removes it. Gallery embeds select the deleted fields; the Detail page and the lightbox leave a deleted image out, since it has no URL, and the gallery editor lists it so it can be removed. MCP formats a deleted file as `name (deleted: reason)`.
 
@@ -92,7 +100,6 @@ client-intake ships the pattern (`init-scripts/35_consent_evidence_retention.sql
 
 - Undoing an explicit delete after its purge.
 - Deleting a static asset's file when the asset is deleted.
-- PhotoGallery: deleting a record leaves its `photo_galleries` and `photo_gallery_files` rows, which hold the files, so they are never swept. A separate issue.
 
 ## Testing
 
