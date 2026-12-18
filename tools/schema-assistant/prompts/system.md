@@ -328,6 +328,10 @@ VALUES ('work_orders', 'entity', 'work_orders', 'operations', 10),
        ('inspections', 'entity', 'inspections', 'operations', 20);
 ```
 
+## Turning an Entity Off (v0.100.0)
+
+To take an entity away from everyone but admins without dropping its table (an optional part of a template, a feature still being tested, a retired module), call `SELECT set_entity_enabled('<table>', false);` and `true` to turn it back on. Never write `metadata.entities.is_enabled` directly and never pass it to `upsert_entity_metadata()` (it has no such parameter). An off entity leaves the app, the menu and MCP for non-admins and `has_permission()` refuses it; rows, grants and definer code stay. It does not stop ownership-only policies or tables without RLS, and a registered dimension cannot be turned off. In install SQL, turn an entity off only in the same script that creates its table, so a re-run never undoes an organization's choice. A hidden menu node (above) only removes the sidebar link.
+
 ## Instance Configuration Keys (v0.79.0)
 
 For an instance-wide setting (organization name, support email, a default fee) that functions, views or notification templates need, define a config key instead of hardcoding the value. Admins edit it at `/admin/config`. Insert the key with no value and, when there is a sensible one, a `default_value` (checked against `config_type` on insert). Read it with `get_config()`, which returns TEXT: the value, else the default, else NULL; cast where you need another type. Do not repeat the default in a `COALESCE` or template `or`. Never store secrets: every signed-in user can read every key, and anonymous visitors can read keys with `is_public = true`.

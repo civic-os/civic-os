@@ -5889,6 +5889,58 @@ SELECT enable_tree_parent_guard('org_units', 'parent_unit_id', 'unit_id');
 
 Design: `docs/notes/TREE_LIST_VIEW_DESIGN.md` (Editing and cycle protection).
 
+### Turning Entities Off (v0.100.0+)
+
+An entity can be turned off without dropping its table. Use it to ship an optional entity in a template that an organization turns on later, to build and test an entity before people see it, or to retire one and keep its records. The switch is `metadata.entities.is_enabled` (default `true`), set through one RPC:
+
+```sql
+SELECT set_entity_enabled('reservation_requests', false);
+-- {"table_name": "reservation_requests", "enabled": false, "warnings": [...]}
+SELECT set_entity_enabled('reservation_requests', true);
+```
+
+Admins can also flip it with the **Enabled** toggle on `/entity-management`, which shows the warnings below.
+
+**What stops, for everyone but admins.**
+
+- `has_permission()` returns false for every permission on the entity, its notes (`<entity>:notes`) and, for a guided form, its step tables. Every RLS policy, RPC guard and view that asks `has_permission()` refuses the entity, so the API returns no rows and refuses writes.
+- `schema_entities` and `schema_properties` leave it out, so the app, the MCP server and generated clients stop offering it: the sidebar link goes, its List, Detail, Create and Edit pages show "This page is not available" (the same message as an unknown entity, so the page does not reveal that it exists), links to its records on other entities show as plain text, and dashboard widgets over it show an unavailable state.
+- `user_profile_extensions` leaves out an extension whose entity is off, and it never counts as required, so the profile completion guard never sends anyone to a form they cannot open.
+
+**What stays.**
+
+- Rows, grants, constraints and the entity's menu node. Turning it back on restores the link in its old place.
+- Admins keep full access. The sidebar marks the entity **Off**, `schema_entities` returns it with `is_enabled = false`, and MCP lists it as "(turned off)". Admins are the only role that sees an off entity; there is no per-role setting.
+- Definer code: notification triggers, payment handlers, iCal feeds, scheduled jobs, the recurring sweep and any `SECURITY DEFINER` RPC keep running, since they do not ask `has_permission()`. An anonymous endpoint that should stop when its entity is off must check for itself:
+
+```sql
+IF NOT metadata.entity_enabled('reservations') THEN
+  RETURN;  -- or RAISE, as the endpoint prefers
+END IF;
+```
+
+- Generated types and the schema contract hash include off entities, so turning one off never invalidates a typed client.
+
+**Warnings.** Turning an entity off returns a `warnings` array; nothing is refused except a registered dimension (`22023`, deactivate its values instead).
+
+| `code` | Meaning |
+|---|---|
+| `required_reference` (`table`, `column`) | An enabled entity holds a `NOT NULL` foreign key into it. Non-admins can no longer pick a value for that field, so they cannot create those records. |
+| `no_row_security` | The table has no row level security. Its grants still admit every role through the API; only the app and MCP hide it. |
+| `no_permission_policy` | Row level security is on, but no policy calls `has_permission()`, so the flag does not reach the rows. |
+| `view_not_enforced` | A view: core cannot tell whether its base tables or triggers check permissions. |
+
+The flag only removes access that `has_permission()` grants. It never writes policies or DDL on your tables: an ownership policy (`created_by = current_user_id()`) still admits a record's owner. Add `AND metadata.entity_enabled('<table>')` to such a policy when owners must lose access too.
+
+**Rules.**
+
+- Admin JWT or the deployment role (`42501` otherwise); `22004` for a NULL argument; `42P01` when `public.<name>` is not a table or view. A view must still be registered to be an entity.
+- `upsert_entity_metadata()` keeps the flag, so re-running install SQL does not turn an entity back on.
+- Install scripts that ship an entity off should set the flag only when the install creates the table, never on a re-run, so an organization that turned it on keeps its choice.
+- Open browsers pick up the change on their next navigation (the `entities` and `menu` cache versions move).
+
+Design: `docs/notes/ENTITY_ENABLED_DESIGN.md`.
+
 ### Instance Configuration (v0.79.0+)
 
 `metadata.instance_config` is a key/value store for instance-wide settings: the app title, default theme and language, integration switches, and any keys your own modules need (an agency name, a support email). Admins edit the values at `/admin/config`; SQL reads them with `get_config()`. A NULL value means "not set": a framework key then falls back to the container's environment variable, and then to the built-in default, so an empty table behaves exactly like an instance before v0.79.0. A key you define falls back to its own `default_value`.
