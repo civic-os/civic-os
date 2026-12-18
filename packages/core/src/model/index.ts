@@ -116,6 +116,17 @@ export type {
 export type { MenuNodeKind, MenuNodeRow, MenuEntry } from './menu.js';
 export type { SchemaDimension } from './dimension.js';
 export type {
+  ReportAdditivity,
+  ReportAxis,
+  ReportBucketKind,
+  ReportComparison,
+  ReportMeasure,
+  ReportMeasureFormat,
+  ReportPeriodChoice,
+  ReportTrend,
+  ReportView,
+} from './report.js';
+export type {
   FilterCriteria,
   PaginationParams,
   DataQuery,

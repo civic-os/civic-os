@@ -25,6 +25,7 @@
  * | `getEntityActions(table)`             | `getEntityActions(table)` (never cached)        | |
  * | (new in v0.81.0)                      | `getMenuNodes()` / `peekMenuNodes()` / `menuNodesStore` (`schema_menu_nodes`) | `getMenu()` over `buildMenu` |
  * | (new in v0.77.0)                      | `getDomainVersion()` (never cached)             | |
+ * | (new in v0.99.0)                      | `getReports()` / `peekReports()` (`schema_report_views`) | the stat card widget |
  * | (new in v0.77.0)                      | `readDomainVersion()` (strict, for bootstrap)   | |
  * | `refreshEntitiesCache()`              | `invalidateEntities()` (the app refetches)      | the eager refetch |
  * | `refreshPropertiesCache()`            | `invalidateProperties()` (the app refetches)    | the eager refetch |
@@ -53,6 +54,7 @@ import type { EntityAction, SchemaEntityProperty, SchemaEntityTable, StaticText 
 import type { GuidedFormDefinition, GuidedFormStep } from '../model/guided-form.js';
 import type { MenuNodeRow } from '../model/menu.js';
 import type { SchemaDimension } from '../model/dimension.js';
+import type { ReportView } from '../model/report.js';
 import type { CategoryOption, M2mPropertyMetadata, StatusOption } from '../model/schema.js';
 import type { DomainVersionInfo, DomainVersionRow } from '../version/types.js';
 import type { Transport } from '../transport/types.js';
@@ -95,6 +97,8 @@ export interface CacheVersionCheck {
    * locale-dependent resource was invalidated. UI strings are the host's concern.
    */
   translationsNeedsRefresh: boolean;
+  /** The `reports` version changed (v0.99.0): the report registry was invalidated. */
+  reportsNeedsRefresh: boolean;
   hasChanges: boolean;
 }
 
@@ -121,6 +125,7 @@ export type SchemaResource =
   | 'properties'
   | 'm2m_properties'
   | 'dimensions'
+  | 'reports'
   | 'constraint_messages'
   | 'statuses'
   | 'categories'
@@ -177,6 +182,7 @@ interface Bucket {
   properties: Slot<SchemaEntityProperty[]>;
   m2m: Slot<M2mPropertyMetadata[]>;
   dimensions: Slot<SchemaDimension[]>;
+  reports: Slot<ReportView[]>;
   constraintMessages: Slot<ConstraintMessage[]>;
   staticText: Slot<StaticText[]>;
   guidedForms: Slot<GuidedFormDefinition[]>;
@@ -196,6 +202,7 @@ function newBucket(identity: string, locale: string): Bucket {
     properties: newSlot(),
     m2m: newSlot(),
     dimensions: newSlot(),
+    reports: newSlot(),
     constraintMessages: newSlot(),
     staticText: newSlot(),
     guidedForms: newSlot(),
@@ -374,6 +381,16 @@ export class SchemaClient implements HandleSource {
     return this.load(bucket.dimensions, () => this.getList<SchemaDimension>(bucket, 'schema_dimensions', 'dimensions'));
   }
 
+  /**
+   * `GET schema_report_views` (v0.99.0): the report registry, which stat cards read to find a report's VIEW,
+   * grain and defaults by key. Forgotten when the `reports` or `translations` version moves. An error (an
+   * instance older than v0.99.0) resolves `[]` and is cached.
+   */
+  getReports(): Promise<ReportView[]> {
+    const bucket = this.current;
+    return this.load(bucket.reports, () => this.getList<ReportView>(bucket, 'schema_report_views', 'reports'));
+  }
+
   /** `GET schema_m2m_properties`. An error resolves `[]` and is cached. */
   getM2mMetadata(): Promise<M2mPropertyMetadata[]> {
     const bucket = this.current;
@@ -509,6 +526,10 @@ export class SchemaClient implements HandleSource {
     return this.current.dimensions.value;
   }
 
+  peekReports(): ReportView[] | undefined {
+    return this.current.reports.value;
+  }
+
   /**
    * The actions of the last successful {@link getEntityActions} for `tableName`,
    * `undefined` before one or after {@link invalidateEntities}. Only a peek for
@@ -587,6 +608,13 @@ export class SchemaClient implements HandleSource {
     }
   }
 
+  /** Forgets the report registry of every cached context (v0.99.0). */
+  invalidateReports(): void {
+    for (const bucket of this.buckets.values()) {
+      resetSlot(bucket.reports);
+    }
+  }
+
   /** Forgets constraint messages of every cached context. */
   invalidateConstraintMessages(): void {
     for (const bucket of this.buckets.values()) {
@@ -643,7 +671,8 @@ export class SchemaClient implements HandleSource {
    * type, `menu` clears the menu nodes (never the entities), and `translations`
    * (since v0.81.1) clears every locale-dependent resource: entities, properties
    * and M:M metadata, constraint messages, static text, statuses, categories,
-   * menu nodes and guided forms. A changed `constraint_messages` or `profile_extensions` is only
+   * menu nodes, guided forms and (since v0.99.0) the report registry. `reports` (v0.99.0) clears the report
+   * registry. A changed `constraint_messages` or `profile_extensions` is only
    * reported (the guard ignores the former and hands the latter to
    * ProfileService); call {@link invalidateConstraintMessages} to act on it.
    * Invalidation covers every cached context, not only the current one.
@@ -658,6 +687,7 @@ export class SchemaClient implements HandleSource {
       categoriesNeedsRefresh: false,
       menuNeedsRefresh: false,
       translationsNeedsRefresh: false,
+      reportsNeedsRefresh: false,
       hasChanges: false,
     };
     const changed = (name: string): boolean => {
@@ -674,6 +704,7 @@ export class SchemaClient implements HandleSource {
     result.categoriesNeedsRefresh = changed('categories');
     result.menuNeedsRefresh = changed('menu');
     result.translationsNeedsRefresh = changed('translations');
+    result.reportsNeedsRefresh = changed('reports');
     result.hasChanges =
       result.entitiesNeedsRefresh ||
       result.propertiesNeedsRefresh ||
@@ -682,7 +713,8 @@ export class SchemaClient implements HandleSource {
       result.statusesNeedsRefresh ||
       result.categoriesNeedsRefresh ||
       result.menuNeedsRefresh ||
-      result.translationsNeedsRefresh;
+      result.translationsNeedsRefresh ||
+      result.reportsNeedsRefresh;
 
     if (result.translationsNeedsRefresh) {
       // Every locale-dependent slot; the narrower invalidations below are then no-ops.
@@ -694,6 +726,7 @@ export class SchemaClient implements HandleSource {
       this.invalidateCategories();
       this.invalidateMenuNodes();
       this.invalidateGuidedForms();
+      this.invalidateReports();
       return result;
     }
 
@@ -702,6 +735,7 @@ export class SchemaClient implements HandleSource {
     if (result.statusesNeedsRefresh) this.invalidateStatuses();
     if (result.categoriesNeedsRefresh) this.invalidateCategories();
     if (result.menuNeedsRefresh) this.invalidateMenuNodes();
+    if (result.reportsNeedsRefresh) this.invalidateReports();
     return result;
   }
 
@@ -820,6 +854,7 @@ function resetBucket(bucket: Bucket): void {
   resetSlot(bucket.properties);
   resetSlot(bucket.m2m);
   resetSlot(bucket.dimensions);
+  resetSlot(bucket.reports);
   resetSlot(bucket.constraintMessages);
   resetSlot(bucket.staticText);
   resetSlot(bucket.guidedForms);

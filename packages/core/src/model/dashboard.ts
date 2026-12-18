@@ -5,6 +5,8 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- moved verbatim from src/app/interfaces; PostgREST payloads are untyped JSON and tightening `any` would change the public types (SDK P1.4+). */
 
+import type { ReportBucketKind, ReportComparison, ReportPeriodChoice } from './report.js';
+
 /**
  * Dashboard metadata and configuration.
  * Represents a collection of widgets displayed together.
@@ -231,21 +233,31 @@ export interface ChartWidgetConfig extends FilteredEntityWidgetBase {
 }
 
 /**
- * Configuration for stat card widget (Phase 5).
- * Extends the base filtered entity pattern with aggregation-specific options.
- * Stored in dashboard_widgets.config as JSONB.
+ * Configuration for the stat card widget (v0.99.0): one value from a registered report VIEW, named by keys so
+ * the report's VIEW and columns can change without editing the widget. Everything but `report` is an
+ * override of the report's stat card defaults in `schema_report_views`. Stored in
+ * dashboard_widgets.config as JSONB.
  *
- * Note: Requires backend aggregation RPC functions to be implemented.
- *
- * @consumer typed DashboardWidget
+ * @consumer app
  */
-export interface StatCardWidgetConfig extends FilteredEntityWidgetBase {
-  metric: 'count' | 'sum' | 'avg' | 'min' | 'max';
-  entityKey: string;
-  column?: string;  // Column to aggregate (required for sum/avg/min/max)
-  suffix?: string;  // e.g., " open issues"
-  prefix?: string;  // e.g., "$"
-  color?: 'primary' | 'secondary' | 'success' | 'warning' | 'error';
+export interface StatCardWidgetConfig {
+  /** The report's `report_key`. */
+  report: string;
+  /** A `measure_key` of the report; default the report's `default_measure_key`. */
+  measure?: string;
+  /** Default the report's `default_bucket_kind`. */
+  bucket?: ReportBucketKind;
+  /** Default the report's `default_period`. */
+  period?: ReportPeriodChoice;
+  /** Default the report's `default_comparison`. */
+  comparison?: ReportComparison;
+  /**
+   * Axis key to the value the card shows (a dimension row id, a category key); `null` pins the all-values row.
+   * An axis left out takes its `default_pin`. A key the report no longer has is ignored, with a warning.
+   */
+  pins?: Record<string, string | number | null>;
+  /** Replaces the measure's name as the card's label; translated as `dashboard.<id>.widget.<id>.label`. */
+  label?: string;
 }
 
 /**
