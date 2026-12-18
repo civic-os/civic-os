@@ -1595,7 +1595,7 @@ interface FieldState {
 Kind: function. Consumer: app.
 
 ```ts
-function fileDisplayUrl(file: Pick<FileReference, 'url' | 'thumb_small_url' | 'thumb_medium_url' | 'thumb_large_url'> | null | undefined, size: 'small' | 'medium' | 'large' | 'original'): string | null;
+function fileDisplayUrl(file: Pick<FileReference, 'url' | 'thumb_small_url' | 'thumb_medium_url' | 'thumb_large_url' | 'deleted_at'> | null | undefined, size: 'small' | 'medium' | 'large' | 'original'): string | null;
 ```
 
 ### `FileReference`
@@ -1619,6 +1619,7 @@ interface FileReference {
   thumbnail_status: 'failed' | 'pending' | 'processing' | 'completed' | 'not_applicable';
   thumbnail_error?: string | undefined;
   property_name?: string | undefined;
+  created_by?: string | null | undefined;
   created_at: string;
   updated_at: string;
   is_public?: boolean | undefined;
@@ -1627,6 +1628,11 @@ interface FileReference {
   thumb_medium_url?: string | null | undefined;
   thumb_large_url?: string | null | undefined;
   download_url?: string | null | undefined;
+  deleted_at?: string | null | undefined;
+  deleted_reason_key?: string | null | undefined;
+  deleted_reason?: string | null | undefined;
+  deleted_reason_description?: string | null | undefined;
+  objects_purged_at?: string | null | undefined;
 }
 ```
 
@@ -2161,6 +2167,14 @@ Kind: function. Consumer: app.
 
 ```ts
 function inverseRelationships(props: readonly SchemaEntityProperty[], tables: readonly SchemaEntityTable[] | undefined, targetTable: string, excludeTables?: ReadonlySet<string>): InverseRelationshipMeta[];
+```
+
+### `isFileDeleted`
+
+Kind: function. Consumer: app.
+
+```ts
+function isFileDeleted(file: Pick<FileReference, 'deleted_at'> | null | undefined): boolean;
 ```
 
 ### `isFillExempt`

@@ -361,6 +361,37 @@ describe('DisplayPropertyComponent', () => {
         });
     });
 
+    describe('Deleted Files (v0.97.0)', () => {
+        const deleted = {
+            id: 'f-1', entity_type: 'issues', entity_id: '1', file_name: 'photo.jpg', file_type: 'image/jpeg',
+            file_size: 100, thumbnail_status: 'completed', url: null, thumb_small_url: null,
+            deleted_at: '2026-12-01T12:00:00Z', deleted_reason_key: 'deleted', deleted_reason: 'Deleted'
+        };
+
+        for (const type of [EntityPropertyType.FileImage, EntityPropertyType.FilePDF, EntityPropertyType.File]) {
+            it(`shows a deleted ${EntityPropertyType[type]} as its name and the Deleted chip`, () => {
+                fixture.componentRef.setInput('property', createMockProperty({ column_name: 'attachment', type }));
+                fixture.componentRef.setInput('datum', deleted);
+                fixture.detectChanges();
+
+                const el: HTMLElement = fixture.nativeElement;
+                expect(el.querySelector('[data-testid="deleted-file"]')?.textContent).toContain('photo.jpg');
+                expect(el.querySelector('[data-testid="file-deleted-chip"]')).toBeTruthy();
+                expect(el.querySelector('app-file-thumbnail')).toBeNull();
+                expect(el.querySelector('a')).toBeNull();
+            });
+        }
+
+        it('shows a live file without the chip', () => {
+            fixture.componentRef.setInput('property', createMockProperty({ column_name: 'attachment', type: EntityPropertyType.File }));
+            fixture.componentRef.setInput('datum', { ...deleted, file_type: 'application/zip', deleted_at: null, url: 'https://s3/x' });
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelector('[data-testid="file-deleted-chip"]')).toBeNull();
+            expect(fixture.nativeElement.textContent).toContain('photo.jpg');
+        });
+    });
+
     describe('Email Type', () => {
         it('should render email as clickable mailto link', () => {
             const emailProp = createMockProperty({

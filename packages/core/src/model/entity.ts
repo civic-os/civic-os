@@ -74,6 +74,8 @@ export interface FileReference {
     thumbnail_status: 'pending' | 'processing' | 'completed' | 'failed' | 'not_applicable';
     thumbnail_error?: string;
     property_name?: string;  // Column name of entity property referencing this file (v0.39.0)
+    /** Who uploaded the file (`civic_os_users.id`); that user and admins may delete it (v0.97.0). */
+    created_by?: string | null;
     created_at: string;
     updated_at: string;
     /** Static assets only: direct URLs and public-read objects (v0.88.0). */
@@ -89,6 +91,28 @@ export interface FileReference {
     thumb_large_url?: string | null;
     /** A signed URL that downloads under file_name. Not embedded: fetch the row when the user downloads. */
     download_url?: string | null;
+    /**
+     * Soft delete (v0.97.0): set when the file was deleted. The row stays; its URLs are NULL and the worker
+     * deletes the objects (at once for reason `deleted`, after a grace period otherwise).
+     */
+    deleted_at?: string | null;
+    /** Key of the reason, a `file_deleted_reason` category: `deleted`, `unreferenced`, `retention`, or an instance's. */
+    deleted_reason_key?: string | null;
+    /** The reason's name, translated. */
+    deleted_reason?: string | null;
+    /** The reason's description, translated. */
+    deleted_reason_description?: string | null;
+    /** When the worker deleted the file's objects; NULL while they are kept. */
+    objects_purged_at?: string | null;
+}
+
+/**
+ * True when the file was deleted (v0.97.0): it has no URLs, and the display shows a "Deleted" chip.
+ *
+ * @consumer app
+ */
+export function isFileDeleted(file: Pick<FileReference, 'deleted_at'> | null | undefined): boolean {
+    return !!file?.deleted_at;
 }
 
 /** A display size: a thumbnail, or the original. */
@@ -103,15 +127,15 @@ const FILE_URL_ORDER: Record<FileDisplaySize, readonly ('thumb_small_url' | 'thu
 
 /**
  * The URL to show a file at a size: that thumbnail, else the next larger one, else the original.
- * Null when the file has none (no signing config, or not yet a record).
+ * Null when the file has none (no signing config, not yet a record, or deleted).
  *
  * @consumer app
  */
 export function fileDisplayUrl(
-    file: Pick<FileReference, 'url' | 'thumb_small_url' | 'thumb_medium_url' | 'thumb_large_url'> | null | undefined,
+    file: Pick<FileReference, 'url' | 'thumb_small_url' | 'thumb_medium_url' | 'thumb_large_url' | 'deleted_at'> | null | undefined,
     size: FileDisplaySize,
 ): string | null {
-    if (!file) return null;
+    if (!file || isFileDeleted(file)) return null;
     for (const field of FILE_URL_ORDER[size]) {
         const value = file[field];
         if (value) return value;

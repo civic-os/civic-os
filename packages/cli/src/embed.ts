@@ -109,6 +109,9 @@ export const SYSTEM_SHAPES: Readonly<Record<string, Readonly<Record<string, Syst
     is_public: { ts: 'boolean' }, url: { ts: 'string', nullable: true },
     thumb_small_url: { ts: 'string', nullable: true }, thumb_medium_url: { ts: 'string', nullable: true },
     thumb_large_url: { ts: 'string', nullable: true },
+    // v0.97.0: a deleted file keeps its row; the reason is a translated file_deleted_reason category
+    deleted_at: { ts: 'string', nullable: true }, deleted_reason_key: { ts: 'string', nullable: true },
+    deleted_reason: { ts: 'string', nullable: true }, deleted_reason_description: { ts: 'string', nullable: true },
   },
   payment_transactions: {
     id: { ts: 'string' }, amount: { ts: 'number' }, currency: { ts: 'string' }, status: { ts: 'string' },

@@ -34,17 +34,23 @@ import { MarkdownModule } from 'ngx-markdown';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { HelpToggletipComponent } from '../help-toggletip/help-toggletip.component';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
-import { compareBySortOrder } from '@civic-os/core';
+import { compareBySortOrder, isFileDeleted } from '@civic-os/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
 import { DimensionService } from '../../services/dimension.service';
 import { formatTreeLabel } from '../../utils/tree-path';
+import { FileDeletedChipComponent } from '../file-deleted-chip/file-deleted-chip.component';
+
+const FILE_TYPES: ReadonlySet<EntityPropertyType> = new Set([
+  EntityPropertyType.FileImage, EntityPropertyType.FilePDF, EntityPropertyType.File,
+]);
 
 @Component({
     selector: 'app-display-property',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
     HelpToggletipComponent,
+        FileDeletedChipComponent,
         CommonModule,
         RouterModule,
         GeoPointMapComponent,
@@ -86,6 +92,8 @@ export class DisplayPropertyComponent {
   showPath = input<boolean>(false);
 
   propType = computed(() => this.prop().type);
+  /** A single-file field whose file was deleted (v0.97.0): shown by name with the Deleted chip, never opened. */
+  readonly fileDeleted = computed(() => FILE_TYPES.has(this.propType()) && isFileDeleted(this.datum()));
 
   // Resolved only when a Dimension path is shown, so contexts that never show one need no HTTP providers
   private readonly injector = inject(Injector);

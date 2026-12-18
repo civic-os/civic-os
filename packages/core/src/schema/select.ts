@@ -46,6 +46,12 @@ export function manyToManySelect(prop: SchemaEntityProperty, meta: ManyToManyMet
 const FILE_URL_FIELDS = 'is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url';
 
 /**
+ * The deleted state of a file (v0.97.0): when it was deleted and its translated reason. A deleted file's URLs
+ * are NULL, and the display shows the file name with a "Deleted" chip.
+ */
+const FILE_DELETED_FIELDS = 'deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description';
+
+/**
  * PostgREST select fragment for a property on detail pages (FK, file, user,
  * status, category, payment, gallery and M:M properties embed related rows).
  *
@@ -59,7 +65,7 @@ export function propertyToSelectString(prop: SchemaEntityProperty): string {
 
   // File types: Embed file metadata from files table (system type - see METADATA_SYSTEM_TABLES)
   if ([EntityPropertyType.File, EntityPropertyType.FileImage, EntityPropertyType.FilePDF].includes(prop.type)) {
-    return `${prop.column_name}:files!${prop.column_name}(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,${FILE_URL_FIELDS})`;
+    return `${prop.column_name}:files!${prop.column_name}(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,${FILE_URL_FIELDS},${FILE_DELETED_FIELDS})`;
   }
 
   // Payment type: Embed payment data from payment_transactions view (system type)
@@ -128,7 +134,7 @@ export function propertyToSelectStringForEdit(prop: SchemaEntityProperty): strin
 
   // File types: Need full file data to show current file and allow replacement
   if ([EntityPropertyType.File, EntityPropertyType.FileImage, EntityPropertyType.FilePDF].includes(prop.type)) {
-    return `${prop.column_name}:files!${prop.column_name}(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,${FILE_URL_FIELDS})`;
+    return `${prop.column_name}:files!${prop.column_name}(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,${FILE_URL_FIELDS},${FILE_DELETED_FIELDS})`;
   }
 
   // For FK fields in edit forms, we only need the raw ID value

@@ -29,6 +29,17 @@ import { FileReference, EntityPropertyType, SchemaEntityProperty, SchemaEntityTa
 import { FilterCriteria } from '../../interfaces/query';
 import { PaginationComponent } from '../../components/pagination/pagination.component';
 import { FilterBarComponent } from '../../components/filter-bar/filter-bar.component';
+import { CosModalComponent } from '../../components/cos-modal/cos-modal.component';
+import { FileDeletedChipComponent } from '../../components/file-deleted-chip/file-deleted-chip.component';
+import { isFileDeleted } from '@civic-os/core';
+
+/** The status filter: every file, live files only, or deleted files only (v0.97.0). */
+export type FileStatusFilter = 'all' | 'active' | 'deleted';
+
+interface ReasonOption {
+  key: string;
+  label: string;
+}
 
 interface EntityOption {
   value: string;
@@ -60,7 +71,7 @@ import { TranslationService } from '../../services/translation.service';
 @Component({
   selector: 'app-admin-files',
   standalone: true,
-  imports: [TranslatePipe, CommonModule, FormsModule, DatePipe, RouterLink, PaginationComponent, FilterBarComponent],
+  imports: [TranslatePipe, CommonModule, FormsModule, DatePipe, RouterLink, PaginationComponent, FilterBarComponent, CosModalComponent, FileDeletedChipComponent],
   templateUrl: './admin-files.page.html',
   styleUrl: './admin-files.page.css',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -114,6 +125,18 @@ export class AdminFilesPage implements OnInit, OnDestroy {
   sortColumn = signal<string>('created_at');
   sortDirection = signal<'asc' | 'desc'>('desc');
   entityFilters = signal<FilterCriteria[]>([]);
+  /** Status and deletion reason filters (v0.97.0), from the `deleted` and `reason` URL params. */
+  currentStatusFilter = signal<FileStatusFilter>('all');
+  currentReasonFilter = signal<string>('');
+  /** The `file_deleted_reason` categories, translated, for the reason filter. */
+  reasonOptions = signal<ReasonOption[]>([]);
+
+  /** The signed-in user's id, to offer Delete on their own uploads. */
+  currentUserId = signal<string | null>(null);
+  /** The file the delete dialog asks about; null while it is closed. */
+  fileToDelete = signal<FileReference | null>(null);
+  deleting = signal(false);
+  deleteError = signal<string | undefined>(undefined);
 
   // Computed: entities with file-type properties
   entityOptions = computed<EntityOption[]>(() => {
@@ -288,6 +311,8 @@ export class AdminFilesPage implements OnInit, OnDestroy {
     const from = this.currentDateFrom();
     const to = this.currentDateTo();
     const q = this.currentSearch();
+    const status = this.currentStatusFilter();
+    const reason = this.currentReasonFilter();
 
     if (entityType === 'all') {
       // All Files mode: direct query
@@ -351,6 +376,8 @@ export class AdminFilesPage implements OnInit, OnDestroy {
   ngOnInit() {
     this.loadStorageStats();
     this.loadSchemaData();
+    this.loadReasonOptions();
+    this.subscriptions.add(this.auth.getCurrentUserId().subscribe(id => this.currentUserId.set(id)));
     this.subscribeToQueryParams();
 
     // Debounce search input — 500ms pause before triggering navigation
@@ -401,6 +428,8 @@ export class AdminFilesPage implements OnInit, OnDestroy {
           dir: (p['dir'] || 'desc') as 'asc' | 'desc',
           page: +(p['page'] || 1),
           pageSize: +(p['pageSize'] || 25),
+          status: AdminFilesPage.parseStatus(p['deleted']),
+          reason: p['reason'] || '',
           filters: this.parseFilterParams(p)
         })),
         distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b))
@@ -415,6 +444,8 @@ export class AdminFilesPage implements OnInit, OnDestroy {
         this.currentPage.set(state.page);
         this.currentPageSize.set(state.pageSize);
         this.entityFilters.set(state.filters);
+        this.currentStatusFilter.set(state.status);
+        this.currentReasonFilter.set(state.reason);
       })
     );
   }
@@ -489,6 +520,17 @@ export class AdminFilesPage implements OnInit, OnDestroy {
     const q = this.currentSearch();
     if (q) parts.push(`file_name=ilike.*${q}*`);
 
+    // A reason implies deleted files, whatever the status filter says
+    const reason = this.currentReasonFilter();
+    const status = this.currentStatusFilter();
+    if (reason) {
+      parts.push(`deleted_reason_key=eq.${encodeURIComponent(reason)}`);
+    } else if (status === 'active') {
+      parts.push('deleted_at=is.null');
+    } else if (status === 'deleted') {
+      parts.push('deleted_at=not.is.null');
+    }
+
     return parts.length > 0 ? '&' + parts.join('&') : '';
   }
 
@@ -534,9 +576,43 @@ export class AdminFilesPage implements OnInit, OnDestroy {
     );
   }
 
+  /** The deletion reasons for the reason filter, translated by the categories view. */
+  private loadReasonOptions() {
+    this.subscriptions.add(
+      this.http.get<{ category_key: string; display_name: string }[]>(
+        `${this.apiUrl}categories?select=category_key,display_name&entity_type=eq.file_deleted_reason&order=sort_order`
+      ).pipe(catchError(() => of([])))
+        .subscribe(rows => this.reasonOptions.set(rows.map(r => ({ key: r.category_key, label: r.display_name }))))
+    );
+  }
+
+  /** The `deleted` URL param as a status filter; anything unknown is every file. */
+  static parseStatus(value: string | undefined): FileStatusFilter {
+    return value === 'active' || value === 'deleted' ? value : 'all';
+  }
+
   // ──────────────────────────────────────────────
   // URL Navigation / State Changes
   // ──────────────────────────────────────────────
+
+  onStatusFilterChange(value: FileStatusFilter) {
+    this.router.navigate([], {
+      // Active files have no reason, so leaving deleted files clears it
+      queryParams: value === 'deleted'
+        ? { deleted: value, page: 1 }
+        : { deleted: value === 'all' ? null : value, reason: null, page: 1 },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
+
+  onReasonFilterChange(value: string) {
+    this.router.navigate([], {
+      queryParams: value ? { reason: value, deleted: 'deleted', page: 1 } : { reason: null, page: 1 },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
+  }
 
   onEntitySelectedByValue(value: string) {
     this.router.navigate([], {
@@ -657,6 +733,60 @@ export class AdminFilesPage implements OnInit, OnDestroy {
   }
 
   // ──────────────────────────────────────────────
+  // Delete (v0.97.0)
+  // ──────────────────────────────────────────────
+
+  isDeleted(file: FileReference): boolean {
+    return isFileDeleted(file);
+  }
+
+  /**
+   * Whether to offer Delete: a live file the user uploaded, or any live file for an admin.
+   * The same rule `delete_file_record()` enforces; this only hides a button that would be refused.
+   */
+  canDelete(file: FileReference): boolean {
+    if (isFileDeleted(file)) return false;
+    if (this.auth.isAdmin()) return true;
+    const me = this.currentUserId();
+    return !!me && file.created_by === me;
+  }
+
+  openDeleteDialog(file: FileReference) {
+    this.deleteError.set(undefined);
+    this.fileToDelete.set(file);
+  }
+
+  closeDeleteDialog() {
+    if (this.deleting()) return;
+    this.fileToDelete.set(null);
+    this.deleteError.set(undefined);
+  }
+
+  confirmDelete() {
+    const file = this.fileToDelete();
+    if (!file || this.deleting()) return;
+    this.deleting.set(true);
+    this.deleteError.set(undefined);
+    this.subscriptions.add(
+      this.http.post(`${this.apiUrl}rpc/delete_file_record`, { p_file_id: file.id }).subscribe({
+        next: () => {
+          this.deleting.set(false);
+          this.fileToDelete.set(null);
+          this.selectedFileIds.update(ids => { const next = new Set(ids); next.delete(file.id); return next; });
+          this.refresh();
+          this.loadStorageStats();
+        },
+        error: (err) => {
+          this.deleting.set(false);
+          const code = err?.error?.code;
+          this.deleteError.set(this.sortTranslation.get(code === '42501' ? 'file.delete_forbidden' : 'file.delete_failed'));
+          console.error('Error deleting file:', err);
+        }
+      })
+    );
+  }
+
+  // ──────────────────────────────────────────────
   // File Display Helpers
   // ──────────────────────────────────────────────
 
@@ -727,7 +857,7 @@ export class AdminFilesPage implements OnInit, OnDestroy {
 
   toggleSelectAll() {
     const current = this.selectedFileIds();
-    const allIds = this.files().map(f => f.id);
+    const allIds = this.files().filter(f => !isFileDeleted(f)).map(f => f.id);
     if (current.size === allIds.length && allIds.every(id => current.has(id))) {
       this.selectedFileIds.set(new Set());
     } else {
@@ -736,14 +866,14 @@ export class AdminFilesPage implements OnInit, OnDestroy {
   }
 
   isAllSelected(): boolean {
-    const files = this.files();
+    const files = this.files().filter(f => !isFileDeleted(f));
     const selected = this.selectedFileIds();
     return files.length > 0 && files.every(f => selected.has(f.id));
   }
 
   downloadSelected() {
     const selected = this.selectedFileIds();
-    const filesToDownload = this.files().filter(f => selected.has(f.id));
+    const filesToDownload = this.files().filter(f => selected.has(f.id) && !isFileDeleted(f));
     // Each under its own name, with a URL read now
     for (const file of filesToDownload) {
       void this.fileAccess.download(file);

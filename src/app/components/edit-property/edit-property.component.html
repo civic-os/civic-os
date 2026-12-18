@@ -336,8 +336,17 @@
         @if (!uploadError()) {
           <div class="space-y-2">
             <!-- Success Message with Clear Button -->
-            <div class="alert alert-success text-sm flex justify-between items-center">
-              <span>{{ 'file.uploaded' | translate }}: {{ file.file_name }}</span>
+            <div class="alert text-sm flex justify-between items-center"
+                 [class.alert-success]="!isFileDeleted(file)"
+                 [class.alert-warning]="isFileDeleted(file)">
+              @if (isFileDeleted(file)) {
+                <div class="flex flex-col items-start gap-1" data-testid="deleted-file">
+                  <span>{{ file.file_name }}</span>
+                  <app-file-deleted-chip [file]="file" />
+                </div>
+              } @else {
+                <span>{{ 'file.uploaded' | translate }}: {{ file.file_name }}</span>
+              }
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"
@@ -351,7 +360,7 @@
             </div>
 
             <!-- Thumbnail Preview for Images -->
-            @if (file.file_type.startsWith('image/')) {
+            @if (file.file_type.startsWith('image/') && !isFileDeleted(file)) {
               <div class="w-48 h-48 border rounded-lg p-1 bg-base-200">
                 <app-file-thumbnail
                   [file]="file"

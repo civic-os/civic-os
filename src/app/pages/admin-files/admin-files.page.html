@@ -67,6 +67,43 @@
         </select>
       </div>
 
+      <!-- Status Filter (v0.97.0) -->
+      <div class="form-control">
+        <label class="label py-1" for="file-status-filter">
+          <span class="label-text font-semibold">{{ 'file.filter_status' | translate }}</span>
+        </label>
+        <select
+          id="file-status-filter"
+          class="select select-bordered select-sm"
+          data-testid="file-status-filter"
+          [ngModel]="currentStatusFilter()"
+          (ngModelChange)="onStatusFilterChange($event)">
+          <option value="all">{{ 'file.filter_status_all' | translate }}</option>
+          <option value="active">{{ 'file.filter_status_active' | translate }}</option>
+          <option value="deleted">{{ 'file.filter_status_deleted' | translate }}</option>
+        </select>
+      </div>
+
+      <!-- Deletion Reason Filter (v0.97.0) -->
+      @if (currentStatusFilter() === 'deleted' && reasonOptions().length > 0) {
+        <div class="form-control">
+          <label class="label py-1" for="file-reason-filter">
+            <span class="label-text font-semibold">{{ 'file.filter_reason' | translate }}</span>
+          </label>
+          <select
+            id="file-reason-filter"
+            class="select select-bordered select-sm"
+            data-testid="file-reason-filter"
+            [ngModel]="currentReasonFilter()"
+            (ngModelChange)="onReasonFilterChange($event)">
+            <option value="">{{ 'file.filter_reason_any' | translate }}</option>
+            @for (reason of reasonOptions(); track reason.key) {
+              <option [value]="reason.key">{{ reason.label }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <!-- Date Range -->
       <div class="form-control">
         <div class="label py-1">
@@ -193,6 +230,7 @@
                   <span class="material-symbols-outlined text-sm" aria-hidden="true">{{ getSortIcon('created_at') }}</span>
                 </button>
               </th>
+              <th scope="col"><span class="sr-only">{{ 'detail.actions' | translate }}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -203,12 +241,13 @@
                   <input type="checkbox"
                     class="checkbox checkbox-sm"
                     [attr.aria-label]="'Select file ' + file.file_name"
+                    [disabled]="isDeleted(file)"
                     [checked]="selectedFileIds().has(file.id)"
                     (change)="toggleFileSelection(file.id)" />
                 </td>
                 <!-- Preview -->
                 <td>
-                  @if (getThumbnailUrl(file)) {
+                  @if (!isDeleted(file) && getThumbnailUrl(file)) {
                     <div class="w-10 h-10 rounded overflow-hidden">
                       <img [src]="getThumbnailUrl(file)" [alt]="file.file_name"
                         class="w-full h-full object-cover" />
@@ -221,10 +260,17 @@
                 </td>
                 <!-- Filename -->
                 <td>
-                  <a [attr.href]="file.url ?? null" target="_blank" rel="noopener" (click)="openFile($event, file)"
-                    class="link link-primary text-sm matomo_ignore" [title]="file.file_name">
-                    {{ file.file_name }}
-                  </a>
+                  @if (isDeleted(file)) {
+                    <div class="flex flex-col items-start gap-1" data-testid="deleted-file-row">
+                      <span class="text-sm text-base-content/60">{{ file.file_name }}</span>
+                      <app-file-deleted-chip [file]="file" />
+                    </div>
+                  } @else {
+                    <a [attr.href]="file.url ?? null" target="_blank" rel="noopener" (click)="openFile($event, file)"
+                      class="link link-primary text-sm matomo_ignore" [title]="file.file_name">
+                      {{ file.file_name }}
+                    </a>
+                  }
                 </td>
                 <!-- Entity -->
                 <td>
@@ -246,10 +292,22 @@
                 <td class="text-sm whitespace-nowrap">{{ formatFileSize(file.file_size) }}</td>
                 <!-- Uploaded -->
                 <td class="text-sm whitespace-nowrap">{{ file.created_at | date:'short' }}</td>
+                <!-- Actions -->
+                <td class="text-end">
+                  @if (canDelete(file)) {
+                    <button type="button"
+                      class="btn btn-ghost btn-sm btn-square text-error"
+                      data-testid="delete-file-button"
+                      [attr.aria-label]="'a11y.delete_file' | translate:{ name: file.file_name }"
+                      (click)="openDeleteDialog(file)">
+                      <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                    </button>
+                  }
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td [attr.colspan]="currentEntityType() !== 'all' ? 8 : 7" class="text-center py-8 text-base-content/60">
+                <td [attr.colspan]="currentEntityType() !== 'all' ? 9 : 8" class="text-center py-8 text-base-content/60">
                   No files found
                 </td>
               </tr>
@@ -267,6 +325,27 @@
           </button>
         </div>
       }
+
+      <!-- Delete Confirmation (v0.97.0) -->
+      <cos-modal [isOpen]="fileToDelete() !== null" (closed)="closeDeleteDialog()" size="sm" [label]="'file.delete_title' | translate">
+        <h3 class="font-bold text-lg">{{ 'file.delete_title' | translate }}</h3>
+        <p class="py-4">{{ 'file.delete_confirm' | translate:{ name: fileToDelete()?.file_name ?? '' } }}</p>
+        @if (deleteError()) {
+          <div class="alert alert-error mb-2" role="alert" data-testid="delete-file-error">
+            <span class="material-symbols-outlined" aria-hidden="true">error</span>
+            <span>{{ deleteError() }}</span>
+          </div>
+        }
+        <div class="cos-modal-action">
+          <button type="button" class="btn" (click)="closeDeleteDialog()" [disabled]="deleting()">{{ 'action.cancel' | translate }}</button>
+          <button type="button" class="btn btn-error" data-testid="confirm-delete-file" (click)="confirmDelete()" [disabled]="deleting()">
+            @if (deleting()) {
+              <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+            }
+            {{ 'action.delete' | translate }}
+          </button>
+        </div>
+      </cos-modal>
 
       <!-- Pagination -->
       <div class="mt-4">
