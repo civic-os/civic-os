@@ -185,3 +185,4 @@ v0-95-0-record-links [v0-94-0-dimension-ancestors] 2026-12-17T16:00:00Z Daniel K
 v0-95-0-record-link-translations [v0-95-0-record-links] 2026-12-17T16:10:00Z Daniel Kurin <dkurin@civic-os.org> # Translations for the record_link_duplicate_email and record_link_account_has_record messages
 v0-96-0-record-invitations [v0-95-0-record-link-translations] 2026-12-17T18:00:00Z Daniel Kurin <dkurin@civic-os.org> # Invite a person from their record or create their account, linking the record when they accept or the account is made
 v0-96-0-record-invitation-translations [v0-96-0-record-invitations] 2026-12-17T18:05:00Z Daniel Kurin <dkurin@civic-os.org> # Translate record invitation results, the invite page and the invitation lifetime setting
+v0-97-0-file-soft-delete [v0-96-0-record-invitation-translations] 2026-12-18T12:00:00Z Daniel Kurin <dkurin@civic-os.org> # Keep deleted files' rows as soft-deleted records and find the objects the worker must purge
