@@ -7083,7 +7083,7 @@ Only an admin JWT or the deployment role may set it. Clearing it (or deleting th
 
 **Requirements.** Setting the column raises `22023` with a hint unless:
 
-- the email column exists and is text-like (`text`, `varchar`, `citext`, or a domain over one such as `email_address`);
+- the email column exists and is an `email_address` (or a domain over it). Its check refuses malformed, blank and space-padded addresses when a record is saved, so every address linking reads, and invitations mail, is well formed. The error's hint gives the `ALTER TABLE … TYPE email_address` to run, which fails on rows that would not pass the check: correct those first;
 - the user column is nullable (an unlinked record must be able to exist) and has a single-column `UNIQUE` constraint or index;
 - the table has a single-column primary key;
 - no two unlinked records already share an address (the error gives the count; merge or correct them first).

@@ -5,9 +5,10 @@
 #   1. (rolled back) Configuration: link_email_column refusals (22023), the index and triggers it
 #      installs, and their removal when the column is cleared or the extension deleted; long
 #      table names sharing a prefix get separate indexes.
-#   2. (rolled back) Sign-in: a verified address links an unlinked record, ignoring case and spaces;
+#   2. (rolled back) Sign-in: a verified address links an unlinked record, ignoring case;
 #      an unverified address links nothing and leaves the stored address; a later unverified token
-#      or an address change clears the stamp; NULL and empty addresses never match or collide; a
+#      or an address change clears the stamp; NULL addresses never match or collide, and the
+#      email_address domain refuses blank and space-padded ones; a
 #      provisioned user who never signed in is not matched; an address two verified accounts share
 #      is reported as ambiguous, not as an account that already has a record.
 #   3. (rolled back) Record writes: an insert or address change links to the one verified account;
@@ -47,7 +48,7 @@ SELECT set_config('request.jwt.claims', '{}', true);
 CREATE TABLE public.rl_clients (
   id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
-  email TEXT,
+  email email_address,
   user_id UUID UNIQUE REFERENCES metadata.civic_os_users(id),
   phone_count INT NOT NULL DEFAULT 0
 );
@@ -118,7 +119,8 @@ echo -e "${BOLD}1. Configuration (rolled back)${NC}"
 run_section "link_email_column refusals, installed objects and their removal" <<'SQL'
 CREATE TABLE public.rl_bad (
   id BIGSERIAL PRIMARY KEY,
-  email TEXT,
+  email email_address,
+  email_text TEXT,
   n INT,
   user_big BIGINT,
   user_req UUID NOT NULL,
@@ -133,16 +135,17 @@ BEGIN
     VALUES ('rl_missing', 'user_id', 'email')$q$, '22023'), 'missing table';
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'nope' WHERE table_name = 'rl_bad'$q$, '22023'), 'missing column';
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'n' WHERE table_name = 'rl_bad'$q$, '22023'), 'not text';
+  ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'email_text' WHERE table_name = 'rl_bad'$q$, '22023'), 'text, not email_address';
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'email', user_fk_column = NULL WHERE table_name = 'rl_bad'$q$, '22023'), 'no user column';
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'email', user_fk_column = 'user_big' WHERE table_name = 'rl_bad'$q$, '22023'), 'user column not uuid';
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'email', user_fk_column = 'user_req' WHERE table_name = 'rl_bad'$q$, '22023'), 'user column NOT NULL';
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'email' WHERE table_name = 'rl_bad'$q$, '22023'), 'user column not unique';
 END $$;
 
--- Duplicate unlinked addresses (ignoring case and spaces) refuse; empty ones do not count.
+-- Duplicate unlinked addresses (ignoring case) refuse; NULL ones do not count.
 ALTER TABLE public.rl_bad ADD CONSTRAINT rl_bad_user_free_key UNIQUE (user_free);
-INSERT INTO public.rl_bad (email, user_req) VALUES ('x@example.test', gen_random_uuid()), (' X@Example.test ', gen_random_uuid()),
-  ('', gen_random_uuid()), ('', gen_random_uuid()), (NULL, gen_random_uuid()), (NULL, gen_random_uuid());
+INSERT INTO public.rl_bad (email, user_req) VALUES ('x@example.test', gen_random_uuid()), ('X@Example.test', gen_random_uuid()),
+  (NULL, gen_random_uuid()), (NULL, gen_random_uuid());
 DO $$
 BEGIN
   ASSERT pg_temp.expect_sqlstate($q$UPDATE metadata.user_profile_extensions SET link_email_column = 'email' WHERE table_name = 'rl_bad'$q$, '22023'), 'duplicate unlinked addresses';
@@ -178,8 +181,8 @@ BEGIN
 END $$;
 
 -- Long table names that share a prefix get an index each, and clearing one keeps the other's.
-CREATE TABLE public.rl_long_name_padding_padding_padding_padding_one (id BIGSERIAL PRIMARY KEY, email TEXT, user_id UUID UNIQUE);
-CREATE TABLE public.rl_long_name_padding_padding_padding_padding_two (id BIGSERIAL PRIMARY KEY, email TEXT, user_id UUID UNIQUE);
+CREATE TABLE public.rl_long_name_padding_padding_padding_padding_one (id BIGSERIAL PRIMARY KEY, email email_address, user_id UUID UNIQUE);
+CREATE TABLE public.rl_long_name_padding_padding_padding_padding_two (id BIGSERIAL PRIMARY KEY, email email_address, user_id UUID UNIQUE);
 INSERT INTO metadata.entities (table_name) VALUES
   ('rl_long_name_padding_padding_padding_padding_one'), ('rl_long_name_padding_padding_padding_padding_two');
 INSERT INTO metadata.user_profile_extensions (table_name, user_fk_column, link_email_column) VALUES
@@ -211,14 +214,14 @@ SQL
 # -----------------------------------------------------------------------------
 echo -e "${BOLD}2. Sign-in (rolled back)${NC}"
 # -----------------------------------------------------------------------------
-run_section "verified sign-in links; unverified, empty and provisioned addresses do not" <<'SQL'
+run_section "verified sign-in links; unverified, NULL and provisioned addresses do not" <<'SQL'
 INSERT INTO public.rl_clients (name, email) VALUES
-  ('Amina', '  Amina@Example.TEST '),
+  ('Amina', 'Amina@Example.TEST'),
   ('Bo', 'bo@example.test'),
-  ('Null1', NULL), ('Null2', NULL), ('Empty1', ''), ('Empty2', '   '),
+  ('Null1', NULL), ('Null2', NULL),
   ('Gus', 'gus@example.test');
 
--- D-1: case and spaces ignored
+-- D-1: case ignored
 SELECT pg_temp.sign_in('00000000-0000-4000-8000-0000000000a1', 'amina@example.test', true, 'Amina Haddad');
 DO $$
 BEGIN
@@ -262,10 +265,12 @@ BEGIN
   ASSERT (SELECT email_verified_at FROM metadata.civic_os_users_private WHERE id = '00000000-0000-4000-8000-0000000000b1') IS NULL, 'address change kept the stamp';
 END $$;
 
--- D-3: NULL and empty never match (and two of each coexist unlinked)
+-- D-3: NULL never matches (and two coexist unlinked); the domain refuses blank and padded addresses
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM public.rl_clients WHERE name IN ('Null1','Null2','Empty1','Empty2') AND user_id IS NULL) = 4, 'empty addresses linked';
+  ASSERT (SELECT count(*) FROM public.rl_clients WHERE name IN ('Null1','Null2') AND user_id IS NULL) = 2, 'NULL addresses linked';
+  ASSERT pg_temp.expect_sqlstate($q$INSERT INTO public.rl_clients (name, email) VALUES ('Blank', '')$q$, '23514'), 'blank address stored';
+  ASSERT pg_temp.expect_sqlstate($q$INSERT INTO public.rl_clients (name, email) VALUES ('Padded', ' pad@example.test ')$q$, '23514'), 'padded address stored';
   ASSERT metadata.link_records_for_user('00000000-0000-4000-8000-0000000000a1') = 0, 'relinking returned a count';
 END $$;
 
@@ -308,7 +313,7 @@ SELECT pg_temp.provision('00000000-0000-4000-8000-0000000000d1', 'di@example.tes
 SELECT set_config('request.jwt.claims', '{}', true);
 
 -- D-7: insert links to a verified account; not to an unverified one; an address change links
-INSERT INTO public.rl_clients (name, email) VALUES ('Cy', 'CY@example.test '), ('Di', 'di@example.test'), ('Ed', 'typo@example.test');
+INSERT INTO public.rl_clients (name, email) VALUES ('Cy', 'CY@example.test'), ('Di', 'di@example.test'), ('Ed', 'typo@example.test');
 UPDATE public.rl_clients SET email = 'Ed@Example.test' WHERE name = 'Ed';
 DO $$
 BEGIN
@@ -321,7 +326,7 @@ END $$;
 -- D-4: a second unlinked record with an address refuses, by name
 DO $$
 BEGIN
-  ASSERT pg_temp.expect_check($q$INSERT INTO public.rl_clients (name, email) VALUES ('Di 2', ' DI@example.test')$q$, 'record_link_duplicate_email'), 'duplicate insert';
+  ASSERT pg_temp.expect_check($q$INSERT INTO public.rl_clients (name, email) VALUES ('Di 2', 'DI@example.test')$q$, 'record_link_duplicate_email'), 'duplicate insert';
   ASSERT pg_temp.expect_check($q$UPDATE public.rl_clients SET email = 'di@example.test' WHERE name = 'Cy' AND false$q$, 'record_link_duplicate_email') = false, 'no-op update raised';
 END $$;
 INSERT INTO public.rl_clients (name, email) VALUES ('Other', 'other@example.test');
@@ -525,7 +530,7 @@ SQL
 cleanup
 trap cleanup EXIT
 if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null <<'SQL'
-CREATE TABLE public.rl_race (id BIGSERIAL PRIMARY KEY, email TEXT, user_id UUID UNIQUE REFERENCES metadata.civic_os_users(id));
+CREATE TABLE public.rl_race (id BIGSERIAL PRIMARY KEY, email email_address, user_id UUID UNIQUE REFERENCES metadata.civic_os_users(id));
 INSERT INTO metadata.entities (table_name) VALUES ('rl_race');
 INSERT INTO metadata.user_profile_extensions (table_name, user_fk_column, link_email_column) VALUES ('rl_race', 'user_id', 'email');
 SQL
@@ -534,7 +539,7 @@ then
   psql "$DATABASE_URL" -q -o /dev/null -c "BEGIN; INSERT INTO public.rl_race (email) VALUES ('race@example.test'); SELECT pg_sleep(2); COMMIT;" &
   A_PID=$!
   sleep 0.5
-  B_OUT=$(psql "$DATABASE_URL" -q -o /dev/null -c "INSERT INTO public.rl_race (email) VALUES ('RACE@example.test ');" 2>&1)
+  B_OUT=$(psql "$DATABASE_URL" -q -o /dev/null -c "INSERT INTO public.rl_race (email) VALUES ('RACE@example.test');" 2>&1)
   wait $A_PID
   ROWS=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM public.rl_race")
   if [ "$ROWS" = "1" ] && echo "$B_OUT" | grep -q "record_link_duplicate_email"; then

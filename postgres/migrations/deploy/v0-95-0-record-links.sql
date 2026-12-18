@@ -175,7 +175,7 @@ ALTER TABLE metadata.user_profile_extensions
   ADD COLUMN link_email_column NAME;
 
 COMMENT ON COLUMN metadata.user_profile_extensions.link_email_column IS
-  'The record''s email column. Set, it links an unlinked record to the account with the same
+  'The record''s email column, an email_address (or a domain over it). Set, it links an unlinked record to the account with the same
    verified address, at sign-in and when the record is written. Requires user_fk_column, a
    nullable user column with a single-column UNIQUE constraint, a single-column primary key, and
    no two unlinked records with the same address. Only admins and the deployment role set it
@@ -287,7 +287,9 @@ BEGIN
     RAISE EXCEPTION 'Table public.% does not exist', NEW.table_name USING ERRCODE = '22023';
   END IF;
 
-  -- The email column: text, varchar, char, citext, or a domain over one.
+  -- The email column: the email_address domain, or a domain over it. Its CHECK refuses
+  -- malformed, blank and space-padded addresses when the record is written, so every
+  -- address linking reads (and invitations mail) is well formed.
   SELECT a.atttypid INTO v_type
   FROM pg_attribute a
   WHERE a.attrelid = v_rel AND a.attname = NEW.link_email_column AND a.attnum > 0 AND NOT a.attisdropped;
@@ -295,13 +297,15 @@ BEGIN
     RAISE EXCEPTION 'Column %.% does not exist', NEW.table_name, NEW.link_email_column
       USING ERRCODE = '22023', HINT = 'Name the record''s email column in link_email_column.';
   END IF;
-  WHILE (SELECT typtype FROM pg_type WHERE oid = v_type) = 'd' LOOP
+  v_typname := format_type(v_type, NULL);
+  WHILE v_type <> 'public.email_address'::regtype AND (SELECT typtype FROM pg_type WHERE oid = v_type) = 'd' LOOP
     v_type := (SELECT typbasetype FROM pg_type WHERE oid = v_type);
   END LOOP;
-  SELECT typname INTO v_typname FROM pg_type WHERE oid = v_type;
-  IF v_typname NOT IN ('text', 'varchar', 'bpchar', 'citext') THEN
-    RAISE EXCEPTION 'Column %.% is %, not a text column', NEW.table_name, NEW.link_email_column, v_typname
-      USING ERRCODE = '22023';
+  IF v_type <> 'public.email_address'::regtype THEN
+    RAISE EXCEPTION 'Column %.% is %, not email_address', NEW.table_name, NEW.link_email_column, v_typname
+      USING ERRCODE = '22023',
+            HINT = format('Change its type: ALTER TABLE public.%I ALTER COLUMN %I TYPE email_address;',
+                          NEW.table_name, NEW.link_email_column);
   END IF;
 
   -- The user column: named, UUID, nullable, unique on its own.
