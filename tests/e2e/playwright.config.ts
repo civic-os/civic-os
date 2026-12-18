@@ -56,5 +56,15 @@ export default defineConfig({
       use: { trace: 'off', screenshot: 'only-on-failure' },
       dependencies: ['auth'],
     },
+    // Record linking by verified email (v0.95.0) on client-intake: a standalone spec, not an
+    // equivalence flow. It signs in its own users, so it needs no auth project.
+    {
+      name: 'record-links',
+      testDir: import.meta.dirname,
+      testMatch: /\/tests\/e2e\/record-links\.spec\.ts$/,
+      testIgnore: ['**/node_modules/**', '**/.artifacts/**'],
+      timeout: 3 * 60_000,
+      use: { trace: 'off', screenshot: 'only-on-failure' },
+    },
   ],
 });
