@@ -127,7 +127,7 @@ jobs:
         env:
           PGPASSWORD: postgres
 
-      - name: Verify public views enforce RLS, infer FKs from output columns, the domain version record, the instance config store and its secret keys, status and category cache versions, dashboard visibility and listing, request locale normalization, the file reconcile functions, signed file URLs, the guided form step lock, the guided form setup errors, that PUBLIC cannot create temporary objects, the recurring conflict check contract, that series template edits remove unchecked keys, and payment events
+      - name: Verify public views enforce RLS, infer FKs from output columns, the domain version record, the instance config store and its secret keys, status and category cache versions, dashboard visibility and listing, request locale normalization, the file reconcile functions, signed file URLs, the guided form step lock, the guided form setup errors, that PUBLIC cannot create temporary objects, the recurring conflict check contract, that series template edits remove unchecked keys, payment events, and record links by verified email
         run: |
           ./tests/functional/view-security-guard-test.sh
           ./tests/functional/v0-76-9-view-rls-test.sh
@@ -158,6 +158,7 @@ jobs:
           ./tests/functional/payment-entity-events-test.sh
           ./tests/functional/v0-94-0-dimension-fill-exemptions-test.sh
           ./tests/functional/v0-94-0-dimension-ancestors-test.sh
+          ./tests/functional/v0-95-0-record-links-test.sh
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/civic_os_test
           # no PostgREST or Keycloak in this job; the install path test's API section runs in E2E verification
