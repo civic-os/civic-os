@@ -5,6 +5,16 @@
     "translated_text": "Este registro se usa en los informes y no se puede eliminar. Márquelo como inactivo."
   },
   {
+    "source_key": "record_link_account_has_record",
+    "source_type": "constraint_message",
+    "translated_text": "Una cuenta con esta dirección de correo electrónico ya tiene un registro aquí."
+  },
+  {
+    "source_key": "record_link_duplicate_email",
+    "source_type": "constraint_message",
+    "translated_text": "Otro registro que no está vinculado a una cuenta ya usa esta dirección de correo electrónico."
+  },
+  {
     "source_key": "tree_parent_cycle",
     "source_type": "constraint_message",
     "translated_text": "Un registro no puede colocarse debajo de sí mismo ni de uno de sus propios descendientes. Elija otro elemento superior."
@@ -1143,6 +1153,11 @@
     "source_key": "a11y.previous_page",
     "source_type": "ui",
     "translated_text": "Página anterior"
+  },
+  {
+    "source_key": "a11y.record_links.dismiss",
+    "source_type": "ui",
+    "translated_text": "Descartar el problema de {{email}}"
   },
   {
     "source_key": "a11y.recrop",
@@ -4388,6 +4403,241 @@
     "source_key": "pwa.update_reload",
     "source_type": "ui",
     "translated_text": "Recargar"
+  },
+  {
+    "source_key": "record_links.change_recorded",
+    "source_type": "ui",
+    "translated_text": "El cambio queda registrado en el historial de vínculos."
+  },
+  {
+    "source_key": "record_links.col.account",
+    "source_type": "ui",
+    "translated_text": "Cuenta"
+  },
+  {
+    "source_key": "record_links.col.actions",
+    "source_type": "ui",
+    "translated_text": "Acciones"
+  },
+  {
+    "source_key": "record_links.col.by",
+    "source_type": "ui",
+    "translated_text": "Por"
+  },
+  {
+    "source_key": "record_links.col.email",
+    "source_type": "ui",
+    "translated_text": "Correo electrónico"
+  },
+  {
+    "source_key": "record_links.col.from",
+    "source_type": "ui",
+    "translated_text": "De"
+  },
+  {
+    "source_key": "record_links.col.last_seen",
+    "source_type": "ui",
+    "translated_text": "Visto por última vez"
+  },
+  {
+    "source_key": "record_links.col.occurrences",
+    "source_type": "ui",
+    "translated_text": "Veces visto"
+  },
+  {
+    "source_key": "record_links.col.problem",
+    "source_type": "ui",
+    "translated_text": "Problema"
+  },
+  {
+    "source_key": "record_links.col.record",
+    "source_type": "ui",
+    "translated_text": "Registro"
+  },
+  {
+    "source_key": "record_links.col.source",
+    "source_type": "ui",
+    "translated_text": "Cómo"
+  },
+  {
+    "source_key": "record_links.col.table",
+    "source_type": "ui",
+    "translated_text": "Sección del perfil"
+  },
+  {
+    "source_key": "record_links.col.to",
+    "source_type": "ui",
+    "translated_text": "A"
+  },
+  {
+    "source_key": "record_links.col.when",
+    "source_type": "ui",
+    "translated_text": "Cuándo"
+  },
+  {
+    "source_key": "record_links.description",
+    "source_type": "ui",
+    "translated_text": "Los registros de perfil se vinculan a las cuentas por dirección de correo electrónico verificada. Aquí se muestran los registros que no se pudieron vincular y los cambios recientes en los vínculos."
+  },
+  {
+    "source_key": "record_links.dismiss",
+    "source_type": "ui",
+    "translated_text": "Descartar"
+  },
+  {
+    "source_key": "record_links.dismissed",
+    "source_type": "ui",
+    "translated_text": "Problema de {{email}} descartado"
+  },
+  {
+    "source_key": "record_links.error.record_link_account_taken",
+    "source_type": "ui",
+    "translated_text": "Esa cuenta ya tiene un registro en esta sección del perfil."
+  },
+  {
+    "source_key": "record_links.error.record_link_no_account",
+    "source_type": "ui",
+    "translated_text": "Esa cuenta no existe."
+  },
+  {
+    "source_key": "record_links.error.record_link_no_record",
+    "source_type": "ui",
+    "translated_text": "Este registro ya no existe."
+  },
+  {
+    "source_key": "record_links.error.record_link_not_linked",
+    "source_type": "ui",
+    "translated_text": "Este registro ya no está vinculado a una cuenta."
+  },
+  {
+    "source_key": "record_links.error.record_link_problem_closed",
+    "source_type": "ui",
+    "translated_text": "Este problema ya se resolvió o se descartó."
+  },
+  {
+    "source_key": "record_links.error.record_link_table_not_linked",
+    "source_type": "ui",
+    "translated_text": "Esta sección del perfil no vincula registros por correo electrónico."
+  },
+  {
+    "source_key": "record_links.history_title",
+    "source_type": "ui",
+    "translated_text": "Cambios recientes de vínculos"
+  },
+  {
+    "source_key": "record_links.kind.account_has_record",
+    "source_type": "ui",
+    "translated_text": "La cuenta ya tiene un registro aquí"
+  },
+  {
+    "source_key": "record_links.kind.ambiguous_account",
+    "source_type": "ui",
+    "translated_text": "Más de una cuenta tiene esta dirección de correo"
+  },
+  {
+    "source_key": "record_links.load_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudieron cargar los registros vinculados."
+  },
+  {
+    "source_key": "record_links.move",
+    "source_type": "ui",
+    "translated_text": "Mover a otra cuenta"
+  },
+  {
+    "source_key": "record_links.move_confirm",
+    "source_type": "ui",
+    "translated_text": "¿Mover {{name}} de {{user}} a {{target}}?"
+  },
+  {
+    "source_key": "record_links.move_pick_title",
+    "source_type": "ui",
+    "translated_text": "Mover {{name}} a"
+  },
+  {
+    "source_key": "record_links.move_title",
+    "source_type": "ui",
+    "translated_text": "Mover registro"
+  },
+  {
+    "source_key": "record_links.no_account",
+    "source_type": "ui",
+    "translated_text": "Sin cuenta"
+  },
+  {
+    "source_key": "record_links.no_history",
+    "source_type": "ui",
+    "translated_text": "Todavía no se ha vinculado ningún registro."
+  },
+  {
+    "source_key": "record_links.no_problems",
+    "source_type": "ui",
+    "translated_text": "Todos los registros con una dirección de correo que coincide con una cuenta están vinculados."
+  },
+  {
+    "source_key": "record_links.none",
+    "source_type": "ui",
+    "translated_text": "Ninguno"
+  },
+  {
+    "source_key": "record_links.problems_title",
+    "source_type": "ui",
+    "translated_text": "Registros que no se pudieron vincular"
+  },
+  {
+    "source_key": "record_links.refresh",
+    "source_type": "ui",
+    "translated_text": "Actualizar"
+  },
+  {
+    "source_key": "record_links.source.admin_move",
+    "source_type": "ui",
+    "translated_text": "Movido por un administrador"
+  },
+  {
+    "source_key": "record_links.source.admin_unlink",
+    "source_type": "ui",
+    "translated_text": "Desvinculado por un administrador"
+  },
+  {
+    "source_key": "record_links.source.manual",
+    "source_type": "ui",
+    "translated_text": "Cambiado en el registro"
+  },
+  {
+    "source_key": "record_links.source.record_write",
+    "source_type": "ui",
+    "translated_text": "Al guardar el registro"
+  },
+  {
+    "source_key": "record_links.source.sign_in",
+    "source_type": "ui",
+    "translated_text": "Al iniciar sesión"
+  },
+  {
+    "source_key": "record_links.system",
+    "source_type": "ui",
+    "translated_text": "Sistema"
+  },
+  {
+    "source_key": "record_links.title",
+    "source_type": "ui",
+    "translated_text": "Registros vinculados"
+  },
+  {
+    "source_key": "record_links.unlink",
+    "source_type": "ui",
+    "translated_text": "Desvincular"
+  },
+  {
+    "source_key": "record_links.unlink_confirm",
+    "source_type": "ui",
+    "translated_text": "¿Desvincular {{name}} de {{user}}? El registro se conserva, sin cuenta, y no se volverá a vincular a esta cuenta al iniciar sesión."
+  },
+  {
+    "source_key": "record_links.unlink_title",
+    "source_type": "ui",
+    "translated_text": "Desvincular registro"
   },
   {
     "source_key": "series.color",
