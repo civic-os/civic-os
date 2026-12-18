@@ -96,7 +96,7 @@
         "{\"email\":\"x\"}": true,
         "{\"email\":null}": false,
         "{\"email\":{\"display_name\":\"N\",\"id\":\"x\"}}": true,
-        "{\"email\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": false,
+        "{\"email\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": true,
         "{\"email\":{\"id\":null}}": false,
         "{\"email\":{\"other\":1}}": true,
         "{}": false
@@ -219,7 +219,7 @@
         "{\"user_id\":\"x\"}": false,
         "{\"user_id\":null}": true,
         "{\"user_id\":{\"display_name\":\"N\",\"id\":\"x\"}}": false,
-        "{\"user_id\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": true,
+        "{\"user_id\":{\"display_name\":\"N\",\"status_key\":\"k\"}}": false,
         "{\"user_id\":{\"id\":null}}": true,
         "{\"user_id\":{\"other\":1}}": false,
         "{}": true

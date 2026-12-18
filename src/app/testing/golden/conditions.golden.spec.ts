@@ -81,7 +81,10 @@ function evaluateAll(cond: ActionCondition | null) {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     const results: Record<string, boolean> = {};
-    for (const rec of recordsFor(cond)) results[label(rec)] = evaluateCondition(cond, rec);
+    // Evaluate the record as its label reads back: the MCP golden rebuilds records from
+    // these labels, and JSON drops undefined values (`{ id: undefined }` from a valueless
+    // operator's match value), so both consumers must see the same input.
+    for (const rec of recordsFor(cond)) { const k = label(rec); results[k] = evaluateCondition(cond, JSON.parse(k)); }
     results['<null data>'] = evaluateCondition(cond, null);
     results['<undefined data>'] = evaluateCondition(cond, undefined);
     return { fieldNames: extractConditionFieldNames(cond), results, warnCalls: warn.mock.calls.length };
