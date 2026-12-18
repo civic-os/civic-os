@@ -56,6 +56,11 @@ export interface MenuEntry {
   /** Set for `dashboard` entries, and for headings whose title opens a dashboard the caller can see. */
   dashboardId?: number;
   icon?: string;
+  /**
+   * `false` on an `entity` entry whose entity is turned off (v0.100.0); absent otherwise. Only admins
+   * receive off entities, so only their menus carry it.
+   */
+  enabled?: false;
   /** Headings and parents start collapsed. Always `false` for an entity without a node. */
   collapsedByDefault: boolean;
   children: readonly MenuEntry[];

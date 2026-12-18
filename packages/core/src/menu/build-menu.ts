@@ -23,7 +23,7 @@ import type { SchemaEntityTable } from '../model/entity.js';
 import type { MenuEntry, MenuNodeRow } from '../model/menu.js';
 
 /** The slice of an entity the menu needs: the caller's eligible (non-junction) entities. */
-type MenuEntity = Pick<SchemaEntityTable, 'table_name' | 'display_name' | 'sort_order'>;
+type MenuEntity = Pick<SchemaEntityTable, 'table_name' | 'display_name' | 'sort_order' | 'is_enabled'>;
 
 /**
  * Deepest allowed nesting, the root level being 1. Mirrors the database trigger.
@@ -124,6 +124,8 @@ function effectiveParents(nodes: readonly MenuNodeRow[]): Map<string, string | n
  *   nodes, sorted among themselves by (entity `sort_order`, `table_name` in database collation,
  *   which is their order in `entities`).
  * - Label: the node's `display_name`, else the entity's. `collapsedByDefault` comes from the node.
+ * - An entity entry whose entity is turned off (`is_enabled` false, which only admins receive) carries
+ *   `enabled: false`; it keeps its place.
  *
  * @consumer app
  */
@@ -213,6 +215,7 @@ export function buildMenu(entities: readonly MenuEntity[], nodes: readonly MenuN
         kind: 'entity',
         label: labelOf(node.display_name, target.display_name),
         tableName: target.table_name,
+        ...(target.is_enabled === false ? { enabled: false as const } : {}),
         ...(node.icon ? { icon: node.icon } : {}),
         collapsedByDefault: node.collapsed_by_default,
         children,
@@ -230,6 +233,7 @@ export function buildMenu(entities: readonly MenuEntity[], nodes: readonly MenuN
       kind: 'entity',
       label: e.display_name,
       tableName: e.table_name,
+      ...(e.is_enabled === false ? { enabled: false as const } : {}),
       collapsedByDefault: false,
       children: [],
     });

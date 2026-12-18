@@ -44,6 +44,9 @@ export interface SchemaEntityTable {
     // Recurring conflict check (v0.92.0): a function in public the create-series wizard calls,
     // (p_template jsonb, p_occurrences tstzrange[]), to list a new series' overlaps
     recurring_conflict_rpc?: string | null,
+    // Turned off (v0.100.0): false when an admin or the deployment role turned the entity off.
+    // Only admins and the deployment role receive off entities; absent on older servers (enabled).
+    is_enabled?: boolean,
 }
 
 /** @consumer app */

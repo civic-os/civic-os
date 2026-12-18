@@ -40,6 +40,7 @@ import { registerExecuteAction } from './tools/execute-action.js';
 import { registerAddNote } from './tools/add-note.js';
 import { registerListNotes } from './tools/list-notes.js';
 import { registerGetStatusWorkflow } from './tools/get-status-workflow.js';
+import { TURNED_OFF_NOTE, turnedOffSuffix } from './formatters/entity.js';
 
 // ============================================================================
 // Configuration
@@ -366,7 +367,7 @@ function registerResources(
 
       for (const entity of cache.getEntitiesForUser(cacheKey)) {
         if (!entity.select) continue;
-        let line = `## ${entity.display_name} (\`${entity.table_name}\`)`;
+        let line = `## ${entity.display_name} (\`${entity.table_name}\`)${turnedOffSuffix(entity)}`;
         if (entity.description) line += `\n${entity.description}`;
         lines.push(line);
 
@@ -428,7 +429,8 @@ function registerResources(
       const { getTypeLabel } = await import('./formatters/value.js');
 
       const lines: string[] = [];
-      lines.push(`# ${entity.display_name}`);
+      lines.push(`# ${entity.display_name}${turnedOffSuffix(entity)}`);
+      if (entity.is_enabled === false) lines.push(TURNED_OFF_NOTE);
       if (entity.description) lines.push(entity.description);
       lines.push('');
 

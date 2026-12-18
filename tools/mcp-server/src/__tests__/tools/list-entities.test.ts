@@ -224,6 +224,19 @@ describe('list_entities tool', () => {
     expect(result.content[0].text).toContain('Tracks all client relationships');
   });
 
+  it('marks a turned-off entity, which only admins receive, and leaves enabled ones unmarked', async () => {
+    const off = makeEntity({ display_name: 'Archive', table_name: 'archive', is_enabled: false });
+    const on = makeEntity({ display_name: 'Clients', table_name: 'clients', is_enabled: true });
+    const cache = makeMockCache([off, on]);
+    registerListEntities(server, makeMockClient(), cache);
+
+    const text = (await callTool(server, 'list_entities', {})).content[0].text;
+
+    expect(text).toContain('**Archive** (`archive`) (turned off)');
+    expect(text).toContain('**Clients** (`clients`)\n');
+    expect(text.match(/turned off/g)).toHaveLength(1);
+  });
+
   it('shows total count in output', async () => {
     const entities = [
       makeEntity({ display_name: 'Clients', table_name: 'clients' }),
