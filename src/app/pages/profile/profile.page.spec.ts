@@ -18,6 +18,7 @@ import { SchemaService } from '../../services/schema.service';
 import { DataService } from '../../services/data.service';
 import { UserManagementService } from '../../services/user-management.service';
 import { LocaleService, LocaleInfo } from '../../services/locale.service';
+import { RecordLinksService } from '../../services/record-links.service';
 
 describe('ProfilePage', () => {
     let component: ProfilePage;
@@ -536,6 +537,97 @@ describe('ProfilePage', () => {
             expect(routerSpy).toHaveBeenCalledWith(['edit', 'borrowers', 'rec-1'], {
                 queryParams: { returnTo: '/profile/other-456' }
             });
+        });
+    });
+
+    describe('Admin link changes (v0.95.0)', () => {
+        const linkedExt: ProfileExtension = { ...mockExtension, table_name: 'clients', display_name: 'Client', has_record: true, link_email_column: 'email' };
+        let recordLinks: RecordLinksService;
+
+        beforeEach(async () => {
+            recordLinks = TestBed.inject(RecordLinksService);
+            mockAuthService.isAdmin.mockReturnValue(true);
+            mockAuthService.hasPermission.mockReturnValue(true);
+            paramMapSubject.next(convertToParamMap({ userId: 'other-456' }));
+            await fixture.whenStable();
+        });
+
+        it('offers unlink and move only to admins on another user\'s profile, for linked tables', () => {
+            expect(component.canChangeLink(linkedExt)).toBe(true);
+            expect(component.canChangeLink({ ...linkedExt, link_email_column: null })).toBe(false);
+            mockAuthService.isAdmin.mockReturnValue(false);
+            expect(component.canChangeLink(linkedExt)).toBe(false);
+        });
+
+        it('never offers them on the admin\'s own profile', async () => {
+            paramMapSubject.next(convertToParamMap({}));
+            await fixture.whenStable();
+            expect(component.canChangeLink(linkedExt)).toBe(false);
+        });
+
+        it('asks before unlinking, then unlinks and reloads the profile', async () => {
+            const unlink = vi.spyOn(recordLinks, 'unlinkRecord').mockReturnValue(of({ success: true }));
+            component.startUnlink(linkedExt, 12);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const dialog: HTMLElement = fixture.nativeElement.querySelector('[role="dialog"], dialog');
+            expect(dialog?.textContent).toContain('Client');
+            expect(unlink).not.toHaveBeenCalled();
+
+            mockProfileService.getUserProfileRecord.mockClear();
+            component.confirmLinkChange();
+            expect(unlink).toHaveBeenCalledWith('clients', 12);
+            expect(component.pendingLinkChange()).toBeNull();
+            expect(mockProfileService.invalidateCache).toHaveBeenCalled();
+            expect(mockProfileService.getUserProfileRecord).toHaveBeenCalledWith('other-456');
+        });
+
+        it('moves a record to the account the admin picks', () => {
+            const move = vi.spyOn(recordLinks, 'moveRecord').mockReturnValue(of({ success: true }));
+            component.startMove(linkedExt, 12);
+            expect(component.movePicking()).toEqual({ ext: linkedExt, recordId: 12 });
+
+            component.onMoveTargetPicked({ id: 'user-789', displayName: 'Amina Haddad' });
+            expect(component.movePicking()).toBeNull();
+            expect(component.pendingLinkChange()).toEqual(expect.objectContaining({
+                kind: 'move', targetUserId: 'user-789', targetName: 'Amina Haddad'
+            }));
+
+            component.confirmLinkChange();
+            expect(move).toHaveBeenCalledWith('clients', 12, 'user-789');
+        });
+
+        it('does nothing when the picker is closed or names the same user', () => {
+            component.startMove(linkedExt, 12);
+            component.onMoveTargetPicked(null);
+            expect(component.pendingLinkChange()).toBeNull();
+
+            component.startMove(linkedExt, 12);
+            component.onMoveTargetPicked({ id: 'other-456', displayName: 'Same' });
+            expect(component.pendingLinkChange()).toBeNull();
+        });
+
+        it('keeps the dialog open with the refusal in the reader\'s language', () => {
+            vi.spyOn(recordLinks, 'moveRecord').mockReturnValue(of({
+                success: false, messageKey: 'record_links.error.record_link_account_taken'
+            }));
+            component.startMove(linkedExt, 12);
+            component.onMoveTargetPicked({ id: 'user-789', displayName: 'Amina Haddad' });
+            component.confirmLinkChange();
+            expect(component.pendingLinkChange()).not.toBeNull();
+            expect(component.linkChangeError()).toBeTruthy();
+            expect(component.linkChangeError()).not.toBe('record_links.error.record_link_account_taken');
+            expect(component.linkChangeBusy()).toBe(false);
+        });
+
+        it('cancels a pending change, but not while it is being sent', () => {
+            component.startUnlink(linkedExt, 12);
+            component.linkChangeBusy.set(true);
+            component.cancelLinkChange();
+            expect(component.pendingLinkChange()).not.toBeNull();
+            component.linkChangeBusy.set(false);
+            component.cancelLinkChange();
+            expect(component.pendingLinkChange()).toBeNull();
         });
     });
 });

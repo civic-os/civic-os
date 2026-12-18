@@ -55,6 +55,13 @@ export class AuthService {
   /** Whether permissions have been loaded from the database. */
   permissionsLoaded = signal(false);
 
+  /**
+   * Whether this session's sign-in refresh (`refresh_current_user()`) has returned, failed
+   * or not. The refresh links profile records that carry the user's verified email (v0.95.0),
+   * so the profile completion check waits for it before reading the user's records.
+   */
+  userRefreshed = signal(false);
+
   /** Whether permissions are currently being fetched. */
   private permissionsLoading = signal(false);
 
@@ -83,13 +90,18 @@ export class AuthService {
           if (this.authenticated()) {
             this.loadUserRoles();
             this.loadPermissions();
+            this.userRefreshed.set(false);
             this.data.refreshCurrentUser().subscribe({
               next: (result) => {
                 if (!result.success) {
                   console.error('Failed to refresh user data:', result.error);
                 }
+                this.userRefreshed.set(true);
               },
-              error: (err) => console.error('Error refreshing user data:', err)
+              error: (err) => {
+                console.error('Error refreshing user data:', err);
+                this.userRefreshed.set(true);
+              }
             });
 
             // Track login and set user ID for analytics
@@ -120,6 +132,7 @@ export class AuthService {
           // clears state synchronously before redirecting, so this is a safety net.
           this.authenticated.set(false);
           this.realUserRoles.set([]);
+          this.userRefreshed.set(false);
           this.clearPermissionsCache();
 
           // Clear impersonation state on logout
@@ -141,6 +154,7 @@ export class AuthService {
           console.error('Keycloak AuthError:', errorArgs);
           this.authenticated.set(false);
           this.realUserRoles.set([]);
+          this.userRefreshed.set(false);
           this.clearPermissionsCache();
           this.impersonation.stopImpersonation().subscribe();
           this.analytics.trackEvent('Auth', 'AuthError');
@@ -151,6 +165,7 @@ export class AuthService {
           // withAutoRefreshToken handles the login redirect, so we don't call keycloak.login() here.
           this.authenticated.set(false);
           this.realUserRoles.set([]);
+          this.userRefreshed.set(false);
           this.clearPermissionsCache();
           this.impersonation.stopImpersonation().subscribe();
           this.analytics.trackEvent('Auth', 'RefreshError');
