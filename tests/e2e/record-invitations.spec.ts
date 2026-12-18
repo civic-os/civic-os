@@ -19,6 +19,9 @@
  *      the record before anyone signs in, and the welcome email arrives
  *   04 an Excel import of clients sends X-Civic-OS-Import: 1 and sends no invitation
  *   05 in Arabic, the action result and the invite page are translated, right to left
+ *   06 staff create a client at the address of a verified account with no record: the
+ *      record links on save and the account gets "Your profile has been updated", naming
+ *      the address and linking to /profile; accepting in 02 sent no such email
  *
  * Run against a client-intake stack (with its worker and Inbucket) and `npm start`:
  *   cd tests/e2e && npx playwright test --project record-invitations
@@ -50,6 +53,7 @@ const walkinOwn = person('own', 'Amina');
 const created = person('created', 'Carlos');
 const imported = person('imported', 'Ines');
 const arabic = person('arabic', 'Layla');
+const verified = person('verified', 'Noor');
 
 let admin: string;
 let staffToken: string;
@@ -318,4 +322,30 @@ test('05 in Arabic the action result and the invite page are translated and righ
   expect(await clientUser(client.id)).toBeNull();
   await invite.context().close();
   await other.context().close();
+});
+
+test('06 a staff-created record that links to a verified account sends the profile updated email', async ({ browser }) => {
+  await createUser(verified, []);
+  // The account signs in once, which stamps its verified address; it has no record yet.
+  await api(await userToken(verified.username, verified.password), 'POST', 'rpc/refresh_current_user', {});
+
+  const page = await signIn(browser, staff, '/create/clients');
+  await page.getByRole('textbox', { name: 'First Name' }).fill(verified.first);
+  await page.getByRole('textbox', { name: 'Last Name' }).fill('Verified');
+  await page.getByRole('textbox', { name: 'Email' }).fill(verified.email);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^View / })).toBeVisible();
+  const [row] = await api(admin, 'GET', `clients?email=eq.${verified.email}&select=id,user_id`);
+  expect(row.user_id, 'linked on save').toBe(verified.id);
+  await page.context().close();
+
+  const mail = await awaitMail(verified.email);
+  expect(mail.subject).toMatch(/profile has been updated$/);
+  expect(mail.text).toContain(`Hello ${verified.first},`);
+  expect(mail.text).toContain(`linked to your account for ${verified.email}`);
+  expect(mail.text).toMatch(/href="https?:\/\/[^"]+\/profile"/);
+
+  // Accepting an invitation (02) is the person's own act and sends no such email.
+  const own = await mailbox(walkinOwn.email);
+  expect(own.filter((m) => /profile has been updated/.test(m.subject))).toHaveLength(0);
 });

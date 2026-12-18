@@ -780,6 +780,7 @@ cd tests/e2e && npx playwright test --project record-invitations
 | 03 | Create Account reports that the account is being created, the record links before the person signs in, the welcome email has no invitation link, and the actions disappear once linked |
 | 04 | A List page Excel import sends `X-Civic-OS-Import: 1` and the imported client gets no invitation |
 | 05 | In Arabic (RTL) the action's result is translated; the signed-out invite page's Continue is translated; a person who already has a record is refused with an alert and the record stays unlinked |
+| 06 | Staff create a client at the address of a verified account with no record; the record links on save and the account gets "Your … profile has been updated", naming the address and linking to `/profile`; accepting an invitation (02) sends no such email |
 
 Screenshots and the generated import file go to `.artifacts/record-invitations/`.
 
@@ -792,7 +793,7 @@ Screenshots and the generated import file go to `.artifacts/record-invitations/`
 | `integrity.spec.ts` | Data-integrity suite, pothole: UI input, `psql` checks, edit-page round trip |
 | `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes; series template values |
 | `record-links.spec.ts` | Record linking by verified email, client-intake: sign-in and write-time links, the duplicate refusal, admin unlink and move (see "Record links") |
-| `record-invitations.spec.ts` | Record invitations, client-intake: invite and register, create the account, import without inviting, Arabic (see "Record invitations") |
+| `record-invitations.spec.ts` | Record invitations, client-intake: invite and register, create the account, import without inviting, Arabic, the profile updated email (see "Record invitations") |
 | `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file); `record-links` runs alone |
 | `flows/auth.setup.ts` | Real Keycloak UI login per role → `storageState`; captures the FK map, guided-form parents and role user ids into `raw/_*.json` |
 | `flows/<example>.spec.ts` | Flows; one `test()` per flow, steps via `harness.step()` |

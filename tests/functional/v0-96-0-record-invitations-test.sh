@@ -20,6 +20,10 @@
 #      pending request are refused; a verified account links at once.
 #   6. (rolled back) Configuration and helpers: name columns must exist and be text (22023);
 #      is_bulk_import() reads the import header; a failed send marks the invitation failed.
+#   7. (rolled back) Profile updated email: a staff write, an invite and a create account that
+#      link a record notify the account once with the record's address and first name; a
+#      sign-in, an accepted invitation, the provisioning callback and a write that sets the user
+#      column itself notify no one.
 #
 # Usage:
 #   ./tests/functional/v0-96-0-record-invitations-test.sh
@@ -106,6 +110,10 @@ CREATE FUNCTION pg_temp.token_for(p_email text) RETURNS text LANGUAGE sql AS $$
   FROM metadata.record_invitations i JOIN metadata.river_job j ON j.id = i.job_id
   WHERE i.table_name = 'ri_people' AND i.record_id = pg_temp.rid(p_email)
 $$;
+-- record_linked notifications for an account
+CREATE FUNCTION pg_temp.linked_mails(p_user uuid) RETURNS bigint LANGUAGE sql AS $$
+  SELECT count(*) FROM metadata.notifications WHERE template_name = 'record_linked' AND user_id = p_user
+$$;
 CREATE FUNCTION pg_temp.inv_status(p_email text) RETURNS text LANGUAGE sql AS $$
   SELECT status FROM metadata.record_invitations WHERE table_name = 'ri_people' AND record_id = pg_temp.rid(p_email)
 $$;
@@ -163,7 +171,7 @@ DO $$
 BEGIN
   PERFORM pg_temp.invite('ola@example.test');
   ASSERT (SELECT expires_at < now() + interval '3 days 1 hour' FROM metadata.record_invitations
-          WHERE record_id = pg_temp.rid('ola@example.test')), 'configured TTL';
+          WHERE table_name = 'ri_people' AND record_id = pg_temp.rid('ola@example.test')), 'configured TTL';
 END $$;
 ROLLBACK;
 SQL
@@ -193,9 +201,10 @@ BEGIN
   r := pg_temp.invite('ann@example.test');
   ASSERT r->>'status' = 'linked' AND (r->>'success')::boolean, 'Ann linked: ' || r::text;
   ASSERT (SELECT user_id FROM public.ri_people WHERE email = 'ann@example.test') = '00000000-0000-4000-8000-0000000000a1', 'Ann record';
-  ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE record_id = pg_temp.rid('ann@example.test')
+  ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE table_name = 'ri_people' AND record_id = pg_temp.rid('ann@example.test')
                  AND source = 'invite' AND actor_id = '00000000-0000-4000-8000-0000000000ad'), 'history source invite';
   ASSERT pg_temp.inv_status('ann@example.test') IS NULL, 'no invitation row for a link';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000a1') = 1, 'Ann told her profile was updated';
 
   r := pg_temp.invite('ben@example.test');
   ASSERT r->>'status' = 'account_has_record' AND NOT (r->>'success')::boolean, 'Ben: ' || r::text;
@@ -231,10 +240,10 @@ BEGIN
   ASSERT r->>'status' = 'resent', 'resent: ' || r::text;
   v_new := pg_temp.token_for('fox@example.test');
   ASSERT v_old <> v_new, 'new token';
-  SELECT * INTO v_inv FROM metadata.record_invitations WHERE record_id = pg_temp.rid('fox@example.test');
+  SELECT * INTO v_inv FROM metadata.record_invitations WHERE table_name = 'ri_people' AND record_id = pg_temp.rid('fox@example.test');
   ASSERT v_inv.send_count = 2 AND v_inv.status = 'resent', 'count 2';
   ASSERT v_inv.token_hash = sha256(convert_to(v_new, 'UTF8')), 'hash follows the new token';
-  ASSERT (SELECT count(*) FROM metadata.record_invitations) = 1, 'one invitation per record';
+  ASSERT (SELECT count(*) FROM metadata.record_invitations WHERE table_name = 'ri_people') = 1, 'one invitation per record';
 
   PERFORM pg_temp.sign_in('00000000-0000-4000-8000-0000000000f1', 'someone.else@example.test', false, 'Fox F');
   r := public.accept_record_invitation(v_old);
@@ -260,9 +269,10 @@ BEGIN
   ASSERT r->>'status' = 'accepted' AND (r->>'success')::boolean, 'accepted: ' || r::text;
   ASSERT r->>'table_name' = 'ri_people' AND r->>'record_id' = pg_temp.rid('gil@example.test'), 'names the record';
   ASSERT (SELECT user_id FROM public.ri_people WHERE email = 'gil@example.test') = '00000000-0000-4000-8000-0000000000a4', 'linked';
-  SELECT * INTO v_inv FROM metadata.record_invitations;
+  SELECT * INTO v_inv FROM metadata.record_invitations WHERE table_name = 'ri_people';
   ASSERT v_inv.status = 'accepted' AND v_inv.accepted_by = '00000000-0000-4000-8000-0000000000a4' AND v_inv.accepted_at IS NOT NULL, 'marked accepted';
   ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE source = 'invite' AND to_user_id = '00000000-0000-4000-8000-0000000000a4'), 'history';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000a4') = 0, 'accepting sends no profile updated email';
 
   r := public.accept_record_invitation(v_token);
   ASSERT r->>'status' = 'accepted' AND (r->>'success')::boolean, 'same user again: ' || r::text;
@@ -288,12 +298,12 @@ INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Exp', 'E', 
 INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Has', 'H', 'has@example.test');
 INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Sig', 'S', 'sig@example.test');
 SELECT pg_temp.invite('exp@example.test'), pg_temp.invite('has@example.test'), pg_temp.invite('sig@example.test');
-UPDATE metadata.record_invitations SET expires_at = now() - interval '1 minute' WHERE record_id = pg_temp.rid('exp@example.test');
+UPDATE metadata.record_invitations SET expires_at = now() - interval '1 minute' WHERE table_name = 'ri_people' AND record_id = pg_temp.rid('exp@example.test');
 DO $$
 DECLARE r jsonb; v_exp text := pg_temp.token_for('exp@example.test'); v_has text := pg_temp.token_for('has@example.test');
   v_sig text := pg_temp.token_for('sig@example.test');
 BEGIN
-  ASSERT (SELECT status FROM public.record_invitations WHERE record_id = pg_temp.rid('exp@example.test')) = 'expired', 'view shows expired';
+  ASSERT (SELECT status FROM public.record_invitations WHERE table_name = 'ri_people' AND record_id = pg_temp.rid('exp@example.test')) = 'expired', 'view shows expired';
   PERFORM pg_temp.sign_in('00000000-0000-4000-8000-0000000000a1', 'ann@example.test', false, 'Ann A');
   r := public.accept_record_invitation(v_exp);
   ASSERT r->>'status' = 'expired', 'expired: ' || r::text;
@@ -309,6 +319,7 @@ BEGIN
   PERFORM pg_temp.sign_in('00000000-0000-4000-8000-0000000000b1', 'sig@example.test', true, 'Sig S');
   ASSERT (SELECT user_id FROM public.ri_people WHERE email = 'sig@example.test') = '00000000-0000-4000-8000-0000000000b1', 'linked at sign-in';
   ASSERT pg_temp.inv_status('sig@example.test') = 'canceled', 'sign-in link canceled the invitation';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000b1') = 0, 'a sign-in link sends no profile updated email';
   r := public.accept_record_invitation(v_sig);
   ASSERT r->>'status' = 'accepted' AND (r->>'success')::boolean, 'accepted after sign-in link: ' || r::text;
   ASSERT pg_temp.inv_status('sig@example.test') = 'accepted', 'marked accepted';
@@ -340,7 +351,7 @@ BEGIN
   ASSERT pg_temp.inv_status('lnk@example.test') = 'canceled', 'link cancels';
 
   DELETE FROM public.ri_people WHERE email = 'del@example.test';
-  ASSERT (SELECT status FROM metadata.record_invitations WHERE record_id = v_del_id) = 'canceled', 'delete cancels';
+  ASSERT (SELECT status FROM metadata.record_invitations WHERE table_name = 'ri_people' AND record_id = v_del_id) = 'canceled', 'delete cancels';
 
   PERFORM pg_temp.sign_in('00000000-0000-4000-8000-0000000000a4', 'gil@example.test', false, 'Gil G');
   r := public.accept_record_invitation(v_chg);
@@ -390,7 +401,7 @@ DO $$
 BEGIN
   ASSERT pg_temp.expect_sqlstate($q$SELECT public.invite_record_person('ri_people', (SELECT id FROM ids WHERE email = 'stf@example.test'))$q$, '42501'), 'user without update';
   ASSERT pg_temp.expect_sqlstate($q$SELECT public.provision_record_person('ri_people', (SELECT id FROM ids WHERE email = 'stf@example.test'))$q$, '42501'), 'provision without update';
-  ASSERT (SELECT count(*) FROM public.record_invitations) = 0, 'user sees no invitations';
+  ASSERT (SELECT count(*) FROM public.record_invitations WHERE table_name = 'ri_people') = 0, 'user sees no invitations';
 END $$;
 
 SELECT pg_temp.as_claims('00000000-0000-4000-8000-0000000000e1', ARRAY['editor']);
@@ -405,7 +416,7 @@ BEGIN
   ASSERT pg_temp.expect_sqlstate($q$SELECT public.provision_record_person('ri_people', (SELECT id FROM ids WHERE email = 'locked@example.test'))$q$, '42501'), 'provision a record staff cannot edit';
   r := public.invite_record_person('ri_people', (SELECT id FROM ids WHERE email = 'stf@example.test'));
   ASSERT r->>'status' = 'sent', 'staff invite: ' || r::text;
-  ASSERT (SELECT count(*) FROM public.record_invitations) = 2, 'staff with update see both visible invitations';
+  ASSERT (SELECT count(*) FROM public.record_invitations WHERE table_name = 'ri_people') = 2, 'staff with update see both visible invitations';
   ASSERT (SELECT invited_by_name FROM public.record_invitations WHERE email = 'stf@example.test') = 'Ri S.', 'inviter name';
   ASSERT pg_temp.expect_sqlstate('SELECT token_hash FROM metadata.record_invitations', '42501'), 'hash not readable';
   ASSERT pg_temp.expect_sqlstate('SELECT metadata.link_provisioned_record(1)', '42501'), 'worker callback refused';
@@ -472,7 +483,8 @@ BEGIN
   WHERE id = v_prov.id;
   ASSERT metadata.link_provisioned_record(v_prov.id) = 1, 'linked by the callback';
   ASSERT (SELECT user_id FROM public.ri_people WHERE id::text = v_kim) = '00000000-0000-4000-8000-0000000000a5', 'Kim linked';
-  ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE record_id = v_kim AND source = 'provision'), 'history source provision';
+  ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE table_name = 'ri_people' AND record_id = v_kim AND source = 'provision'), 'history source provision';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000a5') = 0, 'the callback sends no profile updated email';
   ASSERT metadata.link_provisioned_record(v_prov.id) = 0, 'second call is a no-op';
   ASSERT metadata.link_provisioned_record(-1) = 0, 'unknown request';
 
@@ -484,7 +496,8 @@ BEGIN
   ASSERT r->>'status' = 'no_name', 'missing first name: ' || r::text;
   r := public.provision_record_person('ri_people', pg_temp.rid('ver@example.test'));
   ASSERT r->>'status' = 'linked', 'verified account links: ' || r::text;
-  ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE record_id = pg_temp.rid('ver@example.test') AND source = 'provision'), 'provision source';
+  ASSERT EXISTS (SELECT 1 FROM metadata.record_links WHERE table_name = 'ri_people' AND record_id = pg_temp.rid('ver@example.test') AND source = 'provision'), 'provision source';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000a1') = 1, 'Ver told the profile was updated';
   r := public.provision_record_person('ri_people', v_kim);
   ASSERT r->>'status' = 'already_linked', 'linked record: ' || r::text;
 END $$;
@@ -533,10 +546,10 @@ SELECT pg_temp.invite('bad@example.test');
 DO $$
 DECLARE r jsonb; v_job bigint; v_token text := pg_temp.token_for('bad@example.test');
 BEGIN
-  SELECT job_id INTO v_job FROM metadata.record_invitations;
+  SELECT job_id INTO v_job FROM metadata.record_invitations WHERE table_name = 'ri_people';
   ASSERT metadata.record_invitation_send_failed(v_job, 'mailbox unavailable') = 1, 'marked';
   ASSERT pg_temp.inv_status('bad@example.test') = 'failed', 'failed';
-  ASSERT (SELECT error FROM public.record_invitations) = 'mailbox unavailable', 'error shown';
+  ASSERT (SELECT error FROM public.record_invitations WHERE table_name = 'ri_people') = 'mailbox unavailable', 'error shown';
   ASSERT metadata.record_invitation_send_failed(v_job, 'again') = 0, 'only open invitations';
   PERFORM pg_temp.sign_in('00000000-0000-4000-8000-0000000000a4', 'gil@example.test', false, 'Gil G');
   r := public.accept_record_invitation(v_token);
@@ -546,7 +559,77 @@ BEGIN
   -- a resend after a failure starts over
   r := pg_temp.invite('bad@example.test');
   ASSERT r->>'status' = 'sent', 'sent again after failure: ' || r::text;
-  ASSERT (SELECT send_count FROM metadata.record_invitations) = 1 AND (SELECT error FROM metadata.record_invitations) IS NULL, 'reset';
+  ASSERT (SELECT send_count FROM metadata.record_invitations WHERE table_name = 'ri_people') = 1 AND (SELECT error FROM metadata.record_invitations WHERE table_name = 'ri_people') IS NULL, 'reset';
+END $$;
+ROLLBACK;
+SQL
+
+# -----------------------------------------------------------------------------
+echo -e "${BOLD}7. Profile updated email (rolled back)${NC}"
+# -----------------------------------------------------------------------------
+run_section "staff writes notify once with the record's address; direct user writes do not" <<'SQL'
+-- Dee and Fox: verified accounts with no record
+SELECT pg_temp.provision('00000000-0000-4000-8000-0000000000d1', 'dee@example.test', 'Dee D');
+SELECT pg_temp.provision('00000000-0000-4000-8000-0000000000f1', 'fox@example.test', 'Fox F');
+UPDATE metadata.civic_os_users_private SET email_verified_at = now()
+WHERE id IN ('00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000f1');
+DO $$
+DECLARE v_n metadata.notifications;
+BEGIN
+  -- staff create a record with Dee's address, written differently
+  INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Dee', 'D', 'Dee@Example.test');
+  ASSERT (SELECT user_id FROM public.ri_people WHERE first_name = 'Dee') = '00000000-0000-4000-8000-0000000000d1', 'Dee linked on insert';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000d1') = 1, 'one email for Dee';
+  SELECT * INTO v_n FROM metadata.notifications WHERE template_name = 'record_linked' AND user_id = '00000000-0000-4000-8000-0000000000d1';
+  ASSERT v_n.entity_type = 'ri_people' AND v_n.entity_id = (SELECT id::text FROM public.ri_people WHERE first_name = 'Dee'), 'names the record';
+  ASSERT v_n.entity_data->>'email' = 'Dee@Example.test', 'the record address as written: ' || v_n.entity_data::text;
+  ASSERT v_n.entity_data->>'first_name' = 'Dee', 'first name';
+  ASSERT v_n.channels = ARRAY['email'], 'email only';
+  ASSERT EXISTS (SELECT 1 FROM metadata.river_job WHERE kind = 'send_notification'
+                 AND args->>'notification_id' = v_n.id::text), 'delivery job queued';
+
+  -- an unrelated edit of the linked record sends nothing more
+  UPDATE public.ri_people SET last_name = 'Dee' WHERE first_name = 'Dee';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000d1') = 1, 'still one email for Dee';
+
+  -- staff change an unlinked record's address to Fox's
+  INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Fox', 'F', 'fox.old@example.test');
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000f1') = 0, 'no match yet';
+  UPDATE public.ri_people SET email = 'fox@example.test' WHERE first_name = 'Fox';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000f1') = 1, 'address change links and notifies Fox';
+
+  -- a write that sets the user column itself is the writer's choice, and sends nothing
+  INSERT INTO public.ri_people (first_name, last_name, email, user_id)
+  VALUES ('Own', 'O', 'own@example.test', '00000000-0000-4000-8000-0000000000ad');
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000ad') = 0, 'direct user write sends nothing';
+END $$;
+ROLLBACK;
+SQL
+
+run_section "without a first name column the email greets without a name" <<'SQL'
+UPDATE metadata.user_profile_extensions SET link_first_name_column = NULL, link_last_name_column = NULL
+WHERE table_name = 'ri_people';
+SELECT pg_temp.provision('00000000-0000-4000-8000-0000000000d1', 'dee@example.test', 'Dee D');
+UPDATE metadata.civic_os_users_private SET email_verified_at = now() WHERE id = '00000000-0000-4000-8000-0000000000d1';
+INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Dee', 'D', 'dee@example.test');
+DO $$
+BEGIN
+  ASSERT (SELECT entity_data->>'first_name' FROM metadata.notifications
+          WHERE template_name = 'record_linked' AND user_id = '00000000-0000-4000-8000-0000000000d1') = '', 'empty first name';
+END $$;
+ROLLBACK;
+SQL
+
+run_section "an instance without the template still links, and sends nothing" <<'SQL'
+DELETE FROM metadata.notifications WHERE template_name = 'record_linked';
+DELETE FROM metadata.notification_templates WHERE name = 'record_linked';
+SELECT pg_temp.provision('00000000-0000-4000-8000-0000000000d1', 'dee@example.test', 'Dee D');
+UPDATE metadata.civic_os_users_private SET email_verified_at = now() WHERE id = '00000000-0000-4000-8000-0000000000d1';
+INSERT INTO public.ri_people (first_name, last_name, email) VALUES ('Dee', 'D', 'dee@example.test');
+DO $$
+BEGIN
+  ASSERT (SELECT user_id FROM public.ri_people WHERE first_name = 'Dee') = '00000000-0000-4000-8000-0000000000d1', 'Dee linked';
+  ASSERT pg_temp.linked_mails('00000000-0000-4000-8000-0000000000d1') = 0, 'no email without the template';
 END $$;
 ROLLBACK;
 SQL
