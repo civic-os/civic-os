@@ -21,7 +21,7 @@ import { Observable, map } from 'rxjs';
 import { getPostgrestUrl } from '../config/runtime';
 
 export interface CacheVersion {
-  cache_name: 'entities' | 'properties' | 'constraint_messages' | 'profile_extensions' | 'instance_config' | 'statuses' | 'categories' | 'menu' | 'translations';
+  cache_name: 'entities' | 'properties' | 'constraint_messages' | 'profile_extensions' | 'instance_config' | 'statuses' | 'categories' | 'menu' | 'reports' | 'translations';
   version: string; // ISO timestamp
 }
 
@@ -34,6 +34,8 @@ export interface CacheUpdateCheck {
   statusesNeedsRefresh: boolean;
   categoriesNeedsRefresh: boolean;
   menuNeedsRefresh: boolean;
+  /** The report registry changed (v0.99.0): a report was registered, replaced or unregistered. */
+  reportsNeedsRefresh: boolean;
   /** A translation was added, edited or deleted: every translated cache is stale. */
   translationsNeedsRefresh: boolean;
   hasChanges: boolean;
@@ -54,6 +56,7 @@ export class VersionService {
   private statusesVersion: string | null = null;
   private categoriesVersion: string | null = null;
   private menuVersion: string | null = null;
+  private reportsVersion: string | null = null;
   private translationsVersion: string | null = null;
 
   /**
@@ -86,6 +89,7 @@ export class VersionService {
           statusesNeedsRefresh: false,
           categoriesNeedsRefresh: false,
           menuNeedsRefresh: false,
+          reportsNeedsRefresh: false,
           translationsNeedsRefresh: false,
           hasChanges: false
         };
@@ -98,6 +102,7 @@ export class VersionService {
         const dbStatusesVersion = versions.find(v => v.cache_name === 'statuses')?.version;
         const dbCategoriesVersion = versions.find(v => v.cache_name === 'categories')?.version;
         const dbMenuVersion = versions.find(v => v.cache_name === 'menu')?.version;
+        const dbReportsVersion = versions.find(v => v.cache_name === 'reports')?.version;
         const dbTranslationsVersion = versions.find(v => v.cache_name === 'translations')?.version;
 
         // Check entities cache
@@ -148,6 +153,12 @@ export class VersionService {
           result.hasChanges = true;
         }
 
+        // Check reports cache (the report registry; an instance older than v0.99.0 has no row)
+        if (dbReportsVersion && this.reportsVersion && dbReportsVersion !== this.reportsVersion) {
+          result.reportsNeedsRefresh = true;
+          result.hasChanges = true;
+        }
+
         // Check translations cache (moves on every insert, update, delete or truncate since v0.81.1)
         if (dbTranslationsVersion && this.translationsVersion && dbTranslationsVersion !== this.translationsVersion) {
           result.translationsNeedsRefresh = true;
@@ -184,6 +195,7 @@ export class VersionService {
     const statusesVersion = versions.find(v => v.cache_name === 'statuses');
     const categoriesVersion = versions.find(v => v.cache_name === 'categories');
     const menuVersion = versions.find(v => v.cache_name === 'menu');
+    const reportsVersion = versions.find(v => v.cache_name === 'reports');
     const translationsVersion = versions.find(v => v.cache_name === 'translations');
 
     if (entitiesVersion) {
@@ -218,6 +230,10 @@ export class VersionService {
       this.menuVersion = menuVersion.version;
     }
 
+    if (reportsVersion) {
+      this.reportsVersion = reportsVersion.version;
+    }
+
     if (translationsVersion) {
       this.translationsVersion = translationsVersion.version;
     }
@@ -235,6 +251,7 @@ export class VersionService {
     this.statusesVersion = null;
     this.categoriesVersion = null;
     this.menuVersion = null;
+    this.reportsVersion = null;
     this.translationsVersion = null;
   }
 

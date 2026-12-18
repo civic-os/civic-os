@@ -35,6 +35,7 @@ describe('schemaVersionGuard', () => {
             refreshStatusesCache: vi.fn().mockName("SchemaService.refreshStatusesCache"),
             invalidateCategoryCache: vi.fn().mockName("SchemaService.invalidateCategoryCache"),
             refreshMenuCache: vi.fn().mockName("SchemaService.refreshMenuCache"),
+            refreshReportsCache: vi.fn().mockName("SchemaService.refreshReportsCache"),
             refreshCache: vi.fn().mockName("SchemaService.refreshCache"),
             invalidateGuidedFormCache: vi.fn().mockName("SchemaService.invalidateGuidedFormCache")
         };
@@ -83,6 +84,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: false
         };
@@ -113,6 +115,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -142,6 +145,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -171,6 +175,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -200,6 +205,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -229,6 +235,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -255,6 +262,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: true,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -278,6 +286,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: true,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -302,6 +311,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: true,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -326,6 +336,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: true,
             categoriesNeedsRefresh: true,
             menuNeedsRefresh: true,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: true,
             hasChanges: true
         };
@@ -360,6 +371,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: true,
             hasChanges: true
         };
@@ -383,6 +395,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: true,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };
@@ -396,6 +409,53 @@ describe('schemaVersionGuard', () => {
         expect(mockDashboardService.refreshCache).not.toHaveBeenCalled();
     });
 
+    it('should refresh only the report registry when only reports changed', async () => {
+        const reportsOnly: CacheUpdateCheck = {
+            entitiesNeedsRefresh: false,
+            propertiesNeedsRefresh: false,
+            constraintMessagesNeedsRefresh: false,
+            profileExtensionsNeedsRefresh: false,
+            instanceConfigNeedsRefresh: false,
+            statusesNeedsRefresh: false,
+            categoriesNeedsRefresh: false,
+            menuNeedsRefresh: false,
+            reportsNeedsRefresh: true,
+            translationsNeedsRefresh: false,
+            hasChanges: true
+        };
+        mockVersionService.checkForUpdates.mockReturnValue(of(reportsOnly));
+
+        await TestBed.runInInjectionContext(() =>
+            firstValueFrom(schemaVersionGuard(mockRoute, mockState) as Observable<boolean>));
+
+        expect(mockSchemaService.refreshReportsCache).toHaveBeenCalledTimes(1);
+        expect(mockSchemaService.refreshCache).not.toHaveBeenCalled();
+        expect(mockTranslationService.clearCache).not.toHaveBeenCalled();
+    });
+
+    it('should leave the report registry to the full refresh when translations changed too', async () => {
+        const reportsAndTranslations: CacheUpdateCheck = {
+            entitiesNeedsRefresh: false,
+            propertiesNeedsRefresh: false,
+            constraintMessagesNeedsRefresh: false,
+            profileExtensionsNeedsRefresh: false,
+            instanceConfigNeedsRefresh: false,
+            statusesNeedsRefresh: false,
+            categoriesNeedsRefresh: false,
+            menuNeedsRefresh: false,
+            reportsNeedsRefresh: true,
+            translationsNeedsRefresh: true,
+            hasChanges: true
+        };
+        mockVersionService.checkForUpdates.mockReturnValue(of(reportsAndTranslations));
+
+        await TestBed.runInInjectionContext(() =>
+            firstValueFrom(schemaVersionGuard(mockRoute, mockState) as Observable<boolean>));
+
+        expect(mockSchemaService.refreshCache).toHaveBeenCalledTimes(1);
+        expect(mockSchemaService.refreshReportsCache).not.toHaveBeenCalled();
+    });
+
     it('should always return true to allow navigation', async () => {
         const bothChanged: CacheUpdateCheck = {
             entitiesNeedsRefresh: true,
@@ -406,6 +466,7 @@ describe('schemaVersionGuard', () => {
             statusesNeedsRefresh: false,
             categoriesNeedsRefresh: false,
             menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
             hasChanges: true
         };

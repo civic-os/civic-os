@@ -28,12 +28,12 @@ import { DashboardService } from '../services/dashboard.service';
 /**
  * Navigation guard that checks for schema cache updates before each route activation.
  * Compares database schema versions with locally cached versions and refreshes
- * only the changed caches (entities, properties, menu, profile extensions or instance config).
+ * only the changed caches (entities, properties, menu, reports, profile extensions or instance config).
  *
  * A changed `translations` version (v0.81.1: it moves on every insert, update, delete or
  * truncate of metadata.translations) makes every translated cache stale: UI strings, the
  * locale-dependent schema metadata (entities, properties, constraint messages, static text,
- * statuses, categories, menu nodes), guided form steps, dashboards and profile extensions
+ * statuses, categories, menu nodes, report labels), guided form steps, dashboards and profile extensions
  * (instance config is fetched without its labels, so it is left alone). It drops all of them,
  * the same set the translations admin drops in its own tab, and skips the narrower
  * schema refreshes, which `SchemaService.refreshCache()` already covers, so one navigation
@@ -106,6 +106,11 @@ export const schemaVersionGuard: CanActivateFn = (route, state) => {
 
       if (updateCheck.menuNeedsRefresh && !translationsChanged) {
         schemaService.refreshMenuCache();
+      }
+
+      // Report labels are translated too, so refreshCache() above already forgot them
+      if (updateCheck.reportsNeedsRefresh && !translationsChanged) {
+        schemaService.refreshReportsCache();
       }
 
       // Allow navigation to proceed (refresh happens in background)

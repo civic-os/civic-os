@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+export { formatReportChange, formatReportValue } from './format.js';
+export type { FormattedReportValue } from './format.js';
 export {
   compareStatCardCells,
   pickStatCardCells,
