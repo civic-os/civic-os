@@ -2,7 +2,7 @@
 
 > **Note**: This is a historical design document. File paths and line numbers may have changed since implementation. The POC was renamed from `schema-editor-poc` to `schema-editor`. See `src/app/pages/schema-editor/` for current implementation.
 
-**Status:** 📋 Design Phase
+**Status:** Read-only ERD and inspector implemented; metadata editing and the next steps are not built (#272, and Phase 3 in `docs/ROADMAP.md`)
 **Created:** 2025-10-22
 **Author:** System Design Document
 **Target:** Phase 3 - Graphical Editing Tools (Roadmap)

@@ -1,6 +1,6 @@
 # Custom Dashboards Feature - Design Document (v3 - Revised)
 
-**Status:** 🟢 Phase 2 Complete - Filtered lists, map widgets, and clustering
+**Status:** Phase 2 complete, plus calendar and chart widgets (v0.61.0), role visibility (v0.80.3), unlisted dashboards (v0.82.0) and menu placement (v0.83.0). Management UI is #254.
 **Created:** 2025-01-15
 **Updated:** 2025-01-15 (Phase 2 implementation)
 **Author:** Design Discussion with Claude
