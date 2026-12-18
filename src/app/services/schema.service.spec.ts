@@ -2309,6 +2309,30 @@ describe('SchemaService', () => {
         });
     });
 
+    describe('getReports()', () => {
+        const reports = [{ report_key: 'tool_borrowers', view_name: 'report_tool_borrowers', measures: [], axes: [] }];
+
+        it('fetches the registry once and serves it from memory after', async () => {
+            const first$ = firstValueFrom(service.getReports());
+            expectPostgrestRequest(httpMock, 'schema_report_views', reports);
+            expect(await first$).toEqual(reports);
+
+            expect(await firstValueFrom(service.getReports())).toEqual(reports);
+            httpMock.expectNone(req => req.url.includes('schema_report_views'));
+        });
+
+        it('refetches after refreshReportsCache()', async () => {
+            const first$ = firstValueFrom(service.getReports());
+            expectPostgrestRequest(httpMock, 'schema_report_views', reports);
+            await first$;
+
+            service.refreshReportsCache();
+            const second$ = firstValueFrom(service.getReports());
+            expectPostgrestRequest(httpMock, 'schema_report_views', []);
+            expect(await second$).toEqual([]);
+        });
+    });
+
     describe('getConstraintMessages()', () => {
         it('should fetch constraint messages from PostgREST on first call', async () => {
             const mockMessages = [

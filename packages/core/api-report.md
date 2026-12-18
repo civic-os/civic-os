@@ -1743,6 +1743,33 @@ interface ForeignKeyLookup {
 }
 ```
 
+### `formatReportChange`
+
+Kind: function. Consumer: app.
+
+```ts
+function formatReportChange(delta: StatCardDelta, measure: { format: ReportMeasureFormat; unit_label: string | null; }, locale: string): string;
+```
+
+### `formatReportValue`
+
+Kind: function. Consumer: app.
+
+```ts
+function formatReportValue(value: number, measure: { format: ReportMeasureFormat; unit_label: string | null; }, locale: string): FormattedReportValue;
+```
+
+### `FormattedReportValue`
+
+Kind: interface. Consumer: typed formatReportValue.
+
+```ts
+interface FormattedReportValue {
+  text: string;
+  unit: string | null;
+}
+```
+
 ### `FormBackend`
 
 Kind: interface. Consumer: custom-app.

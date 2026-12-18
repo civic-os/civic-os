@@ -190,3 +190,4 @@ v0-97-0-file-delete-translations [v0-97-0-file-soft-delete] 2026-12-18T12:05:00Z
 v0-98-0-interface-keys [v0-97-0-file-delete-translations] 2026-12-18T14:00:00Z Daniel Kurin <dkurin@civic-os.org> # Let interface declarations list the keys a script relies on (Status, Category, lookup and dimension values) and report missing ones
 v0-99-0-report-helpers [v0-98-0-interface-keys] 2026-12-18T22:00:00Z Daniel Kurin <dkurin@civic-os.org> # Add dimension closure, report periods and small-cell suppression helpers for report views
 v0-99-0-report-registry [v0-99-0-report-helpers] 2026-12-18T22:10:00Z Daniel Kurin <dkurin@civic-os.org> # Add the report registry, schema_report_views and a reports cache version
+v0-99-0-report-translations [v0-99-0-report-registry] 2026-12-18T22:20:00Z Daniel Kurin <dkurin@civic-os.org> # Translate the stat card widget, the reporting settings and the Reports filter on the translations page

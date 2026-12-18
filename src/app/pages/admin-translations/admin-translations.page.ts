@@ -35,16 +35,16 @@ import { ContrastTextDirective } from '../../directives/contrast-text.directive'
 
 /** Source types shown in the filter dropdown. A grouped filter (SOURCE_TYPE_GROUPS) covers
  * several stored types: 'dashboard' adds 'widget_config', 'instance_config' adds
- * 'instance_config_group'. */
+ * 'instance_config_group', 'report_view' adds its measures and axes (v0.99.0). */
 const SOURCE_TYPES = [
   'ui', 'entity', 'property', 'status', 'category',
   'action', 'action_param', 'guided_form_step', 'static_text',
-  'dashboard', 'menu_node', 'instance_config', 'constraint_message'
+  'dashboard', 'menu_node', 'instance_config', 'constraint_message', 'report_view'
 ];
 
 /** Every stored source type the page labels, each with an `admin_translations.source_type.<type>` key. */
 export const LABELED_SOURCE_TYPES = [
-  ...SOURCE_TYPES, 'widget_config', 'instance_config_group'
+  ...SOURCE_TYPES, 'widget_config', 'instance_config_group', 'report_view_measure', 'report_view_axis'
 ];
 
 /** Excel column headers, shared by export, template and import. They stay English in every locale: the

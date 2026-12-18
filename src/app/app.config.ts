@@ -32,6 +32,7 @@ import { CalendarWidgetComponent } from './components/widgets/calendar-widget/ca
 import { NavButtonsWidgetComponent } from './components/widgets/nav-buttons-widget/nav-buttons-widget.component';
 import { ImageWidgetComponent } from './components/widgets/image-widget/image-widget.component';
 import { ChartWidgetComponent } from './components/widgets/chart-widget/chart-widget.component';
+import { StatCardWidgetComponent } from './components/widgets/stat-card-widget/stat-card-widget.component';
 import { provideMarkdown, MARKED_EXTENSIONS, SANITIZE } from 'ngx-markdown';
 import { videoEmbedExtension } from './markdown/video-embed.extension';
 import { authButtonExtension } from './markdown/auth-button.extension';
@@ -147,6 +148,7 @@ export const appConfig: ApplicationConfig = {
       registry.register('nav_buttons', NavButtonsWidgetComponent);      // Phase 2
       registry.register('image', ImageWidgetComponent);                  // v0.38.0
       registry.register('chart', ChartWidgetComponent);                  // v0.61.0
+      registry.register('stat_card', StatCardWidgetComponent);           // v0.99.0
     })
   ]
 };

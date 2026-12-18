@@ -51,6 +51,7 @@ export interface UpsertTranslation {
 export const SOURCE_TYPE_GROUPS: Readonly<Record<string, readonly string[]>> = {
   dashboard: ['dashboard', 'widget_config'],
   instance_config: ['instance_config', 'instance_config_group'],
+  report_view: ['report_view', 'report_view_measure', 'report_view_axis'],
 };
 
 /** The stored source types a source type filter matches. */
