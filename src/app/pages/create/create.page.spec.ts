@@ -104,7 +104,8 @@ describe('CreatePage', () => {
         };
         mockAuthService = {
             login: vi.fn().mockName("AuthService.login"),
-            authenticated: signal(false)
+            authenticated: signal(false),
+            userRefreshed: signal(false)
         };
         mockRouter = {
             navigate: vi.fn().mockName("Router.navigate"),

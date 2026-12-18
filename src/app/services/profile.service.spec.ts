@@ -35,7 +35,8 @@ describe('ProfileService', () => {
             authenticated: signal(true),
             getCurrentUserId: vi.fn().mockName('getCurrentUserId').mockReturnValue(of('own-user-123')),
             permissionsLoaded: signal(true),
-            permissionsCache: signal(new Map())
+            permissionsCache: signal(new Map()),
+            userRefreshed: signal(false)
         };
 
         TestBed.configureTestingModule({
@@ -53,6 +54,20 @@ describe('ProfileService', () => {
 
     afterEach(() => {
         httpMock.verify();
+    });
+
+    describe('sign-in refresh (v0.95.0)', () => {
+        it('drops what it read before the refresh returned, which may have linked records', () => {
+            TestBed.tick();
+            service.profileComplete = true;
+            service['cachedExtensions'].set([]);
+
+            mockAuthService.userRefreshed.set(true);
+            TestBed.tick();
+
+            expect(service.profileComplete).toBe(false);
+            expect(service['cachedExtensions']()).toBeNull();
+        });
     });
 
     describe('getProfileExtensions() — own profile (no userId)', () => {

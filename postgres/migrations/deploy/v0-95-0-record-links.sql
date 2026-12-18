@@ -443,7 +443,8 @@ BEGIN
   FROM metadata.user_profile_extensions e
   WHERE e.table_name = p_table AND e.link_email_column IS NOT NULL;
   IF v_user_col IS NULL THEN
-    RAISE EXCEPTION 'public.% is not a linked profile extension', p_table USING ERRCODE = '22023';
+    RAISE EXCEPTION 'public.% is not a linked profile extension', p_table
+      USING ERRCODE = '22023', HINT = 'record_link_table_not_linked';
   END IF;
 
   v_pk := metadata._record_pk_column(p_table);
@@ -923,13 +924,15 @@ BEGIN
   FROM metadata.user_profile_extensions e
   WHERE e.table_name = p_table AND e.link_email_column IS NOT NULL;
   IF v_user_col IS NULL THEN
-    RAISE EXCEPTION 'public.% is not a linked profile extension', p_table USING ERRCODE = '22023';
+    RAISE EXCEPTION 'public.% is not a linked profile extension', p_table
+      USING ERRCODE = '22023', HINT = 'record_link_table_not_linked';
   END IF;
 
   EXECUTE format('SELECT %I FROM public.%I WHERE %I::text = $1', v_user_col, p_table, metadata._record_pk_column(p_table))
   INTO v_user USING p_record_id;
   IF v_user IS NULL THEN
-    RAISE EXCEPTION 'Record % of % is not linked to an account', p_record_id, p_table USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Record % of % is not linked to an account', p_record_id, p_table
+      USING ERRCODE = '22023', HINT = 'record_link_not_linked';
   END IF;
 
   -- The link trigger records the change and blocks the account from being linked again.
@@ -963,17 +966,19 @@ BEGIN
   FROM metadata.user_profile_extensions e
   WHERE e.table_name = p_table AND e.link_email_column IS NOT NULL;
   IF v_user_col IS NULL THEN
-    RAISE EXCEPTION 'public.% is not a linked profile extension', p_table USING ERRCODE = '22023';
+    RAISE EXCEPTION 'public.% is not a linked profile extension', p_table
+      USING ERRCODE = '22023', HINT = 'record_link_table_not_linked';
   END IF;
   IF p_user_id IS NULL OR NOT EXISTS (SELECT 1 FROM metadata.civic_os_users WHERE id = p_user_id) THEN
-    RAISE EXCEPTION 'No such account' USING ERRCODE = '22023';
+    RAISE EXCEPTION 'No such account' USING ERRCODE = '22023', HINT = 'record_link_no_account';
   END IF;
 
   EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = $1 AND %I::text <> $2)',
                  p_table, v_user_col, metadata._record_pk_column(p_table))
   INTO v_taken USING p_user_id, p_record_id;
   IF v_taken THEN
-    RAISE EXCEPTION 'That account already has a record in %', p_table USING ERRCODE = '22023';
+    RAISE EXCEPTION 'That account already has a record in %', p_table
+      USING ERRCODE = '22023', HINT = 'record_link_account_taken';
   END IF;
 
   DELETE FROM metadata.record_link_blocks
@@ -981,7 +986,8 @@ BEGIN
 
   v_rows := metadata._set_record_user(p_table, p_record_id, p_user_id, 'admin_move', false);
   IF v_rows = 0 THEN
-    RAISE EXCEPTION 'Record % of % does not exist', p_record_id, p_table USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Record % of % does not exist', p_record_id, p_table
+      USING ERRCODE = '22023', HINT = 'record_link_no_record';
   END IF;
 END;
 $$;
@@ -1008,7 +1014,8 @@ BEGIN
   SET dismissed_at = now(), dismissed_by = metadata.current_user_id()
   WHERE id = p_id AND dismissed_at IS NULL AND resolved_at IS NULL;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'No open record link problem %', p_id USING ERRCODE = '22023';
+    RAISE EXCEPTION 'No open record link problem %', p_id
+      USING ERRCODE = '22023', HINT = 'record_link_problem_closed';
   END IF;
 END;
 $$;

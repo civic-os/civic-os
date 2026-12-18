@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { inject } from '@angular/core';
+import { inject, Injector } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import { CanActivateChildFn } from '@angular/router';
-import { map, catchError } from 'rxjs';
-import { of } from 'rxjs';
+import { Observable, catchError, filter, map, of, switchMap, take, timeout } from 'rxjs';
 import { ProfileService } from '../services/profile.service';
 import { AuthService } from '../services/auth.service';
 
@@ -24,10 +24,15 @@ import { AuthService } from '../services/auth.service';
  * - Unauthenticated users pass through (authGuard handles login)
  * - Profile already complete this session → skip RPC call
  * - URLs starting with '/profile', '/create/', or '/edit/' pass silently
+ * - Waits for the sign-in refresh, which may link records by verified email
+ *   (v0.95.0), for at most REFRESH_WAIT_MS, then checks anyway
  * - If any extension has is_required && !has_record → signal prompt
  * - Otherwise → mark complete, clear signal
  * - On error → fail open (allow navigation)
  */
+/** Longest wait for the sign-in refresh before the check goes ahead without it. */
+export const REFRESH_WAIT_MS = 5000;
+
 export const profileCompletionGuard: CanActivateChildFn = (childRoute, state) => {
   const auth = inject(AuthService);
   const profileService = inject(ProfileService);
@@ -47,7 +52,8 @@ export const profileCompletionGuard: CanActivateChildFn = (childRoute, state) =>
     return true;
   }
 
-  return profileService.getProfileExtensions().pipe(
+  return userRefreshed(auth, inject(Injector)).pipe(
+    switchMap(() => profileService.getProfileExtensions()),
     map(extensions => {
       const missing = extensions.filter(e => e.is_required && !e.has_record);
       if (missing.length > 0) {
@@ -64,3 +70,15 @@ export const profileCompletionGuard: CanActivateChildFn = (childRoute, state) =>
     })
   );
 };
+
+/** Emits once the sign-in refresh has returned, or after REFRESH_WAIT_MS (fail open). */
+function userRefreshed(auth: AuthService, injector: Injector): Observable<unknown> {
+  if (auth.userRefreshed()) {
+    return of(true);
+  }
+  return toObservable(auth.userRefreshed, { injector }).pipe(
+    filter(Boolean),
+    take(1),
+    timeout({ first: REFRESH_WAIT_MS, with: () => of(true) })
+  );
+}

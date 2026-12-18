@@ -26,7 +26,7 @@ import { AnalyticsService } from './analytics.service';
 import { ImpersonationService } from './impersonation.service';
 import { KEYCLOAK_EVENT_SIGNAL, KeycloakEventType, KeycloakEvent } from 'keycloak-angular';
 import Keycloak from 'keycloak-js';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { settle } from '../testing/await-http';
 import { advanceTime, useFakeTimeInEachTest } from '../testing/fake-time';
 
@@ -97,6 +97,41 @@ describe('AuthService', () => {
 
     it('should be created', () => {
         expect(service).toBeTruthy();
+    });
+
+    describe('sign-in refresh (v0.95.0)', () => {
+        it('marks the refresh returned once refresh_current_user() answers', () => {
+            const data = TestBed.inject(DataService) as any;
+            const reply = new Subject<{ success: boolean }>();
+            data.refreshCurrentUser.mockReturnValue(reply);
+
+            keycloakEventSignal.set({ type: KeycloakEventType.Ready, args: true });
+            TestBed.flushEffects();
+            expect(service.userRefreshed()).toBe(false);
+
+            reply.next({ success: true });
+            expect(service.userRefreshed()).toBe(true);
+        });
+
+        it('marks it returned when the refresh fails, so nothing waits forever', () => {
+            const data = TestBed.inject(DataService) as any;
+            data.refreshCurrentUser.mockReturnValue(throwError(() => new Error('network')));
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            keycloakEventSignal.set({ type: KeycloakEventType.Ready, args: true });
+            TestBed.flushEffects();
+            expect(service.userRefreshed()).toBe(true);
+        });
+
+        it('clears it on logout, so the next sign-in waits again', () => {
+            keycloakEventSignal.set({ type: KeycloakEventType.Ready, args: true });
+            TestBed.flushEffects();
+            expect(service.userRefreshed()).toBe(true);
+
+            keycloakEventSignal.set({ type: KeycloakEventType.AuthLogout, args: undefined });
+            TestBed.flushEffects();
+            expect(service.userRefreshed()).toBe(false);
+        });
     });
 
     describe('AuthRefreshError handler', () => {

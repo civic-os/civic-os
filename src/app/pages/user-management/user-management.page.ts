@@ -24,6 +24,7 @@ import { Subject, switchMap, of, debounceTime, startWith, combineLatest, Observa
 import { UserManagementService, ManagedUser, ManageableRole, ProvisionUserRequest } from '../../services/user-management.service';
 import { ImportExportService } from '../../services/import-export.service';
 import { ConfigService } from '../../services/config.service';
+import { RecordLinksPanelComponent } from '../../components/record-links-panel/record-links-panel.component';
 import { ImportModalComponent } from '../../components/import-modal/import-modal.component';
 import { CustomImportConfig, ImportColumn, CustomImportResult } from '../../interfaces/import';
 
@@ -31,7 +32,7 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
 @Component({
   selector: 'app-user-management',
   standalone: true,
-  imports: [TranslatePipe, CommonModule, DatePipe, FormsModule, RouterModule, ImportModalComponent],
+  imports: [TranslatePipe, CommonModule, DatePipe, FormsModule, RouterModule, ImportModalComponent, RecordLinksPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="p-4 max-w-7xl mx-auto">
@@ -214,6 +215,9 @@ import { TranslatePipe } from '../../pipes/translate.pipe';
           <button type="button" class="btn btn-sm btn-ghost" (click)="successMessage.set(undefined)">Dismiss</button>
         </div>
       }
+
+      <!-- Record linking by verified email (v0.95.0) -->
+      <app-record-links-panel />
     </div>
 
     <!-- Create User Modal -->
