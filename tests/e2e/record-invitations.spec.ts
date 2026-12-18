@@ -203,6 +203,7 @@ test('01 staff invite a walk-in and the email carries the invitation link', asyn
   await shot(page, '01-invitation-sent');
 
   const mail = await awaitMail(walkin.email);
+  expect(mail.text).toContain(`This invitation was sent to ${walkin.email}.`);
   walkinInviteToken = inviteToken(mail.text);
   expect(await clientUser(walkinClient.id)).toBeNull();
   await page.context().close();

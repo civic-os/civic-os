@@ -148,6 +148,7 @@ BEGIN
   ASSERT v_job.args->>'template_name' = 'record_invitation', 'template';
   ASSERT v_job.args->'to'->>0 = 'Nina@Example.test', 'recipient is the record address as written: ' || (v_job.args->'to')::text;
   ASSERT v_job.args->'entity_data'->>'first_name' = 'Nina', 'first name for the email';
+  ASSERT v_job.args->'entity_data'->>'email' = 'Nina@Example.test', 'invited address for the email, as written';
   ASSERT v_job.args->'entity_data'->>'inviter_name' = 'Ri A.', 'inviter name for the email (public short form)';
   v_token := v_job.args->'entity_data'->>'token';
   ASSERT v_token ~ '^[0-9a-f]{64}$', 'token shape';
