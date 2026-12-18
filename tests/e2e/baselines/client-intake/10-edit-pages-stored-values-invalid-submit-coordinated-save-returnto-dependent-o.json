@@ -869,7 +869,7 @@
             "date_of_birth": "1990-02-14",
             "email": null,
             "first_name": "Harness",
-            "gender_id": 2,
+            "gender_id": 5,
             "household_size": 3,
             "last_name": "EditClient",
             "phone": null,
@@ -880,7 +880,7 @@
           "n": 1,
           "raw": [
             {
-              "body": "{\"first_name\":\"Harness\",\"last_name\":\"EditClient\",\"user_id\":null,\"email\":null,\"phone\":null,\"date_of_birth\":\"1990-02-14\",\"gender_id\":2,\"preferred_comm_language\":null,\"household_size\":3}",
+              "body": "{\"first_name\":\"Harness\",\"last_name\":\"EditClient\",\"user_id\":null,\"email\":null,\"phone\":null,\"date_of_birth\":\"1990-02-14\",\"gender_id\":5,\"preferred_comm_language\":null,\"household_size\":3}",
               "url": "/clients?id=eq.<clients:5>"
             }
           ]
@@ -1775,13 +1775,13 @@
             "outcome_notes": "Client reached; intake scheduled.",
             "partner_id": "<partners:5>",
             "referral_date": "2031-05-05",
-            "referral_type_id": 7
+            "referral_type_id": 10
           },
           "status": "2xx",
           "n": 1,
           "raw": [
             {
-              "body": "{\"partner_id\":\"<partners:5>\",\"referral_type_id\":7,\"referral_date\":\"2031-05-05\",\"outcome_notes\":\"Client reached; intake scheduled.\",\"completed_date\":null}",
+              "body": "{\"partner_id\":\"<partners:5>\",\"referral_type_id\":10,\"referral_date\":\"2031-05-05\",\"outcome_notes\":\"Client reached; intake scheduled.\",\"completed_date\":null}",
               "url": "/referrals?id=eq.<referrals:4>"
             }
           ]
