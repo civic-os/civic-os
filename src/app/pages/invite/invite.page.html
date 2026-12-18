@@ -5,10 +5,7 @@
     @switch (state()) {
       @case ('signed_out') {
         <p class="mb-4">{{ 'invite.intro' | translate }}</p>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-primary" (click)="signIn()">{{ 'invite.sign_in' | translate }}</button>
-          <button type="button" class="btn btn-outline" (click)="register()">{{ 'invite.register' | translate }}</button>
-        </div>
+        <button type="button" class="btn btn-primary" (click)="signIn()">{{ 'invite.continue' | translate }}</button>
       }
       @case ('working') {
         <p class="flex items-center gap-2">

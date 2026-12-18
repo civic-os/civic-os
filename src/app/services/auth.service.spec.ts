@@ -48,7 +48,6 @@ describe('AuthService', () => {
         mockKeycloak = {
             login: vi.fn().mockName("Keycloak.login"),
             logout: vi.fn().mockName("Keycloak.logout"),
-            register: vi.fn().mockName("Keycloak.register"),
             updateToken: vi.fn().mockName("Keycloak.updateToken"),
             tokenParsed: { sub: 'user-123', realm_access: { roles: ['user', 'admin'] } }
         };
@@ -132,13 +131,6 @@ describe('AuthService', () => {
             keycloakEventSignal.set({ type: KeycloakEventType.AuthLogout, args: undefined });
             TestBed.flushEffects();
             expect(service.userRefreshed()).toBe(false);
-        });
-    });
-
-    describe('register (v0.96.0)', () => {
-        it('opens Keycloak registration returning to the given page', () => {
-            service.register('http://localhost/invite/abc');
-            expect(mockKeycloak.register).toHaveBeenCalledWith({ redirectUri: 'http://localhost/invite/abc' });
         });
     });
 

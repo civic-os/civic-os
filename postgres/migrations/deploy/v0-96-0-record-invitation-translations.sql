@@ -3,7 +3,7 @@
 --
 -- Translations for v0.96.0 in the six core locales (en, es, fr, de, ar, ps):
 --   ui               record_invitations.result.* (11 keys, the outcome messages of the invite
---                    and provision actions) and invite.* (17 keys, the invitation landing page)
+--                    and provision actions) and invite.* (16 keys, the invitation landing page)
 --   instance_config  record_invite_ttl_days.display_name and .description (non-English; English comes from the row)
 -- The English ui rows match src/app/i18n/en.translations.ts, so they appear with their
 -- defaults at /admin/translations.
@@ -83,24 +83,18 @@ INSERT INTO metadata.translations (source_type, source_key, locale, translated_t
 ('ui', 'invite.title', 'de', 'Ihre Einladung'),
 ('ui', 'invite.title', 'ar', 'دعوتك'),
 ('ui', 'invite.title', 'ps', 'ستاسو بلنه'),
-('ui', 'invite.intro', 'en', 'Sign in or create an account to accept this invitation.'),
-('ui', 'invite.intro', 'es', 'Inicie sesión o cree una cuenta para aceptar esta invitación.'),
-('ui', 'invite.intro', 'fr', 'Connectez-vous ou créez un compte pour accepter cette invitation.'),
-('ui', 'invite.intro', 'de', 'Melden Sie sich an oder erstellen Sie ein Konto, um diese Einladung anzunehmen.'),
-('ui', 'invite.intro', 'ar', 'سجّل الدخول أو أنشئ حسابًا لقبول هذه الدعوة.'),
-('ui', 'invite.intro', 'ps', 'د دې بلنې منلو لپاره ننوځئ یا حساب جوړ کړئ.'),
-('ui', 'invite.sign_in', 'en', 'Sign in'),
-('ui', 'invite.sign_in', 'es', 'Iniciar sesión'),
-('ui', 'invite.sign_in', 'fr', 'Se connecter'),
-('ui', 'invite.sign_in', 'de', 'Anmelden'),
-('ui', 'invite.sign_in', 'ar', 'تسجيل الدخول'),
-('ui', 'invite.sign_in', 'ps', 'ننوتل'),
-('ui', 'invite.register', 'en', 'Create an account'),
-('ui', 'invite.register', 'es', 'Crear una cuenta'),
-('ui', 'invite.register', 'fr', 'Créer un compte'),
-('ui', 'invite.register', 'de', 'Konto erstellen'),
-('ui', 'invite.register', 'ar', 'إنشاء حساب'),
-('ui', 'invite.register', 'ps', 'حساب جوړول'),
+('ui', 'invite.intro', 'en', 'To accept this invitation, continue to the sign-in page. You can use an account you already have, such as Google or Microsoft where shown, or create a new one.'),
+('ui', 'invite.intro', 'es', 'Para aceptar esta invitación, continúe a la página de inicio de sesión. Puede usar una cuenta que ya tenga, como Google o Microsoft si aparecen, o crear una nueva.'),
+('ui', 'invite.intro', 'fr', 'Pour accepter cette invitation, continuez vers la page de connexion. Vous pouvez utiliser un compte que vous avez déjà, comme Google ou Microsoft s''ils sont proposés, ou en créer un nouveau.'),
+('ui', 'invite.intro', 'de', 'Um diese Einladung anzunehmen, fahren Sie mit der Anmeldeseite fort. Sie können ein vorhandenes Konto verwenden, etwa Google oder Microsoft, sofern angeboten, oder ein neues erstellen.'),
+('ui', 'invite.intro', 'ar', 'لقبول هذه الدعوة، تابع إلى صفحة تسجيل الدخول. يمكنك استخدام حساب لديك بالفعل، مثل Google أو Microsoft إن ظهرا، أو إنشاء حساب جديد.'),
+('ui', 'invite.intro', 'ps', 'د دې بلنې منلو لپاره، د ننوتلو پاڼې ته دوام ورکړئ. تاسو کولی شئ هغه حساب وکاروئ چې دمخه یې لرئ، لکه Google یا Microsoft که ښودل شوي وي، یا نوی جوړ کړئ.'),
+('ui', 'invite.continue', 'en', 'Continue'),
+('ui', 'invite.continue', 'es', 'Continuar'),
+('ui', 'invite.continue', 'fr', 'Continuer'),
+('ui', 'invite.continue', 'de', 'Weiter'),
+('ui', 'invite.continue', 'ar', 'متابعة'),
+('ui', 'invite.continue', 'ps', 'دوام ورکړئ'),
 ('ui', 'invite.working', 'en', 'Accepting your invitation…'),
 ('ui', 'invite.working', 'es', 'Aceptando su invitación…'),
 ('ui', 'invite.working', 'fr', 'Acceptation de votre invitation…'),

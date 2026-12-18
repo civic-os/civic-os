@@ -362,11 +362,6 @@ export class AuthService {
     this.keycloak.login({ redirectUri });
   }
 
-  /** Open Keycloak's registration page, returning to `redirectUri` once the account exists. */
-  register(redirectUri: string): void {
-    this.keycloak.register({ redirectUri });
-  }
-
   logout() {
     // Clear impersonation state synchronously BEFORE redirect
     // The AuthLogout event won't fire in time since keycloak.logout() redirects immediately
