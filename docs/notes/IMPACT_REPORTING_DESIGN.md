@@ -1,6 +1,6 @@
 # Impact Reporting Design
 
-**Status**: Directional design. The dimensions and module registries (v0.85.0) and the `Dimension` property type (v0.86.0) are built, in issue #135; fill exemptions and `dimension_ancestors()` (v0.94.0, issues #228 and #229) are built. *Amended 2026-12-18:* core report helpers and a keyed report registry replace the measure engine (issue #298, replacing #235); they, the report packs and the rest are not scheduled.
+**Status**: Directional design. The dimensions and module registries (v0.85.0) and the `Dimension` property type (v0.86.0) are built, in issue #135; fill exemptions and `dimension_ancestors()` (v0.94.0, issues #228 and #229) are built. *Amended 2026-12-18:* core report helpers and a keyed report registry replace the measure engine (issue #298, replacing #235); the helpers, the registry and the stat card widget that reads it (issue #279) are built in v0.99.0 (Build amendments, 2026-12-18); report packs and the rest are not scheduled.
 **Date**: 2026-11-02
 **Audience**: Civic OS contributors building the Woven module line; integrators who will install report packs.
 
@@ -306,6 +306,21 @@ Three tables, all written only through the registration function:
 - *Report definitions* (phase 2) reference `(report_key, measure_key)` pairs instead of `measure_keys`. Their own key becomes `definition_key`, so `report_key` names one thing only.
 - *Outcomes* stay deferred (decision 4). An outcome measure is a report VIEW over the indicator tables when they exist.
 - *Money and Grants* totals for roles that cannot list the rows may be an owner report VIEW instead of a template-level totals table. Woven decides which.
+
+#### Build amendments (2026-12-18)
+
+*Issues #298 and #279, built in v0.99.0 (migrations `v0-99-0-report-helpers`, `v0-99-0-report-registry` and `v0-99-0-report-translations`).*
+
+- **`report_periods()` checks its range.** It raises `22023` for a NULL argument, `p_from` after `p_to`, a span over 100 years or an unknown kind, and returns every bucket that intersects `[p_from, p_to]`, so the bucket holding `p_from` comes back even when `p_from` falls inside it. `year` and `fiscal_year` are separate kinds even when the fiscal year starts in January, so a card's period name follows the kind it asked for.
+- **`report_cell_suppressed()` never suppresses 0 or NULL.** An empty cell names nobody, and suppressing zeros would hide that a program served no one. `fiscal_year_start_month` and `report_min_cell_size` are not public keys; the `instance_config` update trigger checks both ranges.
+- **Every grain column must be accounted for.** Registration refuses (`22023`) a grain column that is not the period column, the bucket kind column, an axis column or an axis's `all_values_column`. The stat card pins every grain column but the period column, so a grain column the registry could not pin would return several rows per bucket and the card would show one at random.
+- **A suppressed column must be boolean**, and so must an `all_values_column`; registration checks the VIEW's column types, not only their names. Unknown fields at any level are refused, so a misspelled `all_value_column` fails at install instead of being dropped.
+- **One read per card, not two.** The design read the shown bucket and, with a comparison, the compared one. The card asks `rpc/report_periods` for three years of buckets of its kind, then reads the VIEW once with `period_column=in.(…)` over all of them, and core picks the cells. This also makes `last_complete` exact: the newest bucket that ended by today and has a row.
+- **Core owns the card's rules.** `planStatCard()`, `statCardWindow()`, `statCardQuery()`, `pickStatCardCells()` and `compareStatCardCells()` in `packages/core/src/reports/`, and `formatReportValue()` / `formatReportChange()` for the measure formats, so the MCP server or another client shows the same number. A `money` measure whose `unit_label` is an ISO 4217 code is shown in that currency; the registry holds no currency of its own.
+- **The registry is readable by everyone, including anonymous callers**, because a public dashboard's card reads it before the report. It holds labels and column names, nothing about the data; the report VIEW's own RLS still decides what each caller counts.
+- **A `reports_version` singleton, not `MAX(updated_at)`**, feeds the `reports` row of `schema_cache_versions`: unregistering deletes rows, which a maximum cannot see. Label translations move the `translations` row as before, and the app drops its report cache on either row.
+- **Not built in phase 1:** the chart widget's `report` key, the card's link to a filtered List page (a report row has no List page, and mapping a bucket and pins back to an entity's filters is not designed), and threshold colors on the value. Only the change badge is colored, by `trend`.
+- **Example.** The neighborhood-hub example registers `tool_borrowers` (`init-scripts/50_neh_lending_report.sql`): distinct borrowers (non-additive, suppressed below 5) and served reservations (additive) by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`, with an all-categories row, and a four-card "NEH Lending Impact" dashboard.
 
 ### Measure registry
 

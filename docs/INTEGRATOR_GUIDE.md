@@ -657,7 +657,7 @@ Pre-populated types:
 - `calendar` - Interactive calendar for time_slot entities (Phase 2, ✅ implemented)
 - `dashboard_navigation` - Sequential prev/next navigation for storymaps (Phase 2, ✅ implemented). Optional `size` (`xs` default, `sm`, `md`, `lg`) sizes every button and chip together (v0.77.1+)
 - `nav_buttons` - Flexible navigation buttons with icons and styles (Phase 2, ✅ implemented)
-- `stat_card` - Single metric display with sparklines (Phase 5, planned)
+- `stat_card` - One number from a registered report, with its unit, period and a comparison badge (v0.99.0, ✅ implemented). See Reports under Scripting Instance Changes and `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig)
 - `query_result` - Results from database views or RPCs (Phase 5, planned)
 
 **`metadata.dashboard_widgets`** - Widget configurations using hybrid storage pattern
@@ -5800,6 +5800,78 @@ Working examples: `examples/staff-portal/init-scripts/21_sites_dimension.sql` re
 
 Design: `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md` and `docs/notes/IMPACT_REPORTING_DESIGN.md` (Dimensions, Build amendments).
 
+#### Reports (v0.99.0+)
+
+A report is a VIEW you write in `public`, registered under a stable key so dashboards can name it without knowing its name or columns. Core generates no report SQL: it supplies helpers for the parts that are easy to get wrong, and a registry that maps keys to the VIEW that is current. A report pack or an integrator script creates the VIEW and registers it on every deploy, like a dimension. Design: `docs/notes/IMPACT_REPORTING_DESIGN.md` (Amendment 2026-12-18 and its Build amendments).
+
+**Helpers.** All three run with the caller's rights and are callable by every API role.
+
+| Function | Returns | Use |
+|---|---|---|
+| `report_periods(p_bucket_kind, p_from, p_to)` | `bucket_kind`, `bucket_start`, `bucket_end` | The `month`, `quarter`, `year` or `fiscal_year` buckets that intersect `[p_from, p_to]`, half-open. Join a dated row with `date >= bucket_start AND date < bucket_end`; a range with `daterange(start, end, '[]') && daterange(bucket_start, bucket_end)`; "active at period end" with `start < bucket_end AND (end IS NULL OR end >= bucket_end)`. |
+| `dimension_closure(p_dimension_key)` | `descendant_id`, `ancestor_id`, `depth` | Every value of a registered dimension paired with itself (depth 0) and each ancestor. Join a fact's dimension column to `descendant_id` and group by `ancestor_id`: `COUNT(DISTINCT person_id)` is then unduplicated at every level. Retired values are included; a parent hidden by RLS cuts the path. |
+| `report_cell_suppressed(p_cell_size)` | boolean | True when a count of people is above 0 and below `report_min_cell_size`. Return such a cell as `NULL` with a boolean flag column, and keep the row. |
+
+Two integrator config keys in the `reporting` group, both private (`/admin/config` or `set_instance_config()`): `fiscal_year_start_month` (1 to 12, default 1) and `report_min_cell_size` (default 5). `report_periods()` raises `22023` for a NULL argument, `p_from` after `p_to`, a span over 100 years or an unknown kind; `dimension_closure()` raises `22023` for an unregistered key.
+
+**Shaping the VIEW.** The stat card reads one row per bucket, so:
+- Give each row a bucket kind column (`bucket_kind`) and a period column (`bucket_start`), and union the kinds you offer.
+- For each breakdown axis, one column with the value and, when you include an all-values row, a boolean column that is true on it. Use the marker rather than a `NULL` axis value: on a fill-exempt dimension `NULL` means Unassigned.
+- Every column that makes a row unique must be the period column, the bucket kind column, an axis column or an axis's all-values column; registration refuses any other (`grain_columns`).
+- Emit a row for every bucket you cover, with 0 where nothing happened, or the card shows "No data yet" instead of 0.
+- Counts of distinct people cannot be summed, so count each total in the VIEW (a separate all-values `SELECT`, or `GROUPING SETS`) rather than adding category rows.
+- `WITH (security_invoker = true)`, repeated on every `CREATE OR REPLACE`, so RLS on the base tables decides what each caller counts. A VIEW that must count rows its viewers cannot list (Money and Grants totals) runs as its owner instead: registration records it as `runs_as = 'owner'`, takes a `runs_as_reason`, and the instance's `view-security-allowlist.txt` still needs a line for it, or the nightly view guard fails.
+- `GRANT SELECT` on the VIEW to the roles whose dashboards show it.
+
+**Registering.** `register_report_view(p_report jsonb)` replaces the report's stored rows each time it runs. It requires an admin JWT or the deployment role (it creates no DDL).
+
+```sql
+SELECT public.register_report_view($j${
+  "report_key": "people_served",
+  "view_name": "report_people_served",
+  "display_name": "People served",
+  "grain_columns": ["bucket_kind", "bucket_start", "program_id", "all_programs"],
+  "period_column": "bucket_start",
+  "bucket_kind_column": "bucket_kind",
+  "default_bucket_kind": "quarter",
+  "default_comparison": "prior_year",
+  "measures": [
+    {"measure_key": "people", "column_name": "people", "display_name": "People served",
+     "additivity": "non_additive", "suppressed_column": "people_suppressed",
+     "trend": "up_is_good", "unit_label": "people"}
+  ],
+  "axes": [
+    {"axis_key": "program", "column_name": "program_id", "display_name": "Program",
+     "dimension_key": "program", "all_values_column": "all_programs"}
+  ]
+}$j$::jsonb);
+```
+
+| Field | Values (default) |
+|---|---|
+| report, measure and axis keys | lowercase letters, digits and `_`, starting with a letter |
+| `default_measure_key` | a measure key (the first measure) |
+| `sort_order` | report `0`; measures and axes `10`, `20`, … in the order given |
+| `default_bucket_kind` | `month`, `quarter`, `year`, `fiscal_year` (required) |
+| `default_period` | `current`, `previous`, `last_complete` (`current`) |
+| `default_comparison` | `none`, `prior_period`, `prior_year` (`none`) |
+| measure `format` | `number`, `money`, `percent`, `hours` (`number`); for `money`, an ISO 4217 `unit_label` such as `USD` shows the currency |
+| measure `additivity` | `additive` (sums across axes and periods), `snapshot` (across axes only), `non_additive` (never) — required |
+| measure `trend` | `up_is_good`, `down_is_good`, `neutral` (`neutral`) |
+| measure `suppressed_column`, `cell_size_column` | a boolean flag column; the count column a suppression was decided on |
+| axis `rollup` | `includes_descendants`, `leaf` (`includes_descendants` with a `dimension_key`, else `leaf`) |
+| axis `default_pin` | the value a card pins when its config does not (`NULL`: the all-values row) |
+| axis `is_demographic`, `dimension_key` | flags a demographic breakdown; names a registered dimension |
+| `pack_key`, `description`, `runs_as_reason` | optional |
+
+Registration refuses (`22023`) an unknown field at any level, a VIEW `public` does not have, a column the VIEW lacks, a flag column that is not boolean, an unregistered `dimension_key` and a grain column it cannot pin; `42501` without an admin JWT or the deployment role. A re-registration that drops a measure or axis key a stat card still names succeeds and raises a `NOTICE` naming the dashboard and widget; `unregister_report_view(p_report_key)` does the same for every card naming the report, and leaves the VIEW alone.
+
+**Reading.** `public.schema_report_views` (every role, anonymous included: a public dashboard reads it first) returns one row per report with its measures and axes as JSON arrays and labels translated through `metadata.t()` (source types `report_view`, `report_view_measure` and `report_view_axis`, under Reports at `/admin/translations`). `missing_columns` names registered columns the VIEW no longer has, after a VIEW changed outside registration; clients treat those measures and axes as missing until you re-register. Every registration moves the `reports` row of `schema_cache_versions`, so open browsers pick it up on their next navigation.
+
+**Showing it.** A `stat_card` widget names the report key, and optionally a measure, bucket kind, period, comparison, axis pins and a label; see `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig).
+
+Working example: `examples/neighborhood-hub/init-scripts/50_neh_lending_report.sql` builds `report_tool_borrowers` (distinct borrowers and served reservations by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`), registers it as `tool_borrowers`, and adds the four-card "NEH Lending Impact" dashboard.
+
 ### Parent-Cycle Guard (v0.85.0+)
 
 Nothing in a self-referencing foreign key stops row A from being B's parent while B is A's. The `tree_parent_guard` trigger refuses any insert or update that would place a row under itself or one of its own descendants, with SQLSTATE `23514` and constraint name `tree_parent_cycle`. Users see the translated message "A record cannot be placed under itself or one of its own descendants. Choose a different parent."
@@ -6940,7 +7012,7 @@ Dashboard content is served via RPC functions (not VIEWs), so Phase 3 modifies `
 | `dashboard` | `dashboard.{id}.widget.{widget_id}.title` | `dashboard.1.widget.3.title` |
 | `widget_config` | `dashboard.{id}.widget.{widget_id}.{path}` | `dashboard.1.widget.5.content` |
 
-**Widget config JSONB translation**: Only four widget types have translatable text in config — `markdown` (content), `nav_buttons` (header, description, buttons[].text), `dashboard_navigation` (backward.text, forward.text, chips[].text), and `filtered_list` (emptyMessage, v0.80.2). Other widget types pass through unchanged. The `metadata.translate_widget_config()` helper handles this automatically. Each of these paths is also listed by `get_translation_defaults()`, so it shows at `/admin/translations` with its English default (the `emptyMessage` since v0.81.3). A value that is not a string, such as a JSON `null`, is neither translated nor listed.
+**Widget config JSONB translation**: Only five widget types have translatable text in config — `markdown` (content), `nav_buttons` (header, description, buttons[].text), `dashboard_navigation` (backward.text, forward.text, chips[].text), `filtered_list` (emptyMessage, v0.80.2) and `stat_card` (label, v0.99.0). Other widget types pass through unchanged. The `metadata.translate_widget_config()` helper handles this automatically. Each of these paths is also listed by `get_translation_defaults()`, so it shows at `/admin/translations` with its English default (the `emptyMessage` since v0.81.3). A value that is not a string, such as a JSON `null`, is neither translated nor listed.
 
 **Adding dashboard translations:**
 ```sql
