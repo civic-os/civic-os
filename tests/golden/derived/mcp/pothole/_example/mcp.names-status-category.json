@@ -1,5 +1,11 @@
 {
-  "categories": {},
+  "categories": {
+    "file_deleted_reason": {
+      "1 Deleted": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
+      "2 No longer used": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
+      "3 Retention period ended": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"}
+    }
+  },
   "statuses": {
     "guided_form": {
       "2 Draft": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byStatusKey": "2", "byUpperDisplayName": "2", "statusKey": "draft"},

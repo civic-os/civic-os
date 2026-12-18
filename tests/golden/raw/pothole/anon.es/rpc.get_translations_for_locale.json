@@ -1,5 +1,35 @@
 [
   {
+    "source_key": "file_deleted_reason.deleted.description",
+    "source_type": "category",
+    "translated_text": "Eliminado por su propietario o por un administrador. Su contenido se quitó de inmediato."
+  },
+  {
+    "source_key": "file_deleted_reason.deleted.display_name",
+    "source_type": "category",
+    "translated_text": "Eliminado"
+  },
+  {
+    "source_key": "file_deleted_reason.retention.description",
+    "source_type": "category",
+    "translated_text": "Quitado según una política de conservación de registros. Su contenido se quita tras un período de gracia."
+  },
+  {
+    "source_key": "file_deleted_reason.retention.display_name",
+    "source_type": "category",
+    "translated_text": "Fin del período de conservación"
+  },
+  {
+    "source_key": "file_deleted_reason.unreferenced.description",
+    "source_type": "category",
+    "translated_text": "Se reemplazó o se quitó de su registro, o se eliminó su registro. Su contenido se quita tras un período de gracia, y el archivo se restaura si un registro vuelve a usarlo antes."
+  },
+  {
+    "source_key": "file_deleted_reason.unreferenced.display_name",
+    "source_type": "category",
+    "translated_text": "Ya no se usa"
+  },
+  {
     "source_key": "dimension_row_delete",
     "source_type": "constraint_message",
     "translated_text": "Este registro se usa en los informes y no se puede eliminar. Márquelo como inactivo."
@@ -698,6 +728,11 @@
     "source_key": "a11y.delete_category_group",
     "source_type": "ui",
     "translated_text": "Eliminar grupo de categorías"
+  },
+  {
+    "source_key": "a11y.delete_file",
+    "source_type": "ui",
+    "translated_text": "Eliminar {{name}}"
   },
   {
     "source_key": "a11y.delete_recurring_series",
@@ -2780,9 +2815,69 @@
     "translated_text": "Error de validación"
   },
   {
+    "source_key": "file.delete_confirm",
+    "source_type": "ui",
+    "translated_text": "¿Eliminar {{name}}? Se quitan su copia almacenada y sus vistas previas. Los registros que lo usan lo mostrarán como eliminado."
+  },
+  {
+    "source_key": "file.delete_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudo eliminar el archivo."
+  },
+  {
+    "source_key": "file.delete_forbidden",
+    "source_type": "ui",
+    "translated_text": "Solo la persona que subió este archivo o un administrador puede eliminarlo."
+  },
+  {
+    "source_key": "file.delete_title",
+    "source_type": "ui",
+    "translated_text": "Eliminar archivo"
+  },
+  {
+    "source_key": "file.deleted",
+    "source_type": "ui",
+    "translated_text": "Eliminado"
+  },
+  {
+    "source_key": "file.deleted_on",
+    "source_type": "ui",
+    "translated_text": "Eliminado el {{date}}"
+  },
+  {
     "source_key": "file.download",
     "source_type": "ui",
     "translated_text": "Descargar"
+  },
+  {
+    "source_key": "file.filter_reason",
+    "source_type": "ui",
+    "translated_text": "Motivo de eliminación"
+  },
+  {
+    "source_key": "file.filter_reason_any",
+    "source_type": "ui",
+    "translated_text": "Cualquier motivo"
+  },
+  {
+    "source_key": "file.filter_status",
+    "source_type": "ui",
+    "translated_text": "Estado"
+  },
+  {
+    "source_key": "file.filter_status_active",
+    "source_type": "ui",
+    "translated_text": "Activos"
+  },
+  {
+    "source_key": "file.filter_status_all",
+    "source_type": "ui",
+    "translated_text": "Todos los archivos"
+  },
+  {
+    "source_key": "file.filter_status_deleted",
+    "source_type": "ui",
+    "translated_text": "Eliminados"
   },
   {
     "source_key": "file.max_size",

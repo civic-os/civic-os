@@ -370,12 +370,14 @@
   "variants": {
     "anon": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "organization_type"
       ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.organization_type.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
@@ -408,6 +410,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.organization_type": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
@@ -435,12 +438,14 @@
     },
     "testadmin": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "organization_type"
       ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.organization_type.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
@@ -474,6 +479,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.organization_type": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
@@ -501,12 +507,14 @@
     },
     "testeditor": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "organization_type"
       ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.organization_type.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
@@ -540,6 +548,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.organization_type": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
@@ -567,12 +576,14 @@
     },
     "testmanager": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "organization_type"
       ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.organization_type.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
@@ -606,6 +617,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.organization_type": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
@@ -633,12 +645,14 @@
     },
     "testuser": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "organization_type"
       ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.organization_type.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
@@ -672,6 +686,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.organization_type": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,

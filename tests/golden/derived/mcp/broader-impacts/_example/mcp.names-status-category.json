@@ -1,11 +1,16 @@
 {
   "categories": {
+    "file_deleted_reason": {
+      "1 Deleted": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
+      "2 No longer used": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
+      "3 Retention period ended": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"}
+    },
     "organization_type": {
-      "1 Academic": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
-      "2 Non-Profit": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
-      "3 Government": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"},
-      "4 Corporate": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
-      "5 Foundation": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"}
+      "4 Academic": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
+      "5 Non-Profit": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"},
+      "6 Government": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"},
+      "7 Corporate": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"},
+      "8 Foundation": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"}
     }
   },
   "statuses": {

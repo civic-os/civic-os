@@ -1,0 +1,26 @@
+[
+  {
+    "category_key": "deleted",
+    "color": "#6B7280",
+    "description": "Eliminado por su propietario o por un administrador. Su contenido se quitó de inmediato.",
+    "display_name": "Eliminado",
+    "id": 1,
+    "sort_order": 1
+  },
+  {
+    "category_key": "unreferenced",
+    "color": "#9CA3AF",
+    "description": "Se reemplazó o se quitó de su registro, o se eliminó su registro. Su contenido se quita tras un período de gracia, y el archivo se restaura si un registro vuelve a usarlo antes.",
+    "display_name": "Ya no se usa",
+    "id": 2,
+    "sort_order": 2
+  },
+  {
+    "category_key": "retention",
+    "color": "#7C3AED",
+    "description": "Quitado según una política de conservación de registros. Su contenido se quita tras un período de gracia.",
+    "display_name": "Fin del período de conservación",
+    "id": 3,
+    "sort_order": 3
+  }
+]

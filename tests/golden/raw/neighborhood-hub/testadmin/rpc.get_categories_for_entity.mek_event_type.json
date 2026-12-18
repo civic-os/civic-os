@@ -4,7 +4,7 @@
     "color": "#22c55e",
     "description": null,
     "display_name": "Block Party",
-    "id": 30,
+    "id": 33,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#3b82f6",
     "description": null,
     "display_name": "Community Fair",
-    "id": 31,
+    "id": 34,
     "sort_order": 2
   },
   {
@@ -20,7 +20,7 @@
     "color": "#f59e0b",
     "description": null,
     "display_name": "Fundraiser",
-    "id": 32,
+    "id": 35,
     "sort_order": 3
   },
   {
@@ -28,7 +28,7 @@
     "color": "#8b5cf6",
     "description": null,
     "display_name": "Birthday Party",
-    "id": 33,
+    "id": 36,
     "sort_order": 4
   },
   {
@@ -36,7 +36,7 @@
     "color": "#6b7280",
     "description": null,
     "display_name": "Memorial",
-    "id": 34,
+    "id": 37,
     "sort_order": 5
   },
   {
@@ -44,7 +44,7 @@
     "color": "#94a3b8",
     "description": null,
     "display_name": "Other",
-    "id": 35,
+    "id": 38,
     "sort_order": 6
   }
 ]

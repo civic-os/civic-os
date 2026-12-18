@@ -20,7 +20,7 @@
         "field": "group_type",
         "id": 2,
         "operator": "eq",
-        "value": "23"
+        "value": "26"
       }
     ],
     "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",

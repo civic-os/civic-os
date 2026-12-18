@@ -370,6 +370,7 @@
   "variants": {
     "anon": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "task_priority",
         "time_entry"
       ],
@@ -377,6 +378,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.task_priority.json",
         "rpc.get_categories_for_entity.time_entry.json",
         "rpc.get_current_user_permissions.json",
@@ -425,6 +427,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.task_priority": 200,
         "rpc.get_categories_for_entity.time_entry": 200,
         "rpc.get_current_user_permissions": 200,
@@ -463,6 +466,7 @@
     },
     "testadmin": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "task_priority",
         "time_entry"
       ],
@@ -470,6 +474,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.task_priority.json",
         "rpc.get_categories_for_entity.time_entry.json",
         "rpc.get_current_user_permissions.json",
@@ -519,6 +524,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.task_priority": 200,
         "rpc.get_categories_for_entity.time_entry": 200,
         "rpc.get_current_user_permissions": 200,
@@ -557,6 +563,7 @@
     },
     "testeditor": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "task_priority",
         "time_entry"
       ],
@@ -564,6 +571,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.task_priority.json",
         "rpc.get_categories_for_entity.time_entry.json",
         "rpc.get_current_user_permissions.json",
@@ -613,6 +621,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.task_priority": 200,
         "rpc.get_categories_for_entity.time_entry": 200,
         "rpc.get_current_user_permissions": 200,
@@ -651,6 +660,7 @@
     },
     "testmanager": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "task_priority",
         "time_entry"
       ],
@@ -658,6 +668,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.task_priority.json",
         "rpc.get_categories_for_entity.time_entry.json",
         "rpc.get_current_user_permissions.json",
@@ -707,6 +718,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.task_priority": 200,
         "rpc.get_categories_for_entity.time_entry": 200,
         "rpc.get_current_user_permissions": 200,
@@ -745,6 +757,7 @@
     },
     "testuser": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "task_priority",
         "time_entry"
       ],
@@ -752,6 +765,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.task_priority.json",
         "rpc.get_categories_for_entity.time_entry.json",
         "rpc.get_current_user_permissions.json",
@@ -801,6 +815,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.task_priority": 200,
         "rpc.get_categories_for_entity.time_entry": 200,
         "rpc.get_current_user_permissions": 200,

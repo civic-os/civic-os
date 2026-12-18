@@ -20,7 +20,7 @@
       {
         "can_skip": false,
         "conditions": [
-          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"}
+          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"}
         ],
         "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",
         "display_name": "Event Details",
@@ -136,7 +136,7 @@
       {
         "can_skip": false,
         "conditions": [
-          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"}
+          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"}
         ],
         "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",
         "display_name": "Event Details",
@@ -252,7 +252,7 @@
       {
         "can_skip": false,
         "conditions": [
-          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"}
+          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"}
         ],
         "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",
         "display_name": "Event Details",
@@ -368,7 +368,7 @@
       {
         "can_skip": false,
         "conditions": [
-          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"}
+          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"}
         ],
         "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",
         "display_name": "Event Details",
@@ -484,7 +484,7 @@
       {
         "can_skip": false,
         "conditions": [
-          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"}
+          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"}
         ],
         "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",
         "display_name": "Event Details",
@@ -600,7 +600,7 @@
       {
         "can_skip": false,
         "conditions": [
-          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"}
+          {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"}
         ],
         "description": "Describe your event, scheduling needs, and any equipment or accessibility requirements.",
         "display_name": "Event Details",
@@ -700,17 +700,17 @@
   "lockedFields": ["group_type"],
   "perCondition": [
     {
-      "condition": {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "23"},
+      "condition": {"condition_type": "skip_if", "field": "group_type", "id": 2, "operator": "eq", "value": "26"},
       "results": {
         "<null parent>": false,
-        "{\"group_type\":\"23\"}": true,
-        "{\"group_type\":\"23_x\"}": false,
+        "{\"group_type\":\"26\"}": true,
+        "{\"group_type\":\"26_x\"}": false,
         "{\"group_type\":0}": false,
-        "{\"group_type\":23}": true,
+        "{\"group_type\":26}": true,
         "{\"group_type\":null}": false,
         "{\"group_type\":true}": false,
-        "{\"group_type\":{\"display_name\":\"N\",\"id\":23}}": true,
-        "{\"group_type\":{\"id\":\"23\"}}": true,
+        "{\"group_type\":{\"display_name\":\"N\",\"id\":26}}": true,
+        "{\"group_type\":{\"id\":\"26\"}}": true,
         "{\"group_type\":{\"id\":null}}": false,
         "{\"group_type\":{\"other\":1}}": false,
         "{}": false

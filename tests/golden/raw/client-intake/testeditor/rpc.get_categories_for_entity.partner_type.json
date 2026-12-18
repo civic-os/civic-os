@@ -4,7 +4,7 @@
     "color": "#3B82F6",
     "description": null,
     "display_name": "Organization",
-    "id": 5,
+    "id": 8,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#F59E0B",
     "description": null,
     "display_name": "Individual",
-    "id": 6,
+    "id": 9,
     "sort_order": 2
   }
 ]

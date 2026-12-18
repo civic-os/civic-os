@@ -131,6 +131,10 @@
   "example": "pothole",
   "maskValue": "__MASKED__",
   "maskedFields": {
+    "categories": [
+      "created_at",
+      "updated_at"
+    ],
     "schema_cache_versions": [
       "version"
     ],
@@ -172,6 +176,17 @@
       "tieKeys": [
         "table_name",
         "column_name",
+        "id"
+      ]
+    },
+    "rpc.get_categories_for_entity.<entity_type>": {
+      "note": "row order preserved as returned; order within runs tied on serverKeys is canonicalized and is not contract",
+      "orderSource": "server",
+      "serverKeys": [
+        "sort_order",
+        "display_name"
+      ],
+      "tieKeys": [
         "id"
       ]
     },
@@ -363,11 +378,14 @@
   "redactions": {},
   "variants": {
     "anon": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -402,6 +420,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -429,11 +448,14 @@
       }
     },
     "anon.es": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -469,6 +491,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -497,11 +520,14 @@
       }
     },
     "testadmin": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -537,6 +563,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -564,11 +591,14 @@
       }
     },
     "testadmin.es": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -605,6 +635,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -633,11 +664,14 @@
       }
     },
     "testeditor": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -673,6 +707,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -700,11 +735,14 @@
       }
     },
     "testeditor.es": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -741,6 +779,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -769,11 +808,14 @@
       }
     },
     "testmanager": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -809,6 +851,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -836,11 +879,14 @@
       }
     },
     "testmanager.es": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -877,6 +923,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -905,11 +952,14 @@
       }
     },
     "testuser": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -945,6 +995,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
@@ -972,11 +1023,14 @@
       }
     },
     "testuser.es": {
-      "categoryEntityTypes": [],
+      "categoryEntityTypes": [
+        "file_deleted_reason"
+      ],
       "files": [
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_current_user_permissions.json",
         "rpc.get_status_transitions_for_entity.guided_form.json",
         "rpc.get_status_transitions_for_entity.issue.json",
@@ -1013,6 +1067,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_current_user_permissions": 200,
         "rpc.get_status_transitions_for_entity.guided_form": 200,
         "rpc.get_status_transitions_for_entity.issue": 200,
