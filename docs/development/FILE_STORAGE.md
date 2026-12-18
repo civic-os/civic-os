@@ -37,10 +37,10 @@ if (column.udt_name === 'uuid' && column.join_table === 'files') {
 ## UI Behavior
 
 ### Display Mode
-`DisplayPropertyComponent` shows thumbnails (with loading/error states), opens lightbox for images, iframe viewer for PDFs
+`DisplayPropertyComponent` shows thumbnails (with loading/error states), opens lightbox for images, iframe viewer for PDFs. A deleted file (v0.97.0) shows its name with a "Deleted" chip and a help toggletip giving the reason and date (`FileDeletedChipComponent`).
 
 ### Edit Mode
-`EditPropertyComponent` provides file input with drag-drop, validates type/size, uploads immediately on selection, shows progress
+`EditPropertyComponent` provides file input with drag-drop, validates type/size, uploads immediately on selection, shows progress. A deleted file shows the chip and the field still accepts a new upload.
 
 ### Create Forms
 File properties are on Create forms (since v0.87.0). A file chosen there is uploaded before the record exists, staged under `{entity_type}/_new/`, and its id is saved with the record; the file reconcile job then moves it to the record's folder (v0.87.0).
@@ -193,8 +193,11 @@ Leave both empty for AWS S3: the worker then uses `https://s3.<region>.amazonaws
 
 ```bash
 FILE_RECONCILE_INTERVAL=5m   # Go duration between ticks; 0 disables the job
-FILE_ORPHAN_TTL=168h         # unreferenced staged files older than this are deleted (at least 1h)
+FILE_ORPHAN_TTL=168h         # unreferenced staged files older than this are deleted (at least 1h);
+                             # since v0.97.0 also the grace before the objects of automatically deleted files go
 ```
+
+`consolidated-worker file-reconcile` runs one tick with these settings (`FILE_RECONCILE_INTERVAL` does not apply), prints its counts and exits 1 when a step failed.
 
 **Bucket CORS**: Browsers upload straight to the store with a presigned PUT, so the bucket needs a CORS rule. MinIO allowed every origin by default; RustFS allows none until a rule is set. The `s3-init` service in each example compose file sets the rule (any origin; GET, PUT and HEAD; all headers; `ETag` exposed) together with a public-read policy limited to `static_assets/` (RustFS ignores object ACLs by design: its S3 compatibility matrix lists ACL authorization as intentionally unsupported, `PutObjectAcl` accepts canned headers without storing them, and `GetObjectAcl` always reports owner-only `FULL_CONTROL`, unchanged through 1.0.7. So in development the policy is what makes static assets public, and every other object is reachable only through signed URLs), using `curl --aws-sigv4` from the RustFS image, so no separate client image is needed. If you build your own compose file around RustFS, copy that service. Root credentials come from `S3_ROOT_USER` and `S3_ROOT_PASSWORD` (both default to `minioadmin`).
 
@@ -242,7 +245,7 @@ The services require the following S3 permissions:
 }
 ```
 
-`s3:PutObjectAcl` sets `public-read` on static assets and is what `privatize-acls` uses. `s3:DeleteObject` is new in v0.87.0: the file reconcile job deletes the staged copy after moving a file, and orphaned staged files. Without it those deletes fail (logged by the worker) and the objects stay in the bucket; claiming still works. `s3:ListBucket` lets the job find objects left under `{type}/_new/`.
+`s3:PutObjectAcl` sets `public-read` on static assets and is what `privatize-acls` uses. `s3:DeleteObject` is new in v0.87.0: the file reconcile job deletes the staged copy after moving a file, and orphaned staged files, and since v0.97.0 the objects of deleted files. Without it those deletes fail (logged by the worker) and the objects stay in the bucket; claiming still works. `s3:ListBucket` lets the job find objects left under `{type}/_new/`.
 
 **Security Best Practice**: Use IAM roles (EC2/ECS task roles) instead of access keys when possible.
 
@@ -362,9 +365,27 @@ A file attached on a Create page is uploaded before its record exists. It is sta
 
 A Create page left open longer than the TTL saves an id whose row is gone; the save fails with a foreign-key violation and the page says which field to upload again (`error.attachment_expired`).
 
-Deleting the objects of files that were already claimed, when their row or record is deleted, is not done yet (issue #165). Since v0.88.0 such objects are private, so they are unreadable once the row is gone (no row, no signed URL); before v0.88.0 they stayed readable at their public URL.
+Since v0.97.0 the tick also marks and purges claimed files that are no longer used; see Deleting Files below.
 
 The worker calls `metadata.unclaimed_file_references()`, `claim_file()`, `delete_orphaned_staged_files()`, `staged_file_states()` and `delete_stale_upload_requests()`; none is exposed through PostgREST. See `docs/notes/FILE_RECONCILE_DESIGN.md` for the design and its amendments.
+
+## Deleting Files (v0.97.0)
+
+A deleted file keeps its `metadata.files` row; the consolidated worker deletes its objects (the original and the thumbnails). `public.files` returns `deleted_at`, `deleted_reason_key`, `deleted_reason` and `deleted_reason_description` (translated) and `objects_purged_at`, and no URLs for a deleted file. Reasons are the `file_deleted_reason` category group.
+
+| How a file is deleted | Reason | Objects deleted |
+|---|---|---|
+| `delete_file_record(p_file_id)` (owner or admin; `/admin/files` Delete) | `deleted` | at the next tick |
+| Replaced or cleared on an Edit page, or its record deleted | `unreferenced` (the tick marks it) | after `FILE_ORPHAN_TTL`; restored if referenced again before then |
+| `metadata.delete_file(p_file_id, p_reason_key)` from integrator SQL | `retention` or an integrator's key | after `FILE_ORPHAN_TTL` |
+
+The tick marks a file `unreferenced` only when it is claimed, more than a day old, uploaded for a file or PhotoGallery column (`property_name`), and no foreign key to `metadata.files` holds it. Action-parameter uploads, static assets and files without a `property_name` are deleted only explicitly. `FILE_RECONCILE_INTERVAL=0` stops every automatic mark and purge.
+
+Undo: until the purge, clearing `deleted_at` and `deleted_reason_id` makes a file live again. After it, the row stays and its URLs stay NULL.
+
+### Retention Jobs
+
+A retention policy is a scheduled job that calls `metadata.delete_file(id, 'retention')` for the files the policy has expired. `delete_file()` is not exposed through PostgREST and is closed to `PUBLIC`, so call it from a `SECURITY DEFINER` function the scheduler runs; it raises `22023` for a missing, unknown or `unreferenced` reason and `P0002` for an unknown file, and returns `false` for a file already deleted. Keep the period in an `instance_config` key so operators set it at `/admin/config`. Example: `examples/client-intake/init-scripts/35_consent_evidence_retention.sql`. See `docs/INTEGRATOR_GUIDE.md` (Deleting Files and Retention Jobs) and `docs/notes/FILE_DELETE_DESIGN.md`.
 
 ## File Administration (v0.39.0)
 
@@ -372,7 +393,7 @@ Admin page at `/admin/files` provides centralized file browsing with two modes:
 - **All Files**: Direct query with file type, date range, and filename search filters
 - **Entity Files**: Two-phase query — filter entities → extract linked file UUIDs → query files by ID
 
-Requires `files:read` permission (admin role by default). Uses `property_name` column to track which entity property each file was uploaded through, hybrid RLS policy with `can_view_entity_record()`, and `get_file_storage_stats()` RPC for storage summary.
+Since v0.97.0 it shows deleted files with a "Deleted" chip, filters by status and deletion reason, and lets the uploader or an admin delete a file. Requires `files:read` permission (admin role by default). Uses `property_name` column to track which entity property each file was uploaded through, hybrid RLS policy with `can_view_entity_record()`, and `get_file_storage_stats()` RPC for storage summary.
 
 See `docs/notes/ADMIN_PAGE_PITFALLS.md` for architecture patterns and lessons learned.
 

@@ -2,7 +2,7 @@
 
 **Version**: Proposed for v0.42.0+
 **Status**: Design
-**Related**: Entity Notes soft delete (`v0-16-0`), Status terminal states (`v0-15-0`), User Provisioning (`v0-31-0`), Bulk Actions (future)
+**Related**: File soft delete (`v0-97-0`, built; see the Variant section), Entity Notes soft delete (`v0-16-0`), Status terminal states (`v0-15-0`), User Provisioning (`v0-31-0`), Bulk Actions (future)
 
 ## Overview
 
@@ -31,6 +31,7 @@ Civic OS currently performs hard deletes via `HTTP DELETE` to PostgREST. Once a 
 | **Entity Notes `deleted_at`** | Soft delete for notes specifically | `deleted_at` + VIEW filter | Single table (`metadata.entity_notes`) |
 | **Terminal Status (`is_terminal`)** | Workflow end state | Status flag, no RLS | Per-status-type, display only |
 | **Active/Inactive flags** | Business logic toggle | `active`/`is_active` BOOLEAN | Ad-hoc, per-application |
+| **File soft delete (v0.97.0)** | Remove a file's content, keep the record of it | `deleted_at` + reason category on `metadata.files`; the worker deletes the S3 objects | Framework-level, every file |
 
 This design **does not replace** the other patterns. Terminal statuses remain a workflow concept (a "Closed" issue is still visible, just done). Active/inactive flags remain application-specific business logic. This design elevates the entity_notes `deleted_at` pattern into a framework convention.
 
@@ -572,3 +573,13 @@ Notes attached to an archived record remain accessible. If a DELETE-permission u
 ### Recurring Series
 
 Archiving a series template vs. individual instances is a separate concern. The recurring series system already has scope-aware cancellation ("This only", "This and future", "All"). Soft delete on the parent entity (if it has `deleted_at`) follows the standard pattern — archive the entity, leave series/instances untouched.
+
+## Variant: File Soft Delete (v0.97.0)
+
+Files took the same convention for a different end, and it is built (issue #165). A deleted file keeps its `metadata.files` row with `deleted_at`, `deleted_by` and a reason from the `file_deleted_reason` category group (`deleted`, `unreferenced`, `retention`), and the consolidated worker then deletes the stored content: the original and the thumbnails. It differs from record archiving in three ways:
+
+- **The content goes, the record stays.** Archiving hides a row that keeps all its data; a deleted file keeps only its metadata (name, type, size, keys, who, when, why). The worker stamps `objects_purged_at` once the objects are gone, and nothing brings them back after that.
+- **Visible, not hidden.** Deleted files stay readable under the existing RLS, so a record that still references one shows a "Deleted" chip with the reason, rather than a broken or empty field. URLs are withheld instead (`public.files` returns NULL for them).
+- **Reversible only for a while.** An automatic delete (the reconcile sweep, a retention job) waits `FILE_ORPHAN_TTL` before the purge; within that window clearing `deleted_at` undoes it. An explicit delete purges at the next tick.
+
+The same shape fits any table whose rows point at external content (files, messages at a provider, documents in another system) where compliance asks for the content to be removed but the fact of it kept. See `docs/notes/FILE_DELETE_DESIGN.md`.
