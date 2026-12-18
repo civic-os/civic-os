@@ -1,0 +1,95 @@
+-- Revert civic_os:v0-100-0-entity-enabled-translations from pg
+--
+-- Copyright (C) 2023-2026 Civic OS, L3C
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+
+BEGIN;
+
+-- only rows still holding the text this migration inserted, so an admin's edits are kept
+DELETE FROM metadata.translations t
+USING (VALUES
+  ('ui', 'nav.entity_off', 'en', 'Off'),
+  ('ui', 'nav.entity_off', 'es', 'Desactivada'),
+  ('ui', 'nav.entity_off', 'fr', 'Désactivée'),
+  ('ui', 'nav.entity_off', 'de', 'Aus'),
+  ('ui', 'nav.entity_off', 'ar', 'معطّل'),
+  ('ui', 'nav.entity_off', 'ps', 'بند'),
+  ('ui', 'entity_management.enabled', 'en', 'Enabled'),
+  ('ui', 'entity_management.enabled', 'es', 'Activada'),
+  ('ui', 'entity_management.enabled', 'fr', 'Activée'),
+  ('ui', 'entity_management.enabled', 'de', 'Aktiviert'),
+  ('ui', 'entity_management.enabled', 'ar', 'مفعّل'),
+  ('ui', 'entity_management.enabled', 'ps', 'فعال'),
+  ('ui', 'entity_management.enabled_help', 'en', 'When off, only admins see and use this entity. Its records, and the automations that run on them, are kept.'),
+  ('ui', 'entity_management.enabled_help', 'es', 'Cuando está desactivada, solo los administradores ven y usan esta entidad. Sus registros, y las automatizaciones que se ejecutan sobre ellos, se conservan.'),
+  ('ui', 'entity_management.enabled_help', 'fr', 'Désactivée, cette entité n''est visible et utilisable que par les administrateurs. Ses enregistrements, et les automatisations qui s''y appliquent, sont conservés.'),
+  ('ui', 'entity_management.enabled_help', 'de', 'Wenn sie deaktiviert ist, sehen und nutzen nur Administratoren diese Entität. Ihre Datensätze und die Automatisierungen, die darauf laufen, bleiben erhalten.'),
+  ('ui', 'entity_management.enabled_help', 'ar', 'عند تعطيله، لا يرى هذا الكيان ولا يستخدمه إلا المسؤولون. تبقى سجلاته، والعمليات التلقائية التي تعمل عليها، محفوظة.'),
+  ('ui', 'entity_management.enabled_help', 'ps', 'کله چې بنده وي، یوازې مدیران دا اداره ویني او کاروي. د هغې ریکارډونه، او هغه اتوماتیک کارونه چې پرې چلېږي، ساتل کېږي.'),
+  ('ui', 'entity_management.turned_on', 'en', '{{name}} is turned on.'),
+  ('ui', 'entity_management.turned_on', 'es', '{{name}} está activada.'),
+  ('ui', 'entity_management.turned_on', 'fr', '{{name}} est activée.'),
+  ('ui', 'entity_management.turned_on', 'de', '{{name}} ist aktiviert.'),
+  ('ui', 'entity_management.turned_on', 'ar', 'تم تفعيل {{name}}.'),
+  ('ui', 'entity_management.turned_on', 'ps', '{{name}} فعاله شوه.'),
+  ('ui', 'entity_management.turned_off', 'en', '{{name}} is turned off. Only admins can see and use it.'),
+  ('ui', 'entity_management.turned_off', 'es', '{{name}} está desactivada. Solo los administradores pueden verla y usarla.'),
+  ('ui', 'entity_management.turned_off', 'fr', '{{name}} est désactivée. Seuls les administrateurs peuvent la voir et l''utiliser.'),
+  ('ui', 'entity_management.turned_off', 'de', '{{name}} ist deaktiviert. Nur Administratoren können sie sehen und nutzen.'),
+  ('ui', 'entity_management.turned_off', 'ar', 'تم تعطيل {{name}}. لا يستطيع رؤيته واستخدامه إلا المسؤولون.'),
+  ('ui', 'entity_management.turned_off', 'ps', '{{name}} بنده شوه. یوازې مدیران یې لیدلی او کارولی شي.'),
+  ('ui', 'entity_management.toggle_failed', 'en', '{{name}} could not be turned on or off.'),
+  ('ui', 'entity_management.toggle_failed', 'es', 'No se pudo activar ni desactivar {{name}}.'),
+  ('ui', 'entity_management.toggle_failed', 'fr', 'Impossible d''activer ou de désactiver {{name}}.'),
+  ('ui', 'entity_management.toggle_failed', 'de', '{{name}} konnte nicht aktiviert oder deaktiviert werden.'),
+  ('ui', 'entity_management.toggle_failed', 'ar', 'تعذّر تفعيل {{name}} أو تعطيله.'),
+  ('ui', 'entity_management.toggle_failed', 'ps', '{{name}} فعاله یا بنده نه شوه.'),
+  ('ui', 'entity_management.dimension_refused', 'en', '{{name}} is a dimension: records in other entities depend on its values, so it cannot be turned off.'),
+  ('ui', 'entity_management.dimension_refused', 'es', '{{name}} es una dimensión: los registros de otras entidades dependen de sus valores, por lo que no se puede desactivar.'),
+  ('ui', 'entity_management.dimension_refused', 'fr', '{{name}} est une dimension : des enregistrements d''autres entités dépendent de ses valeurs, elle ne peut donc pas être désactivée.'),
+  ('ui', 'entity_management.dimension_refused', 'de', '{{name}} ist eine Dimension: Datensätze anderer Entitäten hängen von ihren Werten ab, daher kann sie nicht deaktiviert werden.'),
+  ('ui', 'entity_management.dimension_refused', 'ar', '{{name}} بُعد: تعتمد سجلات كيانات أخرى على قيمه، لذا لا يمكن تعطيله.'),
+  ('ui', 'entity_management.dimension_refused', 'ps', '{{name}} یو بُعد دی: د نورو ادارو ریکارډونه د هغې په ارزښتونو پورې تړلي دي، نو بنده کېدای نه شي.'),
+  ('ui', 'entity_management.warning_required_reference', 'en', '{{table}}.{{column}} requires a record from this entity. Other users cannot choose one while it is off, so they cannot save those records.'),
+  ('ui', 'entity_management.warning_required_reference', 'es', '{{table}}.{{column}} requiere un registro de esta entidad. Los demás usuarios no pueden elegir uno mientras esté desactivada, así que no pueden guardar esos registros.'),
+  ('ui', 'entity_management.warning_required_reference', 'fr', '{{table}}.{{column}} exige un enregistrement de cette entité. Tant qu''elle est désactivée, les autres utilisateurs ne peuvent pas en choisir un et ne peuvent donc pas enregistrer ces enregistrements.'),
+  ('ui', 'entity_management.warning_required_reference', 'de', '{{table}}.{{column}} erfordert einen Datensatz dieser Entität. Solange sie deaktiviert ist, können andere Benutzer keinen auswählen und diese Datensätze daher nicht speichern.'),
+  ('ui', 'entity_management.warning_required_reference', 'ar', 'يتطلب {{table}}.{{column}} سجلًا من هذا الكيان. لا يستطيع المستخدمون الآخرون اختيار سجل ما دام معطّلًا، لذا لا يمكنهم حفظ تلك السجلات.'),
+  ('ui', 'entity_management.warning_required_reference', 'ps', '{{table}}.{{column}} د دې ادارې یو ریکارډ غواړي. تر څو چې بنده وي، نور کاروونکي یو هم نه شي ټاکلی، نو هغه ریکارډونه نه شي خوندي کولی.'),
+  ('ui', 'entity_management.warning_view_not_enforced', 'en', 'This entity is a view. Other users still reach its rows through it unless the view checks permissions.'),
+  ('ui', 'entity_management.warning_view_not_enforced', 'es', 'Esta entidad es una vista. Los demás usuarios siguen accediendo a sus filas a través de ella, salvo que la vista compruebe los permisos.'),
+  ('ui', 'entity_management.warning_view_not_enforced', 'fr', 'Cette entité est une vue. Les autres utilisateurs accèdent toujours à ses lignes par son intermédiaire, sauf si la vue vérifie les autorisations.'),
+  ('ui', 'entity_management.warning_view_not_enforced', 'de', 'Diese Entität ist eine Sicht. Andere Benutzer erreichen ihre Zeilen weiterhin darüber, sofern die Sicht keine Berechtigungen prüft.'),
+  ('ui', 'entity_management.warning_view_not_enforced', 'ar', 'هذا الكيان عرض (view). لا يزال المستخدمون الآخرون يصلون إلى صفوفه من خلاله ما لم يتحقق العرض من الصلاحيات.'),
+  ('ui', 'entity_management.warning_view_not_enforced', 'ps', 'دا اداره یو view دی. نور کاروونکي لا هم د هغې له لارې کرښو ته رسېږي، مګر دا چې view اجازې وڅېړي.'),
+  ('ui', 'entity_management.warning_no_row_security', 'en', 'This table has no row-level security, so other users still reach its rows through their table grants.'),
+  ('ui', 'entity_management.warning_no_row_security', 'es', 'Esta tabla no tiene seguridad a nivel de fila, así que los demás usuarios siguen accediendo a sus filas mediante sus permisos sobre la tabla.'),
+  ('ui', 'entity_management.warning_no_row_security', 'fr', 'Cette table n''a pas de sécurité au niveau des lignes : les autres utilisateurs accèdent donc toujours à ses lignes grâce à leurs droits sur la table.'),
+  ('ui', 'entity_management.warning_no_row_security', 'de', 'Diese Tabelle hat keine Sicherheit auf Zeilenebene, daher erreichen andere Benutzer ihre Zeilen weiterhin über ihre Tabellenrechte.'),
+  ('ui', 'entity_management.warning_no_row_security', 'ar', 'لا يحتوي هذا الجدول على أمان على مستوى الصفوف، لذا لا يزال المستخدمون الآخرون يصلون إلى صفوفه عبر صلاحياتهم على الجدول.'),
+  ('ui', 'entity_management.warning_no_row_security', 'ps', 'دا جدول د کرښې په کچه امنیت نه لري، نو نور کاروونکي لا هم د خپلو جدول اجازو له لارې د هغې کرښو ته رسېږي.'),
+  ('ui', 'entity_management.warning_no_permission_policy', 'en', 'No row-level security policy on this table checks permissions, so other users still reach its rows.'),
+  ('ui', 'entity_management.warning_no_permission_policy', 'es', 'Ninguna política de seguridad a nivel de fila de esta tabla comprueba los permisos, así que los demás usuarios siguen accediendo a sus filas.'),
+  ('ui', 'entity_management.warning_no_permission_policy', 'fr', 'Aucune politique de sécurité au niveau des lignes de cette table ne vérifie les autorisations : les autres utilisateurs accèdent donc toujours à ses lignes.'),
+  ('ui', 'entity_management.warning_no_permission_policy', 'de', 'Keine Richtlinie für Sicherheit auf Zeilenebene dieser Tabelle prüft Berechtigungen, daher erreichen andere Benutzer ihre Zeilen weiterhin.'),
+  ('ui', 'entity_management.warning_no_permission_policy', 'ar', 'لا توجد سياسة أمان على مستوى الصفوف في هذا الجدول تتحقق من الصلاحيات، لذا لا يزال المستخدمون الآخرون يصلون إلى صفوفه.'),
+  ('ui', 'entity_management.warning_no_permission_policy', 'ps', 'د دې جدول د کرښې په کچه امنیت هېڅ تګلاره اجازې نه څېړي، نو نور کاروونکي لا هم د هغې کرښو ته رسېږي.'),
+  ('ui', 'entity.unavailable_title', 'en', 'Not available'),
+  ('ui', 'entity.unavailable_title', 'es', 'No disponible'),
+  ('ui', 'entity.unavailable_title', 'fr', 'Non disponible'),
+  ('ui', 'entity.unavailable_title', 'de', 'Nicht verfügbar'),
+  ('ui', 'entity.unavailable_title', 'ar', 'غير متاح'),
+  ('ui', 'entity.unavailable_title', 'ps', 'شتون نه لري'),
+  ('ui', 'entity.unavailable_message', 'en', 'This page is not available. It may be turned off, renamed or removed, or you may not have access to it.'),
+  ('ui', 'entity.unavailable_message', 'es', 'Esta página no está disponible. Puede que esté desactivada, se haya renombrado o eliminado, o que no tenga acceso a ella.'),
+  ('ui', 'entity.unavailable_message', 'fr', 'Cette page n''est pas disponible. Elle a peut-être été désactivée, renommée ou supprimée, ou vous n''y avez pas accès.'),
+  ('ui', 'entity.unavailable_message', 'de', 'Diese Seite ist nicht verfügbar. Sie wurde möglicherweise deaktiviert, umbenannt oder entfernt, oder Sie haben keinen Zugriff darauf.'),
+  ('ui', 'entity.unavailable_message', 'ar', 'هذه الصفحة غير متاحة. ربما تم تعطيلها أو إعادة تسميتها أو إزالتها، أو ليس لديك صلاحية الوصول إليها.'),
+  ('ui', 'entity.unavailable_message', 'ps', 'دا مخ شتون نه لري. کېدای شي بند شوی، نوم یې بدل شوی یا لرې شوی وي، یا تاسو ورته لاسرسی ونه لرئ.')
+) AS v(source_type, source_key, locale, translated_text)
+WHERE t.source_type = v.source_type
+  AND t.source_key = v.source_key
+  AND t.locale = v.locale
+  AND t.translated_text = v.translated_text;
+
+COMMIT;

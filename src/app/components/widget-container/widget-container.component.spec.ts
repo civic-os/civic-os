@@ -16,12 +16,16 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, input, provideZonelessChangeDetection, ChangeDetectionStrategy } from '@angular/core';
+import { Component, input, provideZonelessChangeDetection, ChangeDetectionStrategy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { WidgetContainerComponent } from './widget-container.component';
 import { WidgetComponentRegistry } from '../../services/widget-component-registry.service';
 import { DashboardWidget } from '../../interfaces/dashboard';
 import { createMockWidget, MOCK_WIDGETS } from '../../testing';
+import { SchemaService } from '../../services/schema.service';
+import { AuthService } from '../../services/auth.service';
+import { provideTranslationTesting } from '../../testing/translation-testing';
+import type { SchemaEntityTable } from '../../interfaces/entity';
 
 // Mock widget component for testing
 @Component({
@@ -38,13 +42,18 @@ describe('WidgetContainerComponent', () => {
     let component: WidgetContainerComponent;
     let fixture: ComponentFixture<WidgetContainerComponent>;
     let registry: WidgetComponentRegistry;
+    const entityRows = signal<SchemaEntityTable[] | undefined>(undefined);
 
     beforeEach(async () => {
+        entityRows.set(undefined);
         await TestBed.configureTestingModule({
             imports: [WidgetContainerComponent, CommonModule],
             providers: [
                 provideZonelessChangeDetection(),
-                WidgetComponentRegistry
+                provideTranslationTesting(),
+                WidgetComponentRegistry,
+                { provide: SchemaService, useValue: { entityRows } },
+                { provide: AuthService, useValue: { authenticated: signal(true), login: vi.fn() } }
             ]
         }).compileComponents();
 
@@ -72,6 +81,48 @@ describe('WidgetContainerComponent', () => {
             fixture.detectChanges();
 
             expect(component.widget()).toEqual(mockWidget);
+        });
+    });
+
+    describe('entity missing from the schema (v0.100.0)', () => {
+        const calendar = () => createMockWidget({ widget_type: 'calendar', entity_key: 'reservations' });
+        const rows = (...names: string[]) => names.map(table_name => ({ table_name }) as SchemaEntityTable);
+
+        beforeEach(() => registry.register('calendar', TestWidgetComponent));
+
+        it('renders the widget while the schema is loading', () => {
+            fixture.componentRef.setInput('widget', calendar());
+            fixture.detectChanges();
+            expect(component.entityUnavailable()).toBe(false);
+            expect(fixture.nativeElement.querySelector('.test-widget')).not.toBeNull();
+        });
+
+        it('shows the not-available state instead of the widget when its entity is not in the schema', () => {
+            entityRows.set(rows('resources'));
+            fixture.componentRef.setInput('widget', calendar());
+            fixture.detectChanges();
+            const el = fixture.nativeElement as HTMLElement;
+            expect(el.querySelector('.test-widget')).toBeNull();
+            expect(el.querySelector('app-empty-state')?.textContent).toContain('Not available');
+        });
+
+        it('reads the entity from config.entityKey when entity_key is empty', () => {
+            entityRows.set(rows('resources'));
+            fixture.componentRef.setInput('widget', createMockWidget({ widget_type: 'calendar', entity_key: null, config: { entityKey: 'reservations' } }));
+            fixture.detectChanges();
+            expect(component.entityUnavailable()).toBe(true);
+        });
+
+        it('renders the widget when its entity is in the schema, and widgets without an entity always', () => {
+            entityRows.set(rows('reservations'));
+            fixture.componentRef.setInput('widget', calendar());
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.test-widget')).not.toBeNull();
+
+            registry.register('markdown', TestWidgetComponent);
+            fixture.componentRef.setInput('widget', MOCK_WIDGETS.markdown);
+            fixture.detectChanges();
+            expect(component.entityUnavailable()).toBe(false);
         });
     });
 

@@ -3,6 +3,10 @@
     <span class="material-symbols-outlined" aria-hidden="true">{{ entry.icon }}</span>
   }
   {{ entry.label }}
+  @if (entry.enabled === false) {
+    <!-- Only admins receive turned-off entities (v0.100.0) -->
+    <span appContrastText class="badge badge-warning badge-sm ms-1">{{ 'nav.entity_off' | translate }}</span>
+  }
 </ng-template>
 <ng-template #nodes let-list>
   @for (entry of list; track entry.key) {

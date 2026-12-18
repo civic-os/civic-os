@@ -68,7 +68,12 @@
                   <!-- Table Name (read-only) -->
                   <div>
                     <div class="label label-text text-xs">Table Name</div>
-                    <div class="font-mono text-sm font-semibold">{{ entity.table_name }}</div>
+                    <div class="font-mono text-sm font-semibold">
+                      {{ entity.table_name }}
+                      @if (!isEnabled(entity)) {
+                        <span appContrastText class="badge badge-warning badge-sm ms-1 font-sans">{{ 'nav.entity_off' | translate }}</span>
+                      }
+                    </div>
                   </div>
 
                   <!-- Display Name (editable) -->
@@ -96,6 +101,35 @@
                       [attr.aria-label]="'a11y.description_for' | translate:{ entity: entity.table_name }"
                       placeholder="Optional description" />
                   </div>
+                </div>
+
+                <!-- Enabled (v0.100.0): off takes the entity away from everyone but admins -->
+                <div class="border-t border-base-300 pt-4">
+                  <label class="label cursor-pointer justify-start gap-2 py-0">
+                    <input
+                      type="checkbox"
+                      class="toggle toggle-sm"
+                      [checked]="isEnabled(entity)"
+                      [disabled]="isToggling(entity.table_name)"
+                      [attr.aria-describedby]="'enabled-help-' + entity.table_name"
+                      (change)="onEnabledChange(entity, $event)" />
+                    <span class="label-text text-xs">{{ 'entity_management.enabled' | translate }}</span>
+                  </label>
+                  <p [id]="'enabled-help-' + entity.table_name" class="text-xs text-base-content/70 mt-1 mb-0">
+                    {{ 'entity_management.enabled_help' | translate }}
+                  </p>
+                  @if (enabledNotes().get(entity.table_name); as note) {
+                    <div class="alert alert-soft text-xs mt-2 py-2"
+                         [class.alert-info]="note.kind === 'info'"
+                         [class.alert-warning]="note.kind === 'warning'"
+                         [class.alert-error]="note.kind === 'error'">
+                      <ul class="list-none m-0 p-0">
+                        @for (line of note.lines; track $index) {
+                          <li class="m-0">{{ line }}</li>
+                        }
+                      </ul>
+                    </div>
+                  }
                 </div>
 
                 <!-- Map Settings (only show if entity has GeoPoint properties) -->

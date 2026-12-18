@@ -62,19 +62,19 @@
       }
     }
     @if (propType() == EntityPropertyType.ForeignKeyName) {
-      @if (linkRelated()) {
+      @if (linksRelated()) {
         <a [routerLink]="['/view', prop().join_table, datum().id]">{{ datum().display_name }}</a>
       }
-      @if (!linkRelated()) {
+      @if (!linksRelated()) {
         {{ datum().display_name }}
       }
     }
     @if (propType() == EntityPropertyType.Dimension) {
       <!-- Dimension (v0.86.0): the label, plus the ancestors in parentheses where showPath is on (Detail) -->
-      @if (linkRelated()) {
+      @if (linksRelated()) {
         <a [routerLink]="['/view', prop().join_table, datum().id]">{{ dimensionText() }}</a>
       }
-      @if (!linkRelated()) {
+      @if (!linksRelated()) {
         {{ dimensionText() }}
       }
     }
@@ -146,7 +146,7 @@
         @if (datum() && datum().length > 0) {
           @for (item of datum(); track item.id) {
             <div appContrastText class="badge badge-primary gap-2">
-              @if (linkRelated()) {
+              @if (linksRelated()) {
                 <a
                   [routerLink]="['/view', $safeNavigationMigration(prop().many_to_many_meta?.relatedTable), item.id]"
                   class="!text-[inherit] hover:underline">

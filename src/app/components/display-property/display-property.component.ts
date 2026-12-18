@@ -38,6 +38,7 @@ import { compareBySortOrder, isFileDeleted } from '@civic-os/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
 import { DimensionService } from '../../services/dimension.service';
+import { SchemaService } from '../../services/schema.service';
 import { formatTreeLabel } from '../../utils/tree-path';
 import { FileDeletedChipComponent } from '../file-deleted-chip/file-deleted-chip.component';
 
@@ -112,6 +113,22 @@ export class DisplayPropertyComponent {
     ),
     { initialValue: [] as string[] },
   );
+
+  /**
+   * Whether a relation (foreign key, Dimension, many-to-many) links to the related record. It shows as text
+   * where linkRelated is off, or where the related entity is missing from the caller's schema: turned off
+   * (v0.100.0) or not readable, so the link would only reach an unavailable page. Until the schema loads,
+   * or where the property names no related table, it links as before. Read only by relation branches,
+   * so other property types never resolve SchemaService.
+   */
+  readonly linksRelated = computed(() => {
+    if (!this.linkRelated()) return false;
+    const prop = this.prop();
+    const table = this.propType() === EntityPropertyType.ManyToMany ? prop.many_to_many_meta?.relatedTable : prop.join_table;
+    if (!table) return true;
+    const rows = this.injector.get(SchemaService).entityRows();
+    return rows === undefined || rows.some(row => row.table_name === table);
+  });
 
   /** A Dimension value's display text: its label, then its ancestors in parentheses when showPath is on. */
   readonly dimensionText = computed(() => formatTreeLabel(this.datum()?.display_name ?? '', this.ancestorLabels()));

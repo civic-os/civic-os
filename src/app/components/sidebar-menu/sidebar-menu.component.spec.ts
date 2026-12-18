@@ -99,6 +99,15 @@ describe('SidebarMenuComponent', () => {
     expect(icons[0].getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('marks a turned-off entity with an Off badge inside its link, and only that one (v0.100.0)', () => {
+    const el = setup([leaf('issue', { enabled: false }), leaf('status')]);
+    const links = Array.from(el.querySelectorAll('a'));
+    const badge = links[0].querySelector('.badge');
+    expect(badge?.textContent?.trim()).toBe('Off');
+    expect(badge?.classList).toContain('ms-1');
+    expect(links[1].querySelector('.badge')).toBeNull();
+  });
+
   it('renders a parent entity as a link plus a chevron button with aria wiring', () => {
     const el = setup([leaf('parent', { collapsedByDefault: true, children: [leaf('child')] })]);
     const button = el.querySelector('button') as HTMLButtonElement;

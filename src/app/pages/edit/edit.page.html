@@ -284,5 +284,25 @@
       (confirm)="onScopeConfirm($event)"
       (cancel)="onScopeCancel()"
     ></app-exception-editor>
+  } @else if (!entityHandle()) {
+    <!-- The entity is unknown, turned off (v0.100.0) or not readable; one message for all three -->
+    <div class="p-8">
+      @if (!auth.authenticated()) {
+        <app-empty-state
+          icon="lock"
+          [title]="'state.sign_in_prompt' | translate"
+          [message]="'list.sign_in_page_message' | translate"
+          alertType="info"
+          [showLoginButton]="true">
+        </app-empty-state>
+      } @else {
+        <app-empty-state
+          icon="block"
+          [title]="'entity.unavailable_title' | translate"
+          [message]="'entity.unavailable_message' | translate"
+          alertType="warning">
+        </app-empty-state>
+      }
+    </div>
   }
 </div>
