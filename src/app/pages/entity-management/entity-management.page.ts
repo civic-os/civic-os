@@ -1,5 +1,5 @@
 /**
- * Copyright (C) 2023-2025 Civic OS, L3C
+ * Copyright (C) 2023-2026 Civic OS, L3C
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -23,9 +23,10 @@ import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-drop';
 import { SchemaService } from '../../services/schema.service';
 import { RouterLink } from '@angular/router';
-import { EntityManagementService } from '../../services/entity-management.service';
+import { EntityManagementService, EntityEnabledWarning } from '../../services/entity-management.service';
 import { TranslationService } from '../../services/translation.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
+import { ContrastTextDirective } from '../../directives/contrast-text.directive';
 import { SchemaEntityTable } from '../../interfaces/entity';
 import { debounceTime, Subject, switchMap, of, map, catchError, forkJoin } from 'rxjs';
 
@@ -35,6 +36,19 @@ interface EntityRow extends SchemaEntityTable {
   geoPointProperties?: string[]; // Available GeoPoint properties for this entity
   timeSlotProperties?: string[]; // Available TimeSlot properties for this entity
 }
+
+/** What the last Enabled toggle on a row said: the outcome and any warnings, shown under the toggle. */
+interface EnabledNote {
+  kind: 'info' | 'warning' | 'error';
+  lines: string[];
+}
+
+const ENABLED_WARNING_KEYS: Record<string, string> = {
+  required_reference: 'entity_management.warning_required_reference',
+  view_not_enforced: 'entity_management.warning_view_not_enforced',
+  no_row_security: 'entity_management.warning_no_row_security',
+  no_permission_policy: 'entity_management.warning_no_permission_policy',
+};
 
 interface EntityData {
   entities: EntityRow[];
@@ -46,7 +60,7 @@ interface EntityData {
 @Component({
   selector: 'app-entity-management',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, DragDropModule, RouterLink, TranslatePipe],
+  imports: [FormsModule, DragDropModule, RouterLink, TranslatePipe, ContrastTextDirective],
   templateUrl: './entity-management.page.html',
   styleUrl: './entity-management.page.css'
 })
@@ -63,8 +77,12 @@ export class EntityManagementPage {
   savingStates = signal<Map<string, boolean>>(new Map());
   savedStates = signal<Map<string, boolean>>(new Map()); // Track successful saves
   fadingStates = signal<Map<string, boolean>>(new Map()); // Track fading checkmarks
-  /** Shared aria-live announcement for keyboard reorder (D3) */
+  /** Shared aria-live announcement for keyboard reorder (D3) and the Enabled toggle */
   reorderAnnouncement = signal('');
+  /** Rows whose Enabled toggle is waiting for set_entity_enabled() */
+  togglingStates = signal<ReadonlySet<string>>(new Set());
+  /** The last Enabled toggle's outcome per row */
+  enabledNotes = signal<ReadonlyMap<string, EnabledNote>>(new Map());
 
   private saveSubjects = new Map<string, Subject<void>>();
 
@@ -278,6 +296,54 @@ export class EntityManagementPage {
 
   onRecurringPropertyChange(entity: EntityRow) {
     this.saveEntityMetadata(entity);
+  }
+
+  /**
+   * Turn an entity on or off (v0.100.0). The checkbox shows the saved state: a refusal puts it back.
+   * The outcome and set_entity_enabled()'s warnings show under the toggle and are announced.
+   */
+  onEnabledChange(entity: EntityRow, event: Event) {
+    const input = event.target as HTMLInputElement;
+    const enabled = input.checked;
+    const table = entity.table_name;
+    const name = this.getEntityName(entity);
+    this.togglingStates.update(s => new Set(s).add(table));
+
+    this.entityManagementService.setEntityEnabled(table, enabled).subscribe(result => {
+      this.togglingStates.update(s => { const next = new Set(s); next.delete(table); return next; });
+      let note: EnabledNote;
+      if (result.success) {
+        this.entities.update(rows => rows.map(row => row.table_name === table ? { ...row, is_enabled: enabled } : row));
+        const warnings = result.warnings.map(w => this.warningText(w)).filter((line): line is string => line !== null);
+        note = {
+          kind: warnings.length > 0 ? 'warning' : 'info',
+          lines: [this.translation.get(enabled ? 'entity_management.turned_on' : 'entity_management.turned_off', { name }), ...warnings],
+        };
+        this.schemaService.refreshCache();
+      } else {
+        input.checked = !enabled;
+        note = {
+          kind: 'error',
+          lines: [this.translation.get(
+            result.code === '22023' ? 'entity_management.dimension_refused' : 'entity_management.toggle_failed', { name })],
+        };
+      }
+      this.enabledNotes.update(m => new Map(m).set(table, note));
+      this.reorderAnnouncement.set(note.lines.join(' '));
+    });
+  }
+
+  isEnabled(entity: EntityRow): boolean {
+    return entity.is_enabled !== false;
+  }
+
+  isToggling(tableName: string): boolean {
+    return this.togglingStates().has(tableName);
+  }
+
+  private warningText(warning: EntityEnabledWarning): string | null {
+    const key = ENABLED_WARNING_KEYS[warning.code];
+    return key ? this.translation.get(key, { table: warning.table ?? '', column: warning.column ?? '' }) : null;
   }
 
   hasGeoPointProperties(entity: EntityRow): boolean {

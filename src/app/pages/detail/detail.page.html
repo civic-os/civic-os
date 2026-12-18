@@ -597,12 +597,12 @@
           [showLoginButton]="true">
         </app-empty-state>
       } @else {
-        <!-- Authenticated but entity truly doesn't exist or user has no access -->
+        <!-- Authenticated: the entity is unknown, turned off (v0.100.0) or not readable; one message for all three -->
         <app-empty-state
-          icon="error"
-          [title]="'error.not_found' | translate"
-          [message]="'detail.not_found_message' | translate"
-          alertType="error">
+          icon="block"
+          [title]="'entity.unavailable_title' | translate"
+          [message]="'entity.unavailable_message' | translate"
+          alertType="warning">
         </app-empty-state>
       }
     </div>

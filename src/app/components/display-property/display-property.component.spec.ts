@@ -28,6 +28,7 @@ import { GeoPointMapComponent } from '../geo-point-map/geo-point-map.component';
 import { DebugElement } from '@angular/core';
 import { settleLazyComponents } from '../../testing/lazy-components';
 import { DimensionService } from '../../services/dimension.service';
+import { SchemaService } from '../../services/schema.service';
 import { of } from 'rxjs';
 
 describe('DisplayPropertyComponent', () => {
@@ -221,6 +222,38 @@ describe('DisplayPropertyComponent', () => {
             expect(link).toBeTruthy();
             expect(link.nativeElement.textContent.trim()).toBe('Open');
             expect(link.nativeElement.getAttribute('href')).toContain('/view/Status/1');
+        });
+
+        describe('target entity missing from the schema (v0.100.0)', () => {
+            const setTables = (...names: string[]) =>
+                (TestBed.inject(SchemaService) as any).tables.set(names.map(table_name => ({ table_name })));
+
+            it('renders the name as plain text when the target entity is not in the schema', () => {
+                setTables('Issue');
+                fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
+                fixture.componentRef.setInput('datum', { id: 1, display_name: 'Open' });
+                fixture.detectChanges();
+
+                expect(component.linksRelated()).toBe(false);
+                expect(fixture.debugElement.query(By.css('a[href*="/view/Status"]'))).toBeFalsy();
+                expect(fixture.nativeElement.textContent).toContain('Open');
+            });
+
+            it('links when the target entity is in the schema', () => {
+                setTables('Status');
+                fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
+                fixture.componentRef.setInput('datum', { id: 1, display_name: 'Open' });
+                fixture.detectChanges();
+                expect(component.linksRelated()).toBe(true);
+                expect(fixture.debugElement.query(By.css('a')).nativeElement.getAttribute('href')).toContain('/view/Status/1');
+            });
+
+            it('never links when linkRelated is false, whatever the schema holds', () => {
+                setTables('Status');
+                fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
+                fixture.componentRef.setInput('linkRelated', false);
+                expect(component.linksRelated()).toBe(false);
+            });
         });
 
         it('should render plain display_name when linkRelated is false', () => {
