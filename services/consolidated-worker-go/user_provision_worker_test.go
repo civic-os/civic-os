@@ -242,3 +242,26 @@ func TestProvisionUserArgsInsertOpts(t *testing.T) {
 		t.Errorf("expected priority=1, got %d", opts.Priority)
 	}
 }
+
+// ============================================================================
+// shouldLinkProvisionedRecord
+// ============================================================================
+
+func TestShouldLinkProvisionedRecord(t *testing.T) {
+	cases := []struct {
+		name     string
+		existing *KeycloakUser
+		want     bool
+	}{
+		{"account created by the job", nil, true},
+		{"existing verified account", &KeycloakUser{ID: "u1", EmailVerified: true}, true},
+		{"existing unverified account", &KeycloakUser{ID: "u2", EmailVerified: false}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := shouldLinkProvisionedRecord(c.existing); got != c.want {
+				t.Errorf("shouldLinkProvisionedRecord() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

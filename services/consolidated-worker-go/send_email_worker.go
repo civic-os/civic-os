@@ -59,6 +59,7 @@ func (w *SendEmailWorker) Work(ctx context.Context, job *river.Job[SendEmailArgs
 	if err != nil {
 		// Template error is permanent — don't retry
 		log.Printf("[Job %d] Template error: %v", job.ID, err)
+		w.reportInvitationFailure(ctx, job, "template: "+err.Error())
 		return nil
 	}
 
@@ -80,6 +81,7 @@ func (w *SendEmailWorker) Work(ctx context.Context, job *river.Job[SendEmailArgs
 	if err != nil {
 		// Rendering error is permanent — don't retry
 		log.Printf("[Job %d] Rendering error: %v", job.ID, err)
+		w.reportInvitationFailure(ctx, job, "rendering: "+err.Error())
 		return nil
 	}
 
@@ -107,10 +109,14 @@ func (w *SendEmailWorker) Work(ctx context.Context, job *river.Job[SendEmailArgs
 	err = sendEmailSMTP(w.smtpConfig, job.Args.To, job.Args.CC, rendered, job.Args.ReplyTo, extraHeaders)
 	if err != nil {
 		if isTransientError(err) {
+			if isLastAttempt(job.Attempt, job.MaxAttempts) {
+				w.reportInvitationFailure(ctx, job, err.Error())
+			}
 			log.Printf("[Job %d] Transient error, will retry: %v", job.ID, err)
 			return err // River will retry
 		}
 		log.Printf("[Job %d] Permanent error, not retrying: %v", job.ID, err)
+		w.reportInvitationFailure(ctx, job, err.Error())
 		return nil
 	}
 
@@ -118,6 +124,32 @@ func (w *SendEmailWorker) Work(ctx context.Context, job *river.Job[SendEmailArgs
 	log.Printf("[Job %d] ✓ Email sent successfully to=%v cc=%v in %v",
 		job.ID, job.Args.To, job.Args.CC, duration)
 	return nil
+}
+
+// recordInvitationTemplate is the template core's invite_record_person() queues.
+// When its email fails for good, the invitation shows as failed to the sender.
+const recordInvitationTemplate = "record_invitation"
+
+// isLastAttempt reports whether River will not retry a job that fails now.
+func isLastAttempt(attempt, maxAttempts int) bool {
+	return attempt >= maxAttempts
+}
+
+// reportInvitationFailure marks the record invitation that queued this job as
+// failed. Other templates are ignored. Errors are logged, never returned: the
+// email outcome is already decided and the report must not cause a retry.
+func (w *SendEmailWorker) reportInvitationFailure(ctx context.Context, job *river.Job[SendEmailArgs], reason string) {
+	if job.Args.TemplateName != recordInvitationTemplate || w.dbPool == nil {
+		return
+	}
+	var updated int
+	if err := w.dbPool.QueryRow(ctx,
+		`SELECT metadata.record_invitation_send_failed($1, $2)`, job.ID, reason,
+	).Scan(&updated); err != nil {
+		log.Printf("[Job %d] Warning: failed to record the invitation failure: %v", job.ID, err)
+		return
+	}
+	log.Printf("[Job %d] Marked %d record invitation(s) failed", job.ID, updated)
 }
 
 // ============================================================================
