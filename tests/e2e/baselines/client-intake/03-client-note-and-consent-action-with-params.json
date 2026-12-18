@@ -894,13 +894,13 @@
             "p_evidence": "<uuid:1>",
             "p_expires_date": "2032-01-15",
             "p_granted_date": "2031-01-15",
-            "p_method_id": 24
+            "p_method_id": 27
           },
           "status": "2xx",
           "n": 1,
           "raw": [
             {
-              "body": "{\"p_entity_id\":\"<clients:1>\",\"p_method_id\":24,\"p_granted_date\":\"2031-01-15\",\"p_expires_date\":\"2032-01-15\",\"p_evidence\":\"<uuid:1>\"}",
+              "body": "{\"p_entity_id\":\"<clients:1>\",\"p_method_id\":27,\"p_granted_date\":\"2031-01-15\",\"p_expires_date\":\"2032-01-15\",\"p_evidence\":\"<uuid:1>\"}",
               "url": "/rpc/record_client_consent"
             }
           ]
