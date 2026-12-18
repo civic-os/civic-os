@@ -101,6 +101,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
   - [ ] Screen reader pass on the sidebar menu and menu editor (#91)
 - [x] Runtime container configuration, saved theme, app title and favicon (v0.42.0)
 - [x] Self-service profile page with profile extensions (v0.65.0)
+  - [x] Link a person's record to their account by verified email (v0.95.0), or invite them or create their account from the record (v0.96.0). See `docs/notes/RECORD_LINKING_DESIGN.md`.
   - [ ] Require any one of several profiles (#226)
   - [ ] Profile extension data in user import and export (#287)
 - [x] App and database update deployments
