@@ -207,6 +207,7 @@ interface CacheVersionCheck {
   categoriesNeedsRefresh: boolean;
   menuNeedsRefresh: boolean;
   translationsNeedsRefresh: boolean;
+  reportsNeedsRefresh: boolean;
   hasChanges: boolean;
 }
 ```
@@ -433,6 +434,14 @@ Kind: function. Consumer: app.
 
 ```ts
 function compareMoneyValues(inputValue: any, responseValue: any): { isMoney: boolean; matches: boolean; };
+```
+
+### `compareStatCardCells`
+
+Kind: function. Consumer: app.
+
+```ts
+function compareStatCardCells(current: StatCardCell | undefined, previous: StatCardCell | undefined, trend: ReportTrend): StatCardDelta | undefined;
 ```
 
 ### `compareTimeSlotValues`
@@ -1102,7 +1111,7 @@ interface EntityAction {
   description?: string | undefined;
   rpc_function: string;
   icon?: string | undefined;
-  button_style: 'success' | 'primary' | 'secondary' | 'accent' | 'neutral' | 'info' | 'warning' | 'error' | 'ghost';
+  button_style: 'neutral' | 'success' | 'primary' | 'secondary' | 'accent' | 'info' | 'warning' | 'error' | 'ghost';
   sort_order: number;
   requires_confirmation: boolean;
   confirmation_message?: string | undefined;
@@ -2819,6 +2828,14 @@ interface PhotoGalleryValue {
 }
 ```
 
+### `pickStatCardCells`
+
+Kind: function. Consumer: app.
+
+```ts
+function pickStatCardCells(plan: StatCardPlan, periods: readonly ReportPeriodRow[], rows: readonly Record<string, unknown>[], today: string): StatCardCells;
+```
+
 ### `PlanItem`
 
 Kind: type. Consumer: typed PlanSection.
@@ -2855,6 +2872,14 @@ interface PlanSource {
   readonly properties: ReadonlyArray<SchemaEntityProperty>;
   readonly staticTexts: ReadonlyArray<StaticText>;
 }
+```
+
+### `planStatCard`
+
+Kind: function. Consumer: app.
+
+```ts
+function planStatCard(reports: readonly ReportView[], config: StatCardWidgetConfig): StatCardPlanResult;
 ```
 
 ### `Point`
@@ -3487,6 +3512,129 @@ interface RenderPlan {
 }
 ```
 
+### `ReportAdditivity`
+
+Kind: type. Consumer: typed ReportMeasure.
+
+```ts
+type ReportAdditivity = 'additive' | 'snapshot' | 'non_additive';
+```
+
+### `ReportAxis`
+
+Kind: interface. Consumer: typed ReportView.
+
+```ts
+interface ReportAxis {
+  axis_key: string;
+  column_name: string;
+  display_name: string;
+  dimension_key: string | null;
+  is_demographic: boolean;
+  rollup: 'includes_descendants' | 'leaf';
+  all_values_column: string | null;
+  default_pin: string | null;
+  sort_order: number;
+}
+```
+
+### `ReportBucketKind`
+
+Kind: type. Consumer: typed ReportView.
+
+```ts
+type ReportBucketKind = 'month' | 'quarter' | 'year' | 'fiscal_year';
+```
+
+### `ReportComparison`
+
+Kind: type. Consumer: typed ReportView.
+
+```ts
+type ReportComparison = 'none' | 'prior_period' | 'prior_year';
+```
+
+### `ReportMeasure`
+
+Kind: interface. Consumer: typed ReportView.
+
+```ts
+interface ReportMeasure {
+  measure_key: string;
+  column_name: string;
+  display_name: string;
+  unit_label: string | null;
+  format: ReportMeasureFormat;
+  additivity: ReportAdditivity;
+  cell_size_column: string | null;
+  suppressed_column: string | null;
+  trend: ReportTrend;
+  sort_order: number;
+}
+```
+
+### `ReportMeasureFormat`
+
+Kind: type. Consumer: typed ReportMeasure.
+
+```ts
+type ReportMeasureFormat = 'number' | 'money' | 'percent' | 'hours';
+```
+
+### `ReportPeriodChoice`
+
+Kind: type. Consumer: typed ReportView.
+
+```ts
+type ReportPeriodChoice = 'current' | 'previous' | 'last_complete';
+```
+
+### `ReportPeriodRow`
+
+Kind: interface. Consumer: typed pickStatCardCells.
+
+```ts
+interface ReportPeriodRow {
+  bucket_kind: string;
+  bucket_start: string;
+  bucket_end: string;
+}
+```
+
+### `ReportTrend`
+
+Kind: type. Consumer: typed ReportMeasure.
+
+```ts
+type ReportTrend = 'up_is_good' | 'down_is_good' | 'neutral';
+```
+
+### `ReportView`
+
+Kind: interface. Consumer: app.
+
+```ts
+interface ReportView {
+  report_key: string;
+  view_name: string;
+  pack_key: string | null;
+  display_name: string;
+  description: string | null;
+  grain_columns: Array<string>;
+  period_column: string;
+  bucket_kind_column: string | null;
+  runs_as: 'invoker' | 'owner';
+  default_measure_key: string;
+  default_bucket_kind: ReportBucketKind;
+  default_period: ReportPeriodChoice;
+  default_comparison: ReportComparison;
+  sort_order: number;
+  measures: Array<ReportMeasure>;
+  axes: Array<ReportAxis>;
+  missing_columns: Array<string>;
+}
+```
+
 ### `resolveKeyFilters`
 
 Kind: function. Consumer: app.
@@ -3590,6 +3738,7 @@ class SchemaClient {
   getProperties(): Promise<SchemaEntityProperty[]>;
   fetchPropertiesFresh(): Promise<SchemaEntityProperty[]>;
   getDimensions(): Promise<SchemaDimension[]>;
+  getReports(): Promise<ReportView[]>;
   getM2mMetadata(): Promise<M2mPropertyMetadata[]>;
   getConstraintMessages(): Promise<ConstraintMessage[]>;
   getStaticText(): Promise<StaticText[]>;
@@ -3604,6 +3753,7 @@ class SchemaClient {
   peekMenuNodes(): MenuNodeRow[] | undefined;
   peekProperties(): SchemaEntityProperty[] | undefined;
   peekDimensions(): SchemaDimension[] | undefined;
+  peekReports(): ReportView[] | undefined;
   peekEntityActions(tableName: string): EntityAction[] | undefined;
   entity(name: string): EntityHandle | undefined;
   peekM2mMetadata(): M2mPropertyMetadata[] | undefined;
@@ -3616,6 +3766,7 @@ class SchemaClient {
   invalidateEntities(): void;
   invalidateMenuNodes(): void;
   invalidateProperties(): void;
+  invalidateReports(): void;
   invalidateConstraintMessages(): void;
   invalidateStatuses(entityType?: string): void;
   invalidateCategories(entityType?: string): void;
@@ -3845,7 +3996,7 @@ type SchemaMismatchReason = 'client-ahead' | 'invalid' | 'hash-mismatch' | 'unve
 Kind: type. Consumer: app.
 
 ```ts
-type SchemaResource = 'entities' | 'statuses' | 'properties' | 'm2m_properties' | 'dimensions' | 'constraint_messages' | 'categories' | 'guided_forms' | 'guided_form_steps' | 'static_text' | 'entity_actions' | 'domain_version';
+type SchemaResource = 'entities' | 'statuses' | 'properties' | 'm2m_properties' | 'dimensions' | 'reports' | 'constraint_messages' | 'categories' | 'guided_forms' | 'guided_form_steps' | 'static_text' | 'entity_actions' | 'domain_version';
 ```
 
 ### `SchemaRlsPolicy`
@@ -4085,21 +4236,105 @@ interface Size {
 }
 ```
 
+### `StatCardCell`
+
+Kind: interface. Consumer: typed StatCardCells.
+
+```ts
+interface StatCardCell {
+  bucket: ReportPeriodRow;
+  state: 'value' | 'suppressed' | 'empty';
+  value: number | null;
+}
+```
+
+### `StatCardCells`
+
+Kind: interface. Consumer: typed pickStatCardCells.
+
+```ts
+interface StatCardCells {
+  current: StatCardCell | undefined;
+  previous: StatCardCell | undefined;
+}
+```
+
+### `StatCardDelta`
+
+Kind: interface. Consumer: typed compareStatCardCells.
+
+```ts
+interface StatCardDelta {
+  delta: number;
+  percent: number | null;
+  direction: 'up' | 'down' | 'flat';
+  tone: 'neutral' | 'good' | 'bad';
+}
+```
+
+### `StatCardMissingReason`
+
+Kind: type. Consumer: typed StatCardPlanResult.
+
+```ts
+type StatCardMissingReason = 'columns' | 'report' | 'measure';
+```
+
+### `StatCardPlan`
+
+Kind: interface. Consumer: typed StatCardPlanResult.
+
+```ts
+interface StatCardPlan {
+  kind: 'ready';
+  report: ReportView;
+  measure: ReportMeasure;
+  bucketKind: ReportBucketKind;
+  period: ReportPeriodChoice;
+  comparison: ReportComparison;
+  pins: Array<FilterCriteria>;
+  warnings: Array<string>;
+}
+```
+
+### `StatCardPlanResult`
+
+Kind: type. Consumer: typed planStatCard.
+
+```ts
+type StatCardPlanResult = StatCardPlan | { kind: 'missing'; reason: StatCardMissingReason; warnings: string[]; };
+```
+
+### `statCardQuery`
+
+Kind: function. Consumer: app.
+
+```ts
+function statCardQuery(plan: StatCardPlan, periods: readonly ReportPeriodRow[]): { select: string[]; filters: FilterCriteria[]; };
+```
+
 ### `StatCardWidgetConfig`
 
-Kind: interface. Consumer: typed DashboardWidget.
+Kind: interface. Consumer: app.
 
 ```ts
 interface StatCardWidgetConfig {
-  metric: 'count' | 'sum' | 'avg' | 'min' | 'max';
-  entityKey: string;
-  column?: string | undefined;
-  suffix?: string | undefined;
-  prefix?: string | undefined;
-  color?: 'success' | 'primary' | 'secondary' | 'warning' | 'error' | undefined;
-  filters?: Array<FilterCondition> | undefined;
-  showColumns?: Array<string> | undefined;
+  report: string;
+  measure?: string | undefined;
+  bucket?: ReportBucketKind | undefined;
+  period?: ReportPeriodChoice | undefined;
+  comparison?: ReportComparison | undefined;
+  pins?: Record<string, string | number | null> | undefined;
+  label?: string | undefined;
 }
+```
+
+### `statCardWindow`
+
+Kind: function. Consumer: app.
+
+```ts
+function statCardWindow(today: string): { from: string; to: string; };
 ```
 
 ### `StaticAsset`
@@ -4538,7 +4773,7 @@ Kind: interface. Consumer: app.
 
 ```ts
 interface ValidationRule {
-  type: 'min' | 'max' | 'required' | 'minLength' | 'maxLength' | 'pattern' | 'fileType' | 'maxFileSize';
+  type: 'required' | 'min' | 'max' | 'minLength' | 'maxLength' | 'pattern' | 'fileType' | 'maxFileSize';
   value?: string | undefined;
   message: string;
 }

@@ -76,6 +76,7 @@ describe('SchemaClient requests (URLs, headers, bodies as SchemaService sends th
     ['fetchPropertiesFresh', c => c.fetchPropertiesFresh(), 'GET', 'schema_properties'],
     ['getM2mMetadata', c => c.getM2mMetadata(), 'GET', 'schema_m2m_properties'],
     ['getDimensions', c => c.getDimensions(), 'GET', 'schema_dimensions'],
+    ['getReports', c => c.getReports(), 'GET', 'schema_report_views'],
     ['getConstraintMessages', c => c.getConstraintMessages(), 'GET', 'constraint_messages'],
     ['getStaticText', c => c.getStaticText(), 'GET', 'static_text'],
     ['getGuidedFormDefinitions', c => c.getGuidedFormDefinitions(), 'GET', 'schema_guided_forms'],
@@ -127,6 +128,7 @@ describe('SchemaClient issues requests synchronously on a cold cache', () => {
     ['fetchPropertiesFresh', c => c.fetchPropertiesFresh()],
     ['getM2mMetadata', c => c.getM2mMetadata()],
     ['getDimensions', c => c.getDimensions()],
+    ['getReports', c => c.getReports()],
     ['getConstraintMessages', c => c.getConstraintMessages()],
     ['getStaticText', c => c.getStaticText()],
     ['getGuidedFormDefinitions', c => c.getGuidedFormDefinitions()],
@@ -330,6 +332,7 @@ describe('SchemaClient error behaviour (as SchemaService)', () => {
   const degrading: Array<[string, SchemaResource, (c: SchemaClient) => Promise<unknown>, (c: SchemaClient) => unknown, string | undefined]> = [
     ['getM2mMetadata', 'm2m_properties', c => c.getM2mMetadata(), c => c.peekM2mMetadata(), undefined],
     ['getDimensions', 'dimensions', c => c.getDimensions(), c => c.peekDimensions(), undefined],
+    ['getReports', 'reports', c => c.getReports(), c => c.peekReports(), undefined],
     ['getConstraintMessages', 'constraint_messages', c => c.getConstraintMessages(), c => c.peekConstraintMessages(), undefined],
     ['getStaticText', 'static_text', c => c.getStaticText(), c => c.peekStaticText(), undefined],
     ['getGuidedFormDefinitions', 'guided_forms', c => c.getGuidedFormDefinitions(), c => c.peekGuidedFormDefinitions(), undefined],
@@ -524,6 +527,7 @@ describe('SchemaClient version refresh', () => {
       client.getGuidedFormSteps(),
       client.getStatuses('issue'),
       client.getCategories('issue'),
+      client.getReports(),
     ]);
   }
 
@@ -539,6 +543,7 @@ describe('SchemaClient version refresh', () => {
       guidedFormSteps: client.peekGuidedFormSteps() !== undefined,
       statuses: client.peekStatuses('issue') !== undefined,
       categories: client.peekCategories('issue') !== undefined,
+      reports: client.peekReports() !== undefined,
     };
   }
 
@@ -553,6 +558,7 @@ describe('SchemaClient version refresh', () => {
     guidedFormSteps: true,
     statuses: true,
     categories: true,
+    reports: true,
   };
 
   it('records the first versions without flagging a change', () => {
@@ -568,6 +574,7 @@ describe('SchemaClient version refresh', () => {
       categoriesNeedsRefresh: false,
       menuNeedsRefresh: false,
       translationsNeedsRefresh: false,
+      reportsNeedsRefresh: false,
       hasChanges: false,
     });
     expect(client.getKnownVersions()).toEqual({ entities: 'e1', properties: 'p1', constraint_messages: 'c1', profile_extensions: 'p1' });
@@ -688,6 +695,18 @@ describe('SchemaClient version refresh', () => {
     await warm(client);
     client.applyVersions(v('e2', 'p2'));
     expect(peeks(client)).toEqual({ ...ALL_WARM, entities: false, properties: false, m2m: false });
+  });
+
+  it('a changed reports version invalidates only the report registry (v0.99.0)', async () => {
+    const { transport } = autoTransport();
+    const client = new SchemaClient({ transport, apiUrl: API });
+    const rows = (version: string) => [...v('e1', 'p1'), { cache_name: 'reports', version }];
+    client.applyVersions(rows('r1'));
+    await warm(client);
+    expect(client.applyVersions(rows('r1')).hasChanges).toBe(false);
+    const result = client.applyVersions(rows('r2'));
+    expect(result).toMatchObject({ reportsNeedsRefresh: true, entitiesNeedsRefresh: false, hasChanges: true });
+    expect(peeks(client)).toEqual({ ...ALL_WARM, reports: false });
   });
 
   it('reports constraint_messages and profile_extensions changes without invalidating (the guard ignores them)', async () => {
