@@ -155,7 +155,7 @@ function buildHybridSearchParams(term: string, fulltextColumn?: string | null, s
 Kind: function. Consumer: app.
 
 ```ts
-function buildMenu(entities: readonly { table_name: string; display_name: string; sort_order: number; }[], nodes: readonly MenuNodeRow[]): MenuEntry[];
+function buildMenu(entities: readonly { table_name: string; display_name: string; sort_order: number; is_enabled?: boolean | undefined; }[], nodes: readonly MenuNodeRow[]): MenuEntry[];
 ```
 
 ### `buildOrderField`
@@ -1227,6 +1227,7 @@ class EntityHandle {
   liveRow: SchemaEntityTable | undefined;
   property(name: string): PropertyHandle | undefined;
   action(key: string): ActionHandle | undefined;
+  isEnabled: boolean | undefined;
   schema: EntitySchemaTruth | undefined;
   presentation: EntityPresentation | undefined;
   structural: EntityStructural | undefined;
@@ -2547,6 +2548,7 @@ interface MenuEntry {
   tableName?: string | undefined;
   dashboardId?: number | undefined;
   icon?: string | undefined;
+  enabled?: false | undefined;
   collapsedByDefault: boolean;
   children: ReadonlyArray<MenuEntry>;
 }
@@ -3951,6 +3953,7 @@ interface SchemaEntityTable {
   fulltext_search_column?: string | null | undefined;
   substring_search_column?: string | null | undefined;
   recurring_conflict_rpc?: string | null | undefined;
+  is_enabled?: boolean | undefined;
 }
 ```
 

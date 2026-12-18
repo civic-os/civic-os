@@ -134,6 +134,15 @@ describe('EntityHandle', () => {
     expect(h.features).toMatchObject({ notes: true, map: true, mapProperty: 'location', calendar: false, payment: false, recurring: false, guidedFormKey: null });
   });
 
+  it('isEnabled is true for an enabled or older-server row, false for a turned-off one, undefined when absent', async () => {
+    const w = world();
+    w.data.entities = [entity(), entity({ table_name: 'kept', is_enabled: true }), entity({ table_name: 'archive', is_enabled: false })];
+    await w.client.getEntities();
+    expect(w.client.entity('issues')!.isEnabled).toBe(true);
+    expect(w.client.entity('kept')!.isEnabled).toBe(true);
+    expect(w.client.entity('archive')!.isEnabled).toBe(false);
+  });
+
   it('returns frozen snapshots, never the row', async () => {
     const { client } = await warm();
     const h = client.entity('issues')!;

@@ -12,6 +12,7 @@ import type { PostgRESTClient } from '../postgrest-client.js';
 import type { SchemaCache } from '../schema-cache.js';
 import type { NameResolver } from '../name-resolver.js';
 import { getTypeLabel } from '../formatters/value.js';
+import { TURNED_OFF_NOTE, turnedOffSuffix } from '../formatters/entity.js';
 
 export function registerDescribeEntity(
   server: McpServer,
@@ -43,7 +44,11 @@ export function registerDescribeEntity(
       const lines: string[] = [];
 
       // Header
-      lines.push(`# ${resolved.display_name} (\`${resolved.table_name}\`)`);
+      lines.push(`# ${resolved.display_name} (\`${resolved.table_name}\`)${turnedOffSuffix(resolved)}`);
+      if (resolved.is_enabled === false) {
+        lines.push('');
+        lines.push(TURNED_OFF_NOTE);
+      }
       if (resolved.description) {
         lines.push('');
         lines.push(resolved.description);
