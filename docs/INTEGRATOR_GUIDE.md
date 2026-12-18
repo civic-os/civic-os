@@ -7111,6 +7111,12 @@ A link is an ordinary `UPDATE` of the user column, so the table's own triggers (
 
 Neither names the account or the other record. Households that share one address leave it off the dependants, or keep linking off.
 
+**Unique addresses.** Do not add your own `UNIQUE` constraint on the email column for linking: the index and the two checks above already refuse every duplicate that would make a link ambiguous. A plain `UNIQUE (email)` compares case and spaces, which linking ignores, and its violation (`23505`) shows the generic "Record must be unique" instead of the messages above. The one duplicate core allows is an unlinked record that reuses the address of a record linked to an account with a different address (for example through an invitation). An instance where one address must always mean one person can refuse that too with its own index, accepting the generic message:
+
+```sql
+CREATE UNIQUE INDEX clients_email_unique ON public.clients (lower(btrim(email::text)));
+```
+
 **What staff and admins see.** Staff who save a record see the user column fill in when it links. Admins get a **Linked records** section in User Management with open problems (a user signed in who already has their own record, or two accounts share one address) and recent link history, and **Unlink** and **Move** buttons on each linked extension of another user's profile page (`/profile/:id`):
 
 | RPC | Purpose |
