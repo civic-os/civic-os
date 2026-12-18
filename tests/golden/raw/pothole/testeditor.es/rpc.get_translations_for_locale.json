@@ -140,6 +140,16 @@
     "translated_text": "Analítica habilitada"
   },
   {
+    "source_key": "record_invite_ttl_days.description",
+    "source_type": "instance_config",
+    "translated_text": "Cuántos días sigue siendo válida una invitación de inicio de sesión enviada desde el registro de una persona."
+  },
+  {
+    "source_key": "record_invite_ttl_days.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Duración de la invitación (días)"
+  },
+  {
     "source_key": "s3_access_key_id.description",
     "source_type": "instance_config",
     "translated_text": "Identifica la clave de almacenamiento que firma los enlaces de archivos."
@@ -3810,6 +3820,86 @@
     "translated_text": "Error de validación"
   },
   {
+    "source_key": "invite.accepted",
+    "source_type": "ui",
+    "translated_text": "Todo listo. Su registro ahora está vinculado a su cuenta."
+  },
+  {
+    "source_key": "invite.account_has_record",
+    "source_type": "ui",
+    "translated_text": "Su cuenta ya tiene un registro aquí, por lo que no puede aceptar esta invitación. Inicie sesión con otra cuenta o pida ayuda a la persona que le invitó."
+  },
+  {
+    "source_key": "invite.already_linked",
+    "source_type": "ui",
+    "translated_text": "El registro de esta invitación ya está vinculado a una cuenta."
+  },
+  {
+    "source_key": "invite.already_used",
+    "source_type": "ui",
+    "translated_text": "Esta invitación ya se ha usado."
+  },
+  {
+    "source_key": "invite.canceled",
+    "source_type": "ui",
+    "translated_text": "Esta invitación se canceló porque el registro cambió. Pida a la persona que le invitó que le envíe una nueva."
+  },
+  {
+    "source_key": "invite.continue",
+    "source_type": "ui",
+    "translated_text": "Continuar"
+  },
+  {
+    "source_key": "invite.error",
+    "source_type": "ui",
+    "translated_text": "No se pudo aceptar la invitación. Inténtelo de nuevo más tarde."
+  },
+  {
+    "source_key": "invite.expired",
+    "source_type": "ui",
+    "translated_text": "Esta invitación ha caducado. Pida a la persona que le invitó que le envíe una nueva."
+  },
+  {
+    "source_key": "invite.go_home",
+    "source_type": "ui",
+    "translated_text": "Ir a la página de inicio"
+  },
+  {
+    "source_key": "invite.go_profile",
+    "source_type": "ui",
+    "translated_text": "Ir a mi perfil"
+  },
+  {
+    "source_key": "invite.intro",
+    "source_type": "ui",
+    "translated_text": "Para aceptar esta invitación, continúe a la página de inicio de sesión. Puede usar una cuenta que ya tenga, como Google o Microsoft si aparecen, o crear una nueva."
+  },
+  {
+    "source_key": "invite.invalid",
+    "source_type": "ui",
+    "translated_text": "Este enlace de invitación no funciona. Pida a la persona que le invitó que le envíe uno nuevo."
+  },
+  {
+    "source_key": "invite.not_found",
+    "source_type": "ui",
+    "translated_text": "El registro de esta invitación ya no existe."
+  },
+  {
+    "source_key": "invite.retry",
+    "source_type": "ui",
+    "translated_text": "Intentar de nuevo"
+  },
+  {
+    "source_key": "invite.title",
+    "source_type": "ui",
+    "translated_text": "Su invitación"
+  },
+  {
+    "source_key": "invite.working",
+    "source_type": "ui",
+    "translated_text": "Aceptando su invitación…"
+  },
+  {
     "source_key": "list.active_filters",
     "source_type": "ui",
     "translated_text": "Filtros activos"
@@ -4403,6 +4493,61 @@
     "source_key": "pwa.update_reload",
     "source_type": "ui",
     "translated_text": "Recargar"
+  },
+  {
+    "source_key": "record_invitations.result.account_exists",
+    "source_type": "ui",
+    "translated_text": "Ya existe una cuenta con esta dirección de correo electrónico. Envíe una invitación en su lugar."
+  },
+  {
+    "source_key": "record_invitations.result.account_has_record",
+    "source_type": "ui",
+    "translated_text": "La cuenta con esta dirección de correo electrónico ya tiene un registro aquí."
+  },
+  {
+    "source_key": "record_invitations.result.already_linked",
+    "source_type": "ui",
+    "translated_text": "Este registro ya está vinculado a una cuenta."
+  },
+  {
+    "source_key": "record_invitations.result.ambiguous_account",
+    "source_type": "ui",
+    "translated_text": "Más de una cuenta usa esta dirección de correo electrónico, por lo que el registro no se vinculó."
+  },
+  {
+    "source_key": "record_invitations.result.linked",
+    "source_type": "ui",
+    "translated_text": "Esta dirección de correo electrónico ya tiene una cuenta, por lo que el registro ahora está vinculado a ella."
+  },
+  {
+    "source_key": "record_invitations.result.no_email",
+    "source_type": "ui",
+    "translated_text": "Este registro no tiene dirección de correo electrónico."
+  },
+  {
+    "source_key": "record_invitations.result.no_name",
+    "source_type": "ui",
+    "translated_text": "Una cuenta necesita nombre y apellido. Agréguelos primero al registro."
+  },
+  {
+    "source_key": "record_invitations.result.provision_pending",
+    "source_type": "ui",
+    "translated_text": "Ya se está creando una cuenta para esta dirección de correo electrónico."
+  },
+  {
+    "source_key": "record_invitations.result.requested",
+    "source_type": "ui",
+    "translated_text": "La cuenta se está creando. El registro se vincula a ella cuando esté lista, y la persona recibe un correo de bienvenida."
+  },
+  {
+    "source_key": "record_invitations.result.resent",
+    "source_type": "ui",
+    "translated_text": "Invitación enviada de nuevo. El enlace anterior ya no funciona."
+  },
+  {
+    "source_key": "record_invitations.result.sent",
+    "source_type": "ui",
+    "translated_text": "Invitación enviada."
   },
   {
     "source_key": "record_links.change_recorded",

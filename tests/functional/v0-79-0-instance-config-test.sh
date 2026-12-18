@@ -82,7 +82,7 @@ GRANT EXECUTE ON FUNCTION pg_temp.val(text) TO PUBLIC;
 -- ---------------------------------------------------------------------------
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE config_key NOT LIKE 't\_%' AND NOT is_secret) = 10, 'ten framework keys are seeded (besides the v0.88.0 secret keys)';
+  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE config_key NOT LIKE 't\_%' AND NOT is_secret) = 11, 'eleven framework keys are seeded (besides the v0.88.0 secret keys; v0.96.0 adds record_invite_ttl_days)';
   ASSERT (SELECT count(*) FROM metadata.instance_config_groups WHERE group_key <> 'file_storage') = 4, 'four framework groups are seeded (besides the v0.88.0 file_storage group)';
   ASSERT (SELECT count(*) FROM metadata.instance_config WHERE config_key NOT LIKE 't\_%' AND NOT is_secret AND config_value IS NOT NULL) = 0,
     'framework keys start NULL (not set)';
@@ -146,12 +146,12 @@ SELECT set_config('request.jwt.claims',
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM public.instance_config WHERE config_key NOT LIKE 't\_%') = 10,
-    'an authenticated user sees all 10 framework rows';
-  ASSERT (SELECT count(*) FROM public.instance_config) = 18, 'and the 8 temporary rows too';
+  ASSERT (SELECT count(*) FROM public.instance_config WHERE config_key NOT LIKE 't\_%') = 11,
+    'an authenticated user sees all 11 framework rows';
+  ASSERT (SELECT count(*) FROM public.instance_config) = 19, 'and the 8 temporary rows too';
   ASSERT (SELECT array_agg(config_key) FROM public.instance_config WHERE config_key NOT LIKE 't\_%') =
     ARRAY['app_title','default_theme','default_locale','supported_locales','sms_configured','matomo_enabled',
-          'stripe_publishable_key','map_default_lat','map_default_lng','map_default_zoom'],
+          'stripe_publishable_key','record_invite_ttl_days','map_default_lat','map_default_lng','map_default_zoom'],
     'rows come back ordered by group, sort order, key';
   ASSERT (SELECT group_display_name FROM public.instance_config WHERE config_key = 'map_default_zoom') = 'Map'
      AND (SELECT group_icon FROM public.instance_config WHERE config_key = 'app_title') = 'palette'
@@ -496,7 +496,7 @@ then
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null <<'SQL'
 DO $$
 BEGIN
-  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE NOT is_secret) = 10, 'no temporary key remains';
+  ASSERT (SELECT count(*) FROM metadata.instance_config WHERE NOT is_secret) = 11, 'no temporary key remains';
   ASSERT (SELECT count(*) FROM metadata.instance_config WHERE NOT is_secret AND config_value IS NOT NULL) = 0, 'every framework key is back to NULL';
 END $$;
 SQL
