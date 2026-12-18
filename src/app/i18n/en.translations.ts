@@ -993,7 +993,5 @@ export const EN_TRANSLATIONS: Record<string, string> = {
   'record_links.error.record_link_account_taken': 'That account already has a record in this profile section.',
   'record_links.error.record_link_no_record': 'This record no longer exists.',
   'record_links.error.record_link_problem_closed': 'This problem was already resolved or dismissed.',
-  'a11y.record_links.dismiss': 'Dismiss the problem for {{email}}',
-  'a11y.record_links.unlink': 'Unlink {{name}} from this account',
-  'a11y.record_links.move': 'Move {{name}} to another account'
+  'a11y.record_links.dismiss': 'Dismiss the problem for {{email}}'
 };

@@ -300,19 +300,7 @@ USING (VALUES
   ('a11y.record_links.dismiss', 'fr', 'Ignorer le problème pour {{email}}'),
   ('a11y.record_links.dismiss', 'de', 'Problem für {{email}} verwerfen'),
   ('a11y.record_links.dismiss', 'ar', 'تجاهل مشكلة {{email}}'),
-  ('a11y.record_links.dismiss', 'ps', 'د {{email}} ستونزه لرې کړئ'),
-  ('a11y.record_links.unlink', 'en', 'Unlink {{name}} from this account'),
-  ('a11y.record_links.unlink', 'es', 'Desvincular {{name}} de esta cuenta'),
-  ('a11y.record_links.unlink', 'fr', 'Délier {{name}} de ce compte'),
-  ('a11y.record_links.unlink', 'de', '{{name}} von diesem Konto trennen'),
-  ('a11y.record_links.unlink', 'ar', 'إلغاء ربط {{name}} من هذا الحساب'),
-  ('a11y.record_links.unlink', 'ps', '{{name}} له دې حساب څخه بېل کړئ'),
-  ('a11y.record_links.move', 'en', 'Move {{name}} to another account'),
-  ('a11y.record_links.move', 'es', 'Mover {{name}} a otra cuenta'),
-  ('a11y.record_links.move', 'fr', 'Déplacer {{name}} vers un autre compte'),
-  ('a11y.record_links.move', 'de', '{{name}} zu einem anderen Konto verschieben'),
-  ('a11y.record_links.move', 'ar', 'نقل {{name}} إلى حساب آخر'),
-  ('a11y.record_links.move', 'ps', '{{name}} بل حساب ته ولېږدوئ')
+  ('a11y.record_links.dismiss', 'ps', 'د {{email}} ستونزه لرې کړئ')
 ) AS v(source_key, locale, translated_text)
 WHERE t.source_type = 'ui'
   AND t.source_key = v.source_key

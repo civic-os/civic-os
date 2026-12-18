@@ -324,7 +324,7 @@ BEGIN
     NEW.table_name, NEW.user_fk_column, NEW.link_email_column, NEW.link_email_column)
   INTO v_dupes;
   IF v_dupes > 0 THEN
-    RAISE EXCEPTION '% addresses are shared by two or more unlinked records in %', v_dupes, NEW.table_name
+    RAISE EXCEPTION 'Unlinked records in % share an address (shared addresses: %)', NEW.table_name, v_dupes
       USING ERRCODE = '22023',
             HINT = 'Merge or correct those records, or link them by hand, then set link_email_column again.';
   END IF;
