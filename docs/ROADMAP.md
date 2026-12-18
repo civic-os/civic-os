@@ -89,7 +89,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
 - [x] Role-based landing dashboards (v0.37.0) and visibility (v0.80.3), unlisted dashboards (v0.82.0), dashboards in the menu (v0.83.0). See `docs/notes/DASHBOARD_DESIGN.md`.
 - [ ] **Dashboard management UI** - Create and edit dashboards and widgets without SQL (#254)
 - [ ] User dashboard preferences and a global filter bar (#278)
-- [ ] Stat card widget, read from summary views (#279, after #235)
+- [ ] Stat card widget, read from registered report views (#279, after #298)
 - [ ] Widget-level permissions (#280)
 - [ ] **Widget config validation** - Validate widget config against a schema per widget type. See `docs/notes/WIDGET_CONFIG_VALIDATION_DESIGN.md` and #273.
 - [ ] Dashboard polish: drag-and-drop layout, templates, embedded links, mobile layouts (research, no issue)
@@ -184,7 +184,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
 ## Phase 4: Extension Modules
 - [~] **Impact Reporting** - Cross-cutting reporting for module lines. See `docs/notes/IMPACT_REPORTING_DESIGN.md`.
   - [x] Dimensions and modules registries (v0.85.0), Dimension PropertyType (v0.86.0)
-  - [ ] Report measure engine and report packs (#235)
+  - [ ] Report helpers and report registry (#298), then report packs
 - [ ] **Financial Tools (Accounting)** - Attribution subledger with export to an external accounting system. See `docs/notes/ACCOUNTING_ATTRIBUTION_DESIGN.md` and #281 (phase 1).
 - [x] **Payments** (v0.13.0, v0.14.0) - Stripe, metadata-driven, refunds, admin page, notifications. See `docs/development/PAYMENT_PROCESSING.md`.
   - [x] Stripe metadata on PaymentIntents and Refunds (v0.81.4). See `docs/notes/STRIPE_METADATA_DESIGN.md`.
