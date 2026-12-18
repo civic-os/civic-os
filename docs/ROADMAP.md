@@ -36,7 +36,8 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
   - [ ] Change a dimension's default value from an admin page (#236)
 - [ ] **Attachments PropertyType** - Many files of any type on one record column (#193)
 - [ ] **Soft Delete (Archive)** - Archive records instead of deleting them. See `docs/notes/SOFT_DELETE_DESIGN.md` and #237.
-- [ ] **Turn an entity off** without dropping its table (#196)
+- [x] **Turn an entity off** without dropping its table (v0.100.0). See `docs/notes/ENTITY_ENABLED_DESIGN.md`.
+  - [ ] Turn a whole module off (module lifecycle; see `docs/notes/IMPACT_REPORTING_DESIGN.md`) (research, no issue)
 - [ ] **Entity color configuration** - Color records on calendars, maps and widgets from a Color, Status or Category column (#73)
 - [ ] **Address search (geocoding)** in the location picker (#108)
 - [ ] **Time PropertyType** - Edit and display PostgreSQL `time` columns (#247)

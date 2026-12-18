@@ -116,6 +116,7 @@ jobs:
             # recurring-sweep stops and restarts the worker, so it runs last.
             functional: >-
               v0-78-1-end-series-from-date-test.sh
+              v0-100-0-entity-enabled-test.sh
               recurring-series-split-test.sh
               recurring-dst-agreement-test.sh
               recurring-until-local-test.sh

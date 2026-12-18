@@ -36,6 +36,8 @@ RBAC permissions are stored in `metadata.permissions` and `metadata.permission_r
 | `update` | **Blanket UPDATE.** Can edit ANY row. Also bypasses lock triggers. | `editor`, `manager`, `admin` |
 | `delete` | **Blanket DELETE.** Can delete ANY row. | `admin` |
 
+**Turned-off entities** (v0.100.0): `has_permission()` returns false for an entity whose `metadata.entities.is_enabled` is false (and for its `:notes` and guided-form step tables) unless the caller is admin. It still checks the grant first, so this is not an admin bypass. Only Layer 2 sees the flag: an ownership policy (Layer 3) that does not call `has_permission()` keeps admitting a record's owner. See `docs/notes/ENTITY_ENABLED_DESIGN.md`.
+
 **Users without RBAC permissions are not locked out.** Ownership RLS policies (Layer 3) give users control over records they created — they can see, edit, and delete their own records without any RBAC grants beyond what's needed for the frontend to render.
 
 **Sidebar visibility** is controlled independently by the menu tree (`metadata.menu_nodes`, since v0.81.0; `is_hidden` hides a node and its subtree), not by `read` permission.
