@@ -1,0 +1,26 @@
+[
+  {
+    "category_key": "deleted",
+    "color": "#6B7280",
+    "description": "Deleted by its owner or an administrator. Its contents were removed right away.",
+    "display_name": "Deleted",
+    "id": 1,
+    "sort_order": 1
+  },
+  {
+    "category_key": "unreferenced",
+    "color": "#9CA3AF",
+    "description": "Replaced or removed from its record, or its record was deleted. Its contents are removed after a grace period, and the file is restored if a record uses it again before then.",
+    "display_name": "No longer used",
+    "id": 2,
+    "sort_order": 2
+  },
+  {
+    "category_key": "retention",
+    "color": "#7C3AED",
+    "description": "Removed under a records retention policy. Its contents are removed after a grace period.",
+    "display_name": "Retention period ended",
+    "id": 3,
+    "sort_order": 3
+  }
+]

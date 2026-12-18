@@ -4,7 +4,7 @@
     "color": "#22c55e",
     "description": null,
     "display_name": "Nonprofit",
-    "id": 19,
+    "id": 22,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#3b82f6",
     "description": null,
     "display_name": "Neighborhood Group",
-    "id": 20,
+    "id": 23,
     "sort_order": 2
   },
   {
@@ -20,7 +20,7 @@
     "color": "#f97316",
     "description": null,
     "display_name": "Business",
-    "id": 21,
+    "id": 24,
     "sort_order": 3
   },
   {
@@ -28,7 +28,7 @@
     "color": "#8b5cf6",
     "description": null,
     "display_name": "Informal Group",
-    "id": 22,
+    "id": 25,
     "sort_order": 4
   },
   {
@@ -36,7 +36,7 @@
     "color": "#dc2626",
     "description": null,
     "display_name": "Private Event",
-    "id": 23,
+    "id": 26,
     "sort_order": 5
   }
 ]

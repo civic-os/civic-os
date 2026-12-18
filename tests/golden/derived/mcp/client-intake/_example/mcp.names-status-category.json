@@ -1,50 +1,55 @@
 {
   "categories": {
     "consent_method": {
-      "23 Verbal": {"byDisplayName": "23", "byPaddedDisplayName": "23", "byUpperDisplayName": "23"},
-      "24 Written": {"byDisplayName": "24", "byPaddedDisplayName": "24", "byUpperDisplayName": "24"},
-      "25 Portal": {"byDisplayName": "25", "byPaddedDisplayName": "25", "byUpperDisplayName": "25"}
+      "26 Verbal": {"byDisplayName": "26", "byPaddedDisplayName": "26", "byUpperDisplayName": "26"},
+      "27 Written": {"byDisplayName": "27", "byPaddedDisplayName": "27", "byUpperDisplayName": "27"},
+      "28 Portal": {"byDisplayName": "28", "byPaddedDisplayName": "28", "byUpperDisplayName": "28"}
     },
     "consent_state": {
-      "26 None": {"byDisplayName": "26", "byPaddedDisplayName": "26", "byUpperDisplayName": "26"},
-      "27 Pending": {"byDisplayName": "27", "byPaddedDisplayName": "27", "byUpperDisplayName": "27"},
-      "28 Active": {"byDisplayName": "28", "byPaddedDisplayName": "28", "byUpperDisplayName": "28"},
-      "29 Expired": {"byDisplayName": "29", "byPaddedDisplayName": "29", "byUpperDisplayName": "29"},
-      "30 Revoked": {"byDisplayName": "30", "byPaddedDisplayName": "30", "byUpperDisplayName": "30"}
+      "29 None": {"byDisplayName": "29", "byPaddedDisplayName": "29", "byUpperDisplayName": "29"},
+      "30 Pending": {"byDisplayName": "30", "byPaddedDisplayName": "30", "byUpperDisplayName": "30"},
+      "31 Active": {"byDisplayName": "31", "byPaddedDisplayName": "31", "byUpperDisplayName": "31"},
+      "32 Expired": {"byDisplayName": "32", "byPaddedDisplayName": "32", "byUpperDisplayName": "32"},
+      "33 Revoked": {"byDisplayName": "33", "byPaddedDisplayName": "33", "byUpperDisplayName": "33"}
+    },
+    "file_deleted_reason": {
+      "1 Deleted": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
+      "2 No longer used": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
+      "3 Retention period ended": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"}
     },
     "gender": {
-      "1 Male": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
-      "2 Female": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
-      "3 Non-Binary": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"},
-      "4 Prefer Not to Say": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"}
+      "4 Male": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
+      "5 Female": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"},
+      "6 Non-Binary": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"},
+      "7 Prefer Not to Say": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"}
     },
     "helpfulness": {
-      "10 Somewhat Helpful": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
-      "11 Not Helpful": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"},
-      "12 Could Not Make Contact": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"},
-      "9 Very Helpful": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
+      "12 Very Helpful": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"},
+      "13 Somewhat Helpful": {"byDisplayName": "13", "byPaddedDisplayName": "13", "byUpperDisplayName": "13"},
+      "14 Not Helpful": {"byDisplayName": "14", "byPaddedDisplayName": "14", "byUpperDisplayName": "14"},
+      "15 Could Not Make Contact": {"byDisplayName": "15", "byPaddedDisplayName": "15", "byUpperDisplayName": "15"}
     },
     "outcome": {
-      "18 Enrolled in Services": {"byDisplayName": "18", "byPaddedDisplayName": "18", "byUpperDisplayName": "18"},
-      "19 Received Information": {"byDisplayName": "19", "byPaddedDisplayName": "19", "byUpperDisplayName": "19"},
-      "20 Referred Elsewhere": {"byDisplayName": "20", "byPaddedDisplayName": "20", "byUpperDisplayName": "20"},
-      "21 No Action Taken": {"byDisplayName": "21", "byPaddedDisplayName": "21", "byUpperDisplayName": "21"},
-      "22 Other": {"byDisplayName": "22", "byPaddedDisplayName": "22", "byUpperDisplayName": "22"}
+      "21 Enrolled in Services": {"byDisplayName": "21", "byPaddedDisplayName": "21", "byUpperDisplayName": "21"},
+      "22 Received Information": {"byDisplayName": "22", "byPaddedDisplayName": "22", "byUpperDisplayName": "22"},
+      "23 Referred Elsewhere": {"byDisplayName": "23", "byPaddedDisplayName": "23", "byUpperDisplayName": "23"},
+      "24 No Action Taken": {"byDisplayName": "24", "byPaddedDisplayName": "24", "byUpperDisplayName": "24"},
+      "25 Other": {"byDisplayName": "25", "byPaddedDisplayName": "25", "byUpperDisplayName": "25"}
     },
     "partner_type": {
-      "5 Organization": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"},
-      "6 Individual": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"}
+      "8 Organization": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"},
+      "9 Individual": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
     },
     "referral_type": {
-      "7 Warm": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"},
-      "8 Info": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"}
+      "10 Warm": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
+      "11 Info": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"}
     },
     "time_to_contact": {
-      "13 Same Day": {"byDisplayName": "13", "byPaddedDisplayName": "13", "byUpperDisplayName": "13"},
-      "14 1-2 Days": {"byDisplayName": "14", "byPaddedDisplayName": "14", "byUpperDisplayName": "14"},
-      "15 3-5 Days": {"byDisplayName": "15", "byPaddedDisplayName": "15", "byUpperDisplayName": "15"},
-      "16 More Than 5 Days": {"byDisplayName": "16", "byPaddedDisplayName": "16", "byUpperDisplayName": "16"},
-      "17 Unable to Make Contact": {"byDisplayName": "17", "byPaddedDisplayName": "17", "byUpperDisplayName": "17"}
+      "16 Same Day": {"byDisplayName": "16", "byPaddedDisplayName": "16", "byUpperDisplayName": "16"},
+      "17 1-2 Days": {"byDisplayName": "17", "byPaddedDisplayName": "17", "byUpperDisplayName": "17"},
+      "18 3-5 Days": {"byDisplayName": "18", "byPaddedDisplayName": "18", "byUpperDisplayName": "18"},
+      "19 More Than 5 Days": {"byDisplayName": "19", "byPaddedDisplayName": "19", "byUpperDisplayName": "19"},
+      "20 Unable to Make Contact": {"byDisplayName": "20", "byPaddedDisplayName": "20", "byUpperDisplayName": "20"}
     }
   },
   "statuses": {

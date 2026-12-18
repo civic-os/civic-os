@@ -1,63 +1,68 @@
 {
   "categories": {
     "borrower_type": {
-      "3 Resident": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"},
-      "4 Non-Resident": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
-      "5 Volunteer Group": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"}
+      "6 Resident": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"},
+      "7 Non-Resident": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"},
+      "8 Volunteer Group": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"}
     },
     "building_use_charges_fee": {
-      "27 Yes": {"byDisplayName": "27", "byPaddedDisplayName": "27", "byUpperDisplayName": "27"},
-      "28 No": {"byDisplayName": "28", "byPaddedDisplayName": "28", "byUpperDisplayName": "28"},
-      "29 Unknown": {"byDisplayName": "29", "byPaddedDisplayName": "29", "byUpperDisplayName": "29"}
+      "30 Yes": {"byDisplayName": "30", "byPaddedDisplayName": "30", "byUpperDisplayName": "30"},
+      "31 No": {"byDisplayName": "31", "byPaddedDisplayName": "31", "byUpperDisplayName": "31"},
+      "32 Unknown": {"byDisplayName": "32", "byPaddedDisplayName": "32", "byUpperDisplayName": "32"}
     },
     "building_use_event_scope": {
-      "24 Internal": {"byDisplayName": "24", "byPaddedDisplayName": "24", "byUpperDisplayName": "24"},
-      "25 External": {"byDisplayName": "25", "byPaddedDisplayName": "25", "byUpperDisplayName": "25"},
-      "26 Other": {"byDisplayName": "26", "byPaddedDisplayName": "26", "byUpperDisplayName": "26"}
+      "27 Internal": {"byDisplayName": "27", "byPaddedDisplayName": "27", "byUpperDisplayName": "27"},
+      "28 External": {"byDisplayName": "28", "byPaddedDisplayName": "28", "byUpperDisplayName": "28"},
+      "29 Other": {"byDisplayName": "29", "byPaddedDisplayName": "29", "byUpperDisplayName": "29"}
     },
     "building_use_group_type": {
-      "19 Nonprofit": {"byDisplayName": "19", "byPaddedDisplayName": "19", "byUpperDisplayName": "19"},
-      "20 Neighborhood Group": {"byDisplayName": "20", "byPaddedDisplayName": "20", "byUpperDisplayName": "20"},
-      "21 Business": {"byDisplayName": "21", "byPaddedDisplayName": "21", "byUpperDisplayName": "21"},
-      "22 Informal Group": {"byDisplayName": "22", "byPaddedDisplayName": "22", "byUpperDisplayName": "22"},
-      "23 Private Event": {"byDisplayName": "23", "byPaddedDisplayName": "23", "byUpperDisplayName": "23"}
+      "22 Nonprofit": {"byDisplayName": "22", "byPaddedDisplayName": "22", "byUpperDisplayName": "22"},
+      "23 Neighborhood Group": {"byDisplayName": "23", "byPaddedDisplayName": "23", "byUpperDisplayName": "23"},
+      "24 Business": {"byDisplayName": "24", "byPaddedDisplayName": "24", "byUpperDisplayName": "24"},
+      "25 Informal Group": {"byDisplayName": "25", "byPaddedDisplayName": "25", "byUpperDisplayName": "25"},
+      "26 Private Event": {"byDisplayName": "26", "byPaddedDisplayName": "26", "byUpperDisplayName": "26"}
+    },
+    "file_deleted_reason": {
+      "1 Deleted": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
+      "2 No longer used": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
+      "3 Retention period ended": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"}
     },
     "inventory_module": {
-      "1 Tool Shed": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
-      "2 Event Kit": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"}
+      "4 Tool Shed": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
+      "5 Event Kit": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"}
     },
     "lmi_status": {
-      "17 LMI Qualified": {"byDisplayName": "17", "byPaddedDisplayName": "17", "byUpperDisplayName": "17"},
-      "18 Not LMI": {"byDisplayName": "18", "byPaddedDisplayName": "18", "byUpperDisplayName": "18"}
+      "20 LMI Qualified": {"byDisplayName": "20", "byPaddedDisplayName": "20", "byUpperDisplayName": "20"},
+      "21 Not LMI": {"byDisplayName": "21", "byPaddedDisplayName": "21", "byUpperDisplayName": "21"}
     },
     "mek_event_type": {
-      "30 Block Party": {"byDisplayName": "30", "byPaddedDisplayName": "30", "byUpperDisplayName": "30"},
-      "31 Community Fair": {"byDisplayName": "31", "byPaddedDisplayName": "31", "byUpperDisplayName": "31"},
-      "32 Fundraiser": {"byDisplayName": "32", "byPaddedDisplayName": "32", "byUpperDisplayName": "32"},
-      "33 Birthday Party": {"byDisplayName": "33", "byPaddedDisplayName": "33", "byUpperDisplayName": "33"},
-      "34 Memorial": {"byDisplayName": "34", "byPaddedDisplayName": "34", "byUpperDisplayName": "34"},
-      "35 Other": {"byDisplayName": "35", "byPaddedDisplayName": "35", "byUpperDisplayName": "35"}
+      "33 Block Party": {"byDisplayName": "33", "byPaddedDisplayName": "33", "byUpperDisplayName": "33"},
+      "34 Community Fair": {"byDisplayName": "34", "byPaddedDisplayName": "34", "byUpperDisplayName": "34"},
+      "35 Fundraiser": {"byDisplayName": "35", "byPaddedDisplayName": "35", "byUpperDisplayName": "35"},
+      "36 Birthday Party": {"byDisplayName": "36", "byPaddedDisplayName": "36", "byUpperDisplayName": "36"},
+      "37 Memorial": {"byDisplayName": "37", "byPaddedDisplayName": "37", "byUpperDisplayName": "37"},
+      "38 Other": {"byDisplayName": "38", "byPaddedDisplayName": "38", "byUpperDisplayName": "38"}
     },
     "parcel_eligibility": {
-      "10 Good": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
-      "11 Few Issues": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"},
-      "12 Ineligible": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"}
+      "13 Good": {"byDisplayName": "13", "byPaddedDisplayName": "13", "byUpperDisplayName": "13"},
+      "14 Few Issues": {"byDisplayName": "14", "byPaddedDisplayName": "14", "byUpperDisplayName": "14"},
+      "15 Ineligible": {"byDisplayName": "15", "byPaddedDisplayName": "15", "byUpperDisplayName": "15"}
     },
     "parcel_land_bank": {
-      "36 Land Bank": {"byDisplayName": "36", "byPaddedDisplayName": "36", "byUpperDisplayName": "36"},
-      "37 Private": {"byDisplayName": "37", "byPaddedDisplayName": "37", "byUpperDisplayName": "37"}
+      "39 Land Bank": {"byDisplayName": "39", "byPaddedDisplayName": "39", "byUpperDisplayName": "39"},
+      "40 Private": {"byDisplayName": "40", "byPaddedDisplayName": "40", "byUpperDisplayName": "40"}
     },
     "parcel_property_class": {
-      "13 Residential": {"byDisplayName": "13", "byPaddedDisplayName": "13", "byUpperDisplayName": "13"},
-      "14 Commercial": {"byDisplayName": "14", "byPaddedDisplayName": "14", "byUpperDisplayName": "14"},
-      "15 Industrial": {"byDisplayName": "15", "byPaddedDisplayName": "15", "byUpperDisplayName": "15"},
-      "16 Agricultural": {"byDisplayName": "16", "byPaddedDisplayName": "16", "byUpperDisplayName": "16"}
+      "16 Residential": {"byDisplayName": "16", "byPaddedDisplayName": "16", "byUpperDisplayName": "16"},
+      "17 Commercial": {"byDisplayName": "17", "byPaddedDisplayName": "17", "byUpperDisplayName": "17"},
+      "18 Industrial": {"byDisplayName": "18", "byPaddedDisplayName": "18", "byUpperDisplayName": "18"},
+      "19 Agricultural": {"byDisplayName": "19", "byPaddedDisplayName": "19", "byUpperDisplayName": "19"}
     },
     "training_type": {
-      "6 Zero-Turn Mower": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"},
-      "7 Brush Hog": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"},
-      "8 Tiller": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"},
-      "9 General Safety": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
+      "10 Brush Hog": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
+      "11 Tiller": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"},
+      "12 General Safety": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"},
+      "9 Zero-Turn Mower": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
     }
   },
   "statuses": {

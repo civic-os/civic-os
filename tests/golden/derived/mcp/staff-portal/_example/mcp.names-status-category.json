@@ -1,13 +1,18 @@
 {
   "categories": {
+    "file_deleted_reason": {
+      "1 Deleted": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
+      "2 No longer used": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
+      "3 Retention period ended": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"}
+    },
     "task_priority": {
-      "7 High": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"},
-      "8 Medium": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"},
-      "9 Low": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
+      "10 High": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
+      "11 Medium": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"},
+      "12 Low": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"}
     },
     "time_entry": {
-      "1 Clock In": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
-      "2 Clock Out": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"}
+      "4 Clock In": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
+      "5 Clock Out": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"}
     }
   },
   "statuses": {

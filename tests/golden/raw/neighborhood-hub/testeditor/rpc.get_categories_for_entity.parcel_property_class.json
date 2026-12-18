@@ -4,7 +4,7 @@
     "color": "#22c55e",
     "description": null,
     "display_name": "Residential",
-    "id": 13,
+    "id": 16,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#3b82f6",
     "description": null,
     "display_name": "Commercial",
-    "id": 14,
+    "id": 17,
     "sort_order": 2
   },
   {
@@ -20,7 +20,7 @@
     "color": "#f59e0b",
     "description": null,
     "display_name": "Industrial",
-    "id": 15,
+    "id": 18,
     "sort_order": 3
   },
   {
@@ -28,7 +28,7 @@
     "color": "#8b5cf6",
     "description": null,
     "display_name": "Agricultural",
-    "id": 16,
+    "id": 19,
     "sort_order": 4
   }
 ]

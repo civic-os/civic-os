@@ -1,1 +1,35 @@
-[]
+[
+  {
+    "category_key": "deleted",
+    "color": "#6B7280",
+    "created_at": "__MASKED__",
+    "description": "Eliminado por su propietario o por un administrador. Su contenido se quitó de inmediato.",
+    "display_name": "Eliminado",
+    "entity_type": "file_deleted_reason",
+    "id": 1,
+    "sort_order": 1,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "unreferenced",
+    "color": "#9CA3AF",
+    "created_at": "__MASKED__",
+    "description": "Se reemplazó o se quitó de su registro, o se eliminó su registro. Su contenido se quita tras un período de gracia, y el archivo se restaura si un registro vuelve a usarlo antes.",
+    "display_name": "Ya no se usa",
+    "entity_type": "file_deleted_reason",
+    "id": 2,
+    "sort_order": 2,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "retention",
+    "color": "#7C3AED",
+    "created_at": "__MASKED__",
+    "description": "Quitado según una política de conservación de registros. Su contenido se quita tras un período de gracia.",
+    "display_name": "Fin del período de conservación",
+    "entity_type": "file_deleted_reason",
+    "id": 3,
+    "sort_order": 3,
+    "updated_at": "__MASKED__"
+  }
+]
