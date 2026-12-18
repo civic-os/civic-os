@@ -29,7 +29,7 @@ Linking is configured on the extension itself (decision D1): `metadata.user_prof
 
 A `BEFORE INSERT OR UPDATE` trigger on the config row checks the setting and raises `22023` when:
 
-- the column is missing or is not text-like (`text`, `varchar`, `citext` or a domain over one, such as `email_address`);
+- the column is missing or is not an `email_address` (or a domain over it). An earlier draft accepted any text-like column; requiring the domain means its check has refused malformed, blank and space-padded addresses before linking reads one, so the addresses linking matches and invitations mail are well formed. An integrator with a text column changes its type, which surfaces the rows that would not pass. Like the other checks, this one runs when the setting is written, not when the column is altered later;
 - the user column is `NOT NULL` (an unlinked record could not exist);
 - the user column has no single-column `UNIQUE` constraint or index (one record per user is the rule linking relies on);
 - the primary key is not a single column (the history stores the record id as text);
