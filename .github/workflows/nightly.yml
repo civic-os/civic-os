@@ -264,6 +264,12 @@ jobs:
       - name: Run the functional tests against the same stack
         # Also after a compare or guard failure, as in the integrity job.
         if: ${{ !cancelled() && matrix.functional }}
+        env:
+          # As in the integrity job: tests that run docker compose themselves
+          # (the retention test runs the worker's file-reconcile subcommand)
+          # reach the harness's project and its pinned values.
+          COMPOSE_PROJECT_NAME: sdk-${{ matrix.example }}
+          COMPOSE_ENV_FILES: ${{ github.workspace }}/tests/e2e/env/${{ matrix.example }}.compose-env
         run: |
           if ! curl -s -o /dev/null --max-time 10 http://localhost:3000/; then
             echo "::error title=No stack::PostgREST on :3000 is not reachable; the $EXAMPLE stack did not come up, so the functional tests did not run"
