@@ -6983,6 +6983,7 @@ VALUES
 | `user_fk_column` | `NAME` | FK column name pointing to `civic_os_users(id)` (required) |
 | `user_fk_constraint` | `NAME` | FK constraint name for PostgREST embedding hints. Defaults to `{table_name}_{user_fk_column}_fkey` if NULL (optional) |
 | `exempt_roles` | `NAME[]` | Roles exempt from `is_required` enforcement. When the current user holds any listed role, the VIEW returns `is_required=false`. Default `'{}'` (no exemptions). (v0.66.1+) |
+| `link_email_column` | `NAME` | The record's email column. Setting it links unlinked records to accounts by verified address; NULL (default) turns linking off. See [Linking Records by Verified Email](#linking-records-by-verified-email-v0950). (v0.95.0+) |
 
 #### Exempting Roles from Profile Completion (v0.66.1+)
 
@@ -7027,6 +7028,7 @@ When `is_required = true` on any extension, the profile completion guard automat
 - Skips when already on `/profile` (prevents redirect loop)
 - Fails open on errors (doesn't lock users out)
 - Caches results for 60 seconds (avoids per-navigation API calls)
+- Waits for the sign-in refresh (`refresh_current_user()`) to return, at most 5 seconds, before it checks, so a record linked at sign-in counts (v0.95.0+)
 
 ### Self-Service Profile Page
 
@@ -7066,6 +7068,59 @@ WHERE table_name = 'my_extension_table';
 ```
 
 This is needed for PostgREST resource embedding disambiguation — when a table has multiple FKs to `civic_os_users` (e.g., `user_id` + `created_by`), the constraint name tells PostgREST which FK to follow.
+
+### Linking Records by Verified Email (v0.95.0+)
+
+Staff often record a person before that person has an account: a walk-in client, a volunteer. Name the record's email column in `link_email_column`, and core links the record to the account with the same verified address, so the person is not asked to fill in a second record when they sign up.
+
+```sql
+UPDATE metadata.user_profile_extensions
+SET link_email_column = 'email'
+WHERE table_name = 'clients';
+```
+
+Only an admin JWT or the deployment role may set it. Clearing it (or deleting the extension row) turns linking off and removes what it installed.
+
+**Requirements.** Setting the column raises `22023` with a hint unless:
+
+- the email column exists and is text-like (`text`, `varchar`, `citext`, or a domain over one such as `email_address`);
+- the user column is nullable (an unlinked record must be able to exist) and has a single-column `UNIQUE` constraint or index;
+- the table has a single-column primary key;
+- no two unlinked records already share an address (the error gives the count; merge or correct them first).
+
+Setting it installs two row triggers on the table (`zz_civic_os_record_link_check` before and `zz_civic_os_record_link` after insert or update of the email and user columns) and a partial unique index `<table>_record_link_email` on `lower(trim(email))` for unlinked rows.
+
+**When records link.**
+
+| When | What links |
+|---|---|
+| A user signs in with a verified address | the one unlinked record in each linked table with that address, unless the user already has a record there |
+| A record is inserted, or its address changes | the record, to the one verified account with that address, if that account has no record in the table yet |
+
+Addresses compare case-insensitively and trimmed. A NULL or empty address never matches. A record that already names a user is never moved. Only addresses with `email_verified_at` set count, which depends on the realm's settings: see `docs/AUTHENTICATION.md` (Step 5d). Linking at sign-in never makes sign-in fail; an error becomes a `WARNING` in the database log.
+
+A link is an ordinary `UPDATE` of the user column, so the table's own triggers (status changes, notifications, audit) still fire.
+
+**Instant feedback.** Two cases are refused when the record is saved, with translated messages on the form (named check errors, `23514`, in `metadata.constraint_messages`):
+
+| Constraint | Message |
+|---|---|
+| `record_link_duplicate_email` | Another record that is not linked to an account already uses this email address. |
+| `record_link_account_has_record` | An account with this email address already has a record here. |
+
+Neither names the account or the other record. Households that share one address leave it off the dependants, or keep linking off.
+
+**What staff and admins see.** Staff who save a record see the user column fill in when it links. Admins get a **Linked records** section in User Management with open problems (a user signed in who already has their own record, or two accounts share one address) and recent link history, and **Unlink** and **Move** buttons on each linked extension of another user's profile page (`/profile/:id`):
+
+| RPC | Purpose |
+|---|---|
+| `unlink_profile_record(p_table, p_record_id)` | Clears the user column and stops matching from relinking that pair |
+| `move_profile_record(p_table, p_record_id, p_user_id)` | Links the record to another account that has no record in the table |
+| `dismiss_record_link_problem(p_id)` | Closes a problem dealt with by hand |
+
+All three are admin only (`42501`). A refusal raises `22023` with a `record_link_*` hint (`table_not_linked`, `not_linked`, `no_account`, `account_taken`, `no_record`, `problem_closed`) that the app translates. Every change of a linked user column, including manual edits on the Edit page, leaves a row in `public.record_link_history`; that view and `public.record_link_problems` return rows only to admins.
+
+**Limits.** Linking trusts the identity provider's verification: a shared or recycled inbox links whoever holds it. For records too sensitive to link on an address alone, leave linking off. See `docs/notes/RECORD_LINKING_DESIGN.md` for the design and its risks.
 
 ### v0.65.2 Upgrade Notes
 

@@ -37,11 +37,11 @@ A `BEFORE INSERT OR UPDATE` trigger on the config row checks the setting and rai
 
 An `AFTER` trigger on the config row installs, per table:
 
-- `civic_os_record_link_check`, a `BEFORE INSERT OR UPDATE OF <email>, <user col>` row trigger running `metadata.record_link_check()`, which raises the named errors below;
-- `civic_os_record_link`, an `AFTER INSERT OR UPDATE OF <email>, <user col>` row trigger running `metadata.record_link_trigger()`, which links and records history;
+- `zz_civic_os_record_link_check`, a `BEFORE INSERT OR UPDATE OF <email>, <user col>` row trigger running `metadata.record_link_check()`, which raises the named errors below;
+- `zz_civic_os_record_link`, an `AFTER INSERT OR UPDATE OF <email>, <user col>` row trigger running `metadata.record_link_trigger()`, which links and records history;
 - `<table>_record_link_email`, a partial unique index on `lower(trim(<email>)) WHERE <user col> IS NULL`, which serves matching and backs the duplicate rule.
 
-Clearing the column, or deleting the config row, drops all three. Only an admin JWT or the deployment role (`metadata._is_db_admin()`) may set the column. The RLS on `user_profile_extensions` already limits writes to admins, and the trigger also checks for the deployment role, which has no JWT.
+The `zz_` prefix makes both triggers fire after the table's own triggers of the same timing (PostgreSQL fires them by name), so the check sees the user column an instance trigger such as client-intake's `auto_set_client_user_id()` already set. Clearing the column, or deleting the config row, drops all three. Only an admin JWT or the deployment role (`metadata._is_db_admin()`) may set the column. The RLS on `user_profile_extensions` already limits writes to admins, and the trigger also checks for the deployment role, which has no JWT.
 
 This follows `register_dimension()`, which installs guards on instance tables from a registry row. The difference is that the config row is the switch, so a script that registers an extension can opt in with one `UPDATE`.
 
