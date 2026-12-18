@@ -4,20 +4,23 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
+	"os"
 	"path"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ============================================================================
-// File Reconcile Cron (issue #141, v0.87.0)
+// File Reconcile Cron (issue #141, v0.87.0; deleted files, issue #165, v0.97.0)
 //
 // A file attached on a Create page is uploaded before its record exists, so it is
 // staged as {entity_type}/_new/{file_id}/... with metadata.files.entity_id = ''. Each
@@ -27,8 +30,14 @@ import (
 //      statement (metadata.claim_file), then deletes the old objects;
 //   2. deletes staged files nothing has referenced for FILE_ORPHAN_TTL (row first, then
 //      objects);
-//   3. sweeps objects left under {type}/_new/ by interrupted moves or failed uploads;
-//   4. deletes metadata.file_upload_requests rows older than 24 hours.
+//   3. marks deleted (reason unreferenced) the claimed files that no foreign key holds any
+//      more (metadata.mark_unreferenced_files): a replaced or cleared file, or the files of a
+//      deleted record. Their rows stay as soft-deleted records;
+//   4. deletes the objects of deleted files: reason 'deleted' at once, others after
+//      FILE_ORPHAN_TTL (metadata.files_to_purge), then records the purge
+//      (metadata.mark_file_purged) only when every key is gone;
+//   5. sweeps objects left under {type}/_new/ by interrupted moves or failed uploads;
+//   6. deletes metadata.file_upload_requests rows older than 24 hours.
 //
 // Like GalleryCleanupCron, a Go ticker in the consolidated worker only, not a River
 // periodic job. Design: docs/notes/FILE_RECONCILE_DESIGN.md.
@@ -41,6 +50,7 @@ const (
 	fileReconcileBatch           = 100
 	strayObjectScanLimit         = 1000
 	staleUploadRequestAge        = 24 * time.Hour
+	markUnreferencedBatch        = 500
 )
 
 // fileReconcileConfig reads FILE_RECONCILE_INTERVAL (Go duration, "0" disables) and FILE_ORPHAN_TTL
@@ -131,22 +141,32 @@ type orphanedFile struct {
 	Keys           fileKeys
 }
 
+// fileToPurge is one row of metadata.files_to_purge(): a deleted file whose objects are due for deletion.
+type fileToPurge struct {
+	FileID, Bucket string
+	Keys           fileKeys
+}
+
 // stagedObject is an object found under {type}/_new/.
 type stagedObject struct {
 	Key          string
 	LastModified time.Time
 }
 
-// fileReconcileDB is the job's database side (metadata.* functions of v0-87-0-file-reconcile).
+// fileReconcileDB is the job's database side (metadata.* functions of v0-87-0-file-reconcile and
+// v0-97-0-file-soft-delete).
 type fileReconcileDB interface {
 	UnclaimedReferences(ctx context.Context, limit int) ([]unclaimedReference, error)
 	ClaimFile(ctx context.Context, ref unclaimedReference, keys fileKeys) (string, error)
 	DeleteOrphanedStagedFiles(ctx context.Context, ttl time.Duration, limit int) ([]orphanedFile, error)
 	StagedFileStates(ctx context.Context, ids []string) (map[string]bool, error)
 	DeleteStaleUploadRequests(ctx context.Context, age time.Duration) (int, error)
+	MarkUnreferencedFiles(ctx context.Context, limit int) (int, error)
+	FilesToPurge(ctx context.Context, grace time.Duration, limit int) ([]fileToPurge, error)
+	MarkFilePurged(ctx context.Context, fileID, originalKey string) (bool, error)
 }
 
-// fileObjectStore is the job's S3 side.
+// fileObjectStore is the job's S3 side. Delete succeeds for a key that is already gone.
 type fileObjectStore interface {
 	Copy(ctx context.Context, bucket, from, to string) error
 	Delete(ctx context.Context, bucket, key string) error
@@ -212,14 +232,43 @@ func (c *FileReconcileCron) Stop() {
 	log.Println("[FileReconcile] Stopped")
 }
 
+// runFileReconcile is `consolidated-worker file-reconcile`: it runs one tick with the worker's
+// FILE_ORPHAN_TTL, S3 and database settings, prints what it did, and exits 1 when a step failed
+// (a delete that will be retried is not a failure). FILE_RECONCILE_INTERVAL does not apply.
+func runFileReconcile(args []string) int {
+	if len(args) > 0 {
+		fmt.Fprintln(os.Stderr, "usage: consolidated-worker file-reconcile")
+		return 2
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, getEnv("DATABASE_URL", ""))
+	if err != nil {
+		log.Printf("[file-reconcile] database: %v", err)
+		return 1
+	}
+	defer pool.Close()
+
+	_, ttl := fileReconcileConfig(os.Getenv)
+	cron := NewFileReconcileCron(pool, initializeS3Client(ctx).S3Client, getEnv("S3_BUCKET", "civic-os-files"), 0, ttl)
+	st := cron.RunTick(ctx)
+	fmt.Fprintf(os.Stdout, "claimed=%d claimed_elsewhere=%d stale=%d unreferenced=%d copy_failed=%d orphans_deleted=%d marked_unreferenced=%d purged=%d purge_failed=%d stray_objects_deleted=%d upload_requests_deleted=%d errors=%d\n",
+		st.Claimed, st.ClaimedElsewhere, st.Stale, st.Unreferenced, st.CopyFailed, st.OrphansDeleted,
+		st.MarkedUnreferenced, st.Purged, st.PurgeFailed, st.StrayObjectsDeleted, st.UploadRequestsDeleted, st.Errors)
+	if st.Errors > 0 {
+		return 1
+	}
+	return 0
+}
+
 // tickStats counts what one tick did, for its log line.
 type tickStats struct {
 	Claimed, ClaimedElsewhere, Stale, Unreferenced, CopyFailed int
 	OrphansDeleted, StrayObjectsDeleted, UploadRequestsDeleted int
+	MarkedUnreferenced, Purged, PurgeFailed                    int
 	Errors                                                     int
 }
 
-// RunTick runs the four steps once. Each step logs and skips its own failures, so one
+// RunTick runs the six steps once. Each step logs and skips its own failures, so one
 // bad file or an S3 outage never stops the others.
 func (c *FileReconcileCron) RunTick(ctx context.Context) tickStats {
 	var st tickStats
@@ -256,6 +305,28 @@ func (c *FileReconcileCron) RunTick(ctx context.Context) tickStats {
 		st.OrphansDeleted++
 	}
 
+	st.MarkedUnreferenced, err = c.db.MarkUnreferencedFiles(ctx, markUnreferencedBatch)
+	if err != nil {
+		log.Printf("[FileReconcile] Error marking unreferenced files: %v", err)
+		st.Errors++
+	}
+
+	due, err := c.db.FilesToPurge(ctx, c.ttl, fileReconcileBatch)
+	if err != nil {
+		log.Printf("[FileReconcile] Error reading files to purge: %v", err)
+		st.Errors++
+	}
+	for _, f := range due {
+		switch c.purgeOne(ctx, f) {
+		case "purged":
+			st.Purged++
+		case "delete_failed":
+			st.PurgeFailed++
+		case "error":
+			st.Errors++
+		}
+	}
+
 	st.StrayObjectsDeleted, err = c.sweepStrayObjects(ctx)
 	if err != nil {
 		log.Printf("[FileReconcile] Error sweeping staged objects: %v", err)
@@ -269,9 +340,10 @@ func (c *FileReconcileCron) RunTick(ctx context.Context) tickStats {
 	}
 
 	if st != (tickStats{}) {
-		log.Printf("[FileReconcile] Tick: claimed %d, claimed elsewhere %d, stale %d, unreferenced %d, copy failed %d; orphans deleted %d, stray objects deleted %d, upload requests deleted %d; errors %d",
+		log.Printf("[FileReconcile] Tick: claimed %d, claimed elsewhere %d, stale %d, unreferenced %d, copy failed %d; orphans deleted %d; marked unreferenced %d, purged %d, purge failed %d; stray objects deleted %d, upload requests deleted %d; errors %d",
 			st.Claimed, st.ClaimedElsewhere, st.Stale, st.Unreferenced, st.CopyFailed,
-			st.OrphansDeleted, st.StrayObjectsDeleted, st.UploadRequestsDeleted, st.Errors)
+			st.OrphansDeleted, st.MarkedUnreferenced, st.Purged, st.PurgeFailed,
+			st.StrayObjectsDeleted, st.UploadRequestsDeleted, st.Errors)
 	}
 	return st
 }
@@ -308,6 +380,30 @@ func (c *FileReconcileCron) claimOne(ctx context.Context, ref unclaimedReference
 		c.deleteKeys(ctx, ref.Bucket, copied)
 	}
 	return outcome
+}
+
+// purgeOne deletes a deleted file's objects, then records the purge. A key that fails to delete
+// leaves the row unpurged, so the next tick tries every key again (a key already gone counts as
+// deleted). It returns "purged", "changed" (the row's keys changed since it was read: the next
+// tick reads them again), "delete_failed", or "error".
+func (c *FileReconcileCron) purgeOne(ctx context.Context, f fileToPurge) string {
+	for _, key := range f.Keys.list() {
+		if err := c.store.Delete(ctx, f.Bucket, key); err != nil {
+			log.Printf("[FileReconcile] File %s: delete %s failed, purge retried next tick: %v", f.FileID, key, err)
+			return "delete_failed"
+		}
+	}
+	ok, err := c.db.MarkFilePurged(ctx, f.FileID, f.Keys.Original)
+	if err != nil {
+		log.Printf("[FileReconcile] File %s: recording the purge failed: %v", f.FileID, err)
+		return "error"
+	}
+	if !ok {
+		log.Printf("[FileReconcile] File %s: keys changed or restored before the purge was recorded", f.FileID)
+		return "changed"
+	}
+	log.Printf("[FileReconcile] File %s: objects deleted", f.FileID)
+	return "purged"
 }
 
 // sweepStrayObjects deletes objects under {type}/_new/ that no staged row owns: those of
@@ -462,6 +558,38 @@ func (p *pgFileReconcileDB) DeleteStaleUploadRequests(ctx context.Context, age t
 }
 
 // isUUID accepts the canonical 8-4-4-4-12 hex form, so a stray object name never reaches a uuid cast.
+func (p *pgFileReconcileDB) MarkUnreferencedFiles(ctx context.Context, limit int) (int, error) {
+	var n int
+	err := p.pool.QueryRow(ctx, `SELECT metadata.mark_unreferenced_files($1)`, limit).Scan(&n)
+	return n, err
+}
+
+func (p *pgFileReconcileDB) FilesToPurge(ctx context.Context, grace time.Duration, limit int) ([]fileToPurge, error) {
+	rows, err := p.pool.Query(ctx, `
+		SELECT file_id::text, s3_bucket, s3_original_key, COALESCE(s3_thumbnail_small_key, ''),
+		       COALESCE(s3_thumbnail_medium_key, ''), COALESCE(s3_thumbnail_large_key, '')
+		FROM metadata.files_to_purge(make_interval(secs => $1), $2)`, grace.Seconds(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []fileToPurge{}
+	for rows.Next() {
+		var f fileToPurge
+		if err := rows.Scan(&f.FileID, &f.Bucket, &f.Keys.Original, &f.Keys.Small, &f.Keys.Medium, &f.Keys.Large); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (p *pgFileReconcileDB) MarkFilePurged(ctx context.Context, fileID, originalKey string) (bool, error) {
+	var ok bool
+	err := p.pool.QueryRow(ctx, `SELECT metadata.mark_file_purged($1::uuid, $2)`, fileID, originalKey).Scan(&ok)
+	return ok, err
+}
+
 func isUUID(s string) bool {
 	if len(s) != 36 {
 		return false
@@ -505,9 +633,19 @@ func reconcileCopyInput(bucket, from, to string) *s3.CopyObjectInput {
 	}
 }
 
+// Delete deletes an object. A key that is already gone counts as deleted: S3 answers 204 for it,
+// and a store that reports NoSuchKey or NotFound instead is treated the same.
 func (s *s3FileObjectStore) Delete(ctx context.Context, bucket, key string) error {
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+	if isMissingObject(err) {
+		return nil
+	}
 	return err
+}
+
+func isMissingObject(err error) bool {
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && (apiErr.ErrorCode() == "NoSuchKey" || apiErr.ErrorCode() == "NotFound")
 }
 
 // ListStaged lists objects under every {type}/_new/ prefix, up to limit objects.
