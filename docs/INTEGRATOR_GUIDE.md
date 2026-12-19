@@ -7365,6 +7365,44 @@ END IF;
 
 **Security notes.** The token is 32 random bytes and the database stores only its SHA-256. The send job's arguments hold the token until River prunes the finished job (24 hours by default). River's job table is in the `metadata` schema, which the API does not expose, so only database sessions read it: don't grant read-only reporting roles `metadata.river_job` on instances where invitations protect sensitive records. Accepting needs a signed-in user, and a user who already has a record in the table can't accept a second one.
 
+### Derived Roles (v0.101.0+)
+
+A derived role is a marker role that core computes on every request from the signed-in user's linked profile extension record, optionally only while the record is in given statuses. Use it when a person's relationship to your instance, not an assignment by staff, decides what they see first: active clients land on their own dashboard, applicants on a status page, volunteers on a shift board. Nothing is stored or synced: the role is not in `metadata.user_roles`, Keycloak never hears of it, and it ends the moment the record moves to another status or is deleted. A role granted by hand would need someone to grant and revoke it as records change.
+
+```sql
+SELECT public.add_profile_extension_role(
+  'clients',          -- p_table_name: a registered profile extension
+  'active_client',    -- p_role_key: lower case letters, digits, underscores
+  'Active Client',    -- p_display_name (optional; defaults from the key)
+  'status_id',        -- p_status_column: a Status column of the table (optional)
+  ARRAY['active']     -- p_status_keys: status_key values that grant the role (optional)
+);
+```
+
+| Parameter | Notes |
+|-----------|-------|
+| `p_table_name` | A table in `metadata.user_profile_extensions`. Its user column is `user_fk_column`, else its one unique FK to `civic_os_users` |
+| `p_role_key` | Created as a derived role, or reused when a derived role of that key exists (a repeat call updates its rule) |
+| `p_display_name` | Shown on the Permissions page and in the impersonation list |
+| `p_status_column`, `p_status_keys` | Give both or neither. Neither: any linked record grants the role. Both: the column must be a Status column and every key must exist for its status type |
+
+Only an admin JWT or the deployment role (no JWT, as install scripts run) may call it. It returns the role id, and one role has one rule. Errors: `42501` for any other caller, `42P01` when the table is not a profile extension, `22023` for a malformed key, a status column given without keys (or the reverse), a column that is not a Status column, an unknown status key, an extension with no user column, a built-in key (`anonymous`, `user`, `admin`, `editor`, `manager`), and a key that already belongs to a stored role. A role's kind is fixed when it is created.
+
+**What a derived role is for.** Landing dashboards and menus. `metadata.dashboard_roles` and `metadata.dashboard_role_defaults` take it like any role, `get_user_roles()` returns it, and the app reloads roles, permissions, menu and dashboards on the next navigation after a record's status change (no reload or new sign-in). An install script can ship its own role and dashboard with no dependence on install order. At equal `priority` in the landing choice, a stored role other than `user` wins, then a derived role, then `user`, so staff keep landing by their stored roles and a client who is also a manager lands on the manager's dashboard. Example: `examples/client-intake/init-scripts/36_client_derived_role.sql` registers `active_client` (status `active`) and a "My Services" dashboard that only that role (and admins) can see.
+
+**What it does not do.**
+- It does not replace row-level security. A derived role may hold permissions through `metadata.permission_roles` like any role, but the record's own RLS (`user_id = current_user_id()`) should stay what limits the rows a person reads; do not grant broad access to a role that anyone with a record holds.
+- It cannot be assigned: `assign_user_role()` and inserts into `user_roles` refuse it (`22023`). It is left out of role delegation (`role_can_manage`, `get_manageable_roles()`), and the Permissions page marks it with a "Derived" badge.
+- It never appears in the JWT, so token-based checks do not see it; anything that reads `get_user_roles()`, `has_permission()` or `dashboard_visible()` does.
+- A rule gives nothing while its extension's entity is turned off (v0.100.0).
+- A role without a signed-in user (anonymous) never holds one.
+
+**Impersonation.** While an admin impersonates roles, derived roles are hidden so the impersonated set is exact; impersonate the derived role's key from the Settings list to see what its holders see (the list includes derived roles).
+
+**Removing a rule.** There is no remove function. As the deployment role (or an admin over the API), delete the rule: `DELETE FROM metadata.profile_extension_roles WHERE role_id = (SELECT id FROM metadata.roles WHERE role_key = 'active_client');`. The role then holds for no one, and the role row stays; delete it from `metadata.roles` once no `dashboard_roles`, `dashboard_role_defaults` or `permission_roles` rows name it. Deleting the extension's registration removes its rules.
+
+**Freshness.** Core publishes a per-caller `roles` row in `schema_cache_versions` (a fingerprint of the caller's derived keys). Since v0.101.0 every `version` in that view is text, compared for equality only; a client that parses versions as dates must stop. See `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md` (Amendment: Derived Roles).
+
 ### v0.65.2 Upgrade Notes
 
 If you have custom integrations that called the v0.65.0 RPCs directly:

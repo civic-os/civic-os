@@ -4580,6 +4580,16 @@
     "translated_text": "Total:"
   },
   {
+    "source_key": "permissions.derived_badge",
+    "source_type": "ui",
+    "translated_text": "Derivado"
+  },
+  {
+    "source_key": "permissions.derived_hint",
+    "source_type": "ui",
+    "translated_text": "Los registros de perfil otorgan este rol, por lo que no se puede asignar a usuarios ni delegar."
+  },
+  {
     "source_key": "permissions.dismiss",
     "source_type": "ui",
     "translated_text": "Descartar"
