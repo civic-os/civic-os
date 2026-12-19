@@ -216,9 +216,9 @@ describe('SchemaCache per-user caching', () => {
     // Reset call count
     (userClient.get as ReturnType<typeof vi.fn>).mockClear();
 
-    // Same version — should NOT re-fetch
+    // Same version — should NOT re-fetch (only the caller's roles row is read)
     await cache.ensureFreshForUser(userClient, cacheKey);
-    expect((userClient.get as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+    expect((userClient.get as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0])).toEqual(['schema_cache_versions']);
 
     // Simulate version change
     version = '2024-06-01T00:00:00Z';
@@ -228,6 +228,58 @@ describe('SchemaCache per-user caching', () => {
     const paths = (userClient.get as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0] as string);
     expect(paths).toContain('schema_entities');
     expect(paths).toContain('schema_entity_actions');
+  });
+
+  it('a change of the caller\'s roles row (derived roles, v0.101.0) re-fetches the per-user cache', async () => {
+    const cache = new SchemaCache(makeAnonClient(), 'http://localhost:3000');
+    await cache.initialize();
+
+    let roles = 'd41d8cd98f00b204e9800998ecf8427e';
+    let canInsert = false;
+    const userClient = withTransport({
+      get: vi.fn().mockImplementation((path: string) => {
+        const rows: Record<string, unknown[]> = {
+          schema_cache_versions: [{ cache_name: 'roles', version: roles }],
+          schema_entities: [makeEntity({ insert: canInsert })],
+          schema_entity_actions: [makeAction()],
+        };
+        return Promise.resolve({ data: rows[path] ?? [], status: 200 });
+      }),
+    } as any);
+    const cacheKey = 'user-789:sigfingerprintxx';
+
+    await cache.ensureFreshForUser(userClient, cacheKey);
+    expect(cache.getEntitiesForUser(cacheKey)[0].insert).toBe(false);
+
+    // The client's record became active: a derived role now grants insert
+    roles = '5c0b6a4b1f4f9d3c4e0b1a6f2d7c8e91';
+    canInsert = true;
+    await cache.ensureFreshForUser(userClient, cacheKey);
+    expect(cache.getEntitiesForUser(cacheKey)[0].insert).toBe(true);
+  });
+
+  it('the first per-user load waits for the sign-in refresh (v0.101.0)', async () => {
+    const cache = new SchemaCache(makeAnonClient(), 'http://localhost:3000');
+    await cache.initialize();
+
+    const userClient = makeUserClient();
+    const cacheKey = 'user-321:sigfingerprintxx';
+    let finishSignIn!: () => void;
+    cache.noteSignIn(cacheKey, new Promise<void>(resolve => { finishSignIn = resolve; }));
+
+    let loaded = false;
+    const load = cache.ensureFreshForUser(userClient, cacheKey).then(() => { loaded = true; });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(loaded).toBe(false);
+    expect((userClient.get as ReturnType<typeof vi.fn>).mock.calls).toHaveLength(0);
+
+    finishSignIn();
+    await load;
+    expect(cache.getEntitiesForUser(cacheKey)[0].insert).toBe(true);
+
+    // A later sign-in of a user whose cache is built does not hold the next load
+    cache.noteSignIn(cacheKey, new Promise<void>(() => undefined));
+    await expect(cache.ensureFreshForUser(userClient, cacheKey)).resolves.toBeUndefined();
   });
 
   it('getEntityForUser returns per-user entity by table name', async () => {

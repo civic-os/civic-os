@@ -17,6 +17,7 @@ import {
   enrichPropertiesWithManyToMany,
   getPropertyType,
 } from '@civic-os/core';
+import type { DataQuery } from '@civic-os/core';
 import type { PostgRESTClient } from './postgrest-client.js';
 import { MaintenanceError, toRequestError } from './postgrest-client.js';
 import type {
@@ -75,7 +76,16 @@ export class SchemaCache {
     actionsByTable: Map<string, SchemaEntityAction[]>;
     entitiesVersion: string;
     propertiesVersion: string;
+    /** The caller's `roles` row (derived roles fingerprint, v0.101.0); '' when the instance has none. */
+    rolesVersion: string;
   }>();
+
+  /**
+   * Sign-in refreshes (`refresh_current_user`) still running, by user cache key. A user's first
+   * per-user schema load waits for one, since the refresh may link the profile records that give
+   * derived roles (v0.101.0). An entry leaves when its refresh settles.
+   */
+  private pendingSignIns = new Map<string, Promise<unknown>>();
 
   private initialized = false;
 
@@ -173,13 +183,24 @@ export class SchemaCache {
     // Anonymous callers use shared (anonymous) cache — no per-user fetch needed
     if (!cacheKey) return;
 
+    // The first load for this user waits for its sign-in refresh (which never rejects)
+    const signIn = this.pendingSignIns.get(cacheKey);
+    if (signIn) await signIn;
+
     const versions = this.schemaClient.getKnownVersions();
     const entitiesVersion = versions['entities'] ?? '';
     const propertiesVersion = versions['properties'] ?? '';
+    // The roles row is per caller, so it is read with the user's client: the shared versions are the startup identity's
+    const rolesVersion = await this.fetchRolesVersion(userClient);
     const cached = this.perUserCache.get(cacheKey);
 
-    // If per-user cache exists and both versions match, it's still fresh
-    if (cached && cached.entitiesVersion === entitiesVersion && cached.propertiesVersion === propertiesVersion) return;
+    // If per-user cache exists and every version matches, it's still fresh
+    if (
+      cached
+      && cached.entitiesVersion === entitiesVersion
+      && cached.propertiesVersion === propertiesVersion
+      && cached.rolesVersion === rolesVersion
+    ) return;
 
     // Fetch entities, properties, and actions with the user's JWT (a throwaway core
     // client over the user's transport: its results live in perUserCache)
@@ -223,10 +244,39 @@ export class SchemaCache {
         actionsByTable,
         entitiesVersion,
         propertiesVersion,
+        rolesVersion,
       });
     } catch (err) {
       if (err instanceof MaintenanceError) throw err;
       // If per-user fetch fails, tools will fall back to shared cache via accessors
+    }
+  }
+
+  /**
+   * Record a user's sign-in refresh so that user's first per-user schema load waits for it.
+   * A user whose per-user cache is already built does not wait. Pass a promise that never rejects.
+   */
+  noteSignIn(cacheKey: string, refresh: Promise<unknown>): void {
+    if (this.perUserCache.has(cacheKey)) return;
+    this.pendingSignIns.set(cacheKey, refresh);
+    void refresh.finally(() => {
+      if (this.pendingSignIns.get(cacheKey) === refresh) this.pendingSignIns.delete(cacheKey);
+    });
+  }
+
+  /**
+   * The caller's `roles` row of `schema_cache_versions` (v0.101.0): a fingerprint of the derived
+   * roles the caller's profile records give, which changes when a record's state does. '' when the
+   * instance has no such row or the read fails (the per-user cache then keys on the other versions).
+   */
+  private async fetchRolesVersion(userClient: PostgRESTClient): Promise<string> {
+    try {
+      const query = { key: 'schema_cache_versions', rawQueryParams: ['cache_name=eq.roles'] } as unknown as DataQuery;
+      const rows = await userClient.data.getData(query) as unknown as Array<{ cache_name: string; version: string }>;
+      return rows.find(r => r.cache_name === 'roles')?.version ?? '';
+    } catch (err) {
+      if (err instanceof MaintenanceError) throw err;
+      return '';
     }
   }
 
