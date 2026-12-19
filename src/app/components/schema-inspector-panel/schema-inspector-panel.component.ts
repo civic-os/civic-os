@@ -203,7 +203,7 @@ export class SchemaInspectorPanelComponent {
       });
 
       this.permissionsService.getUserRoles().subscribe({
-        next: (keys) => this.effectiveRoles.set(keys)
+        next: (keys) => this.effectiveRoles.set(keys ?? undefined)
       });
 
       this.permissionsService.getRolePermissions().subscribe({
