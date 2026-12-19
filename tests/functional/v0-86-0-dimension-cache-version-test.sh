@@ -83,7 +83,7 @@ END $$;
 UPDATE metadata.dimensions SET updated_at = now() + interval '1 minute' WHERE dimension_key = 'dk_program';
 DO $$
 BEGIN
-  ASSERT (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'properties')
+  ASSERT (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'properties')
     > current_setting('dk.cache_before')::timestamptz, 'the properties cache version moves with the registry';
 END $$;
 
