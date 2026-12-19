@@ -37,7 +37,6 @@ describe('MaintenanceService', () => {
     mockAuthService = {
       isAdmin: vi.fn().mockReturnValue(false),
       authenticated: vi.fn().mockReturnValue(true),
-      hasRole: vi.fn().mockReturnValue(false),
       userRoles: vi.fn().mockReturnValue([])
     };
 

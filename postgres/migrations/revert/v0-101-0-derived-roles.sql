@@ -10,6 +10,25 @@
 
 BEGIN;
 
+-- Translations: delete only rows still holding the seeded text (an integrator-edited row stays)
+DELETE FROM metadata.translations t
+USING (VALUES
+  ('permissions.derived_badge', 'en', 'Derived'),
+  ('permissions.derived_badge', 'es', 'Derivado'),
+  ('permissions.derived_badge', 'ar', 'مشتق'),
+  ('permissions.derived_badge', 'fr', 'Dérivé'),
+  ('permissions.derived_badge', 'de', 'Abgeleitet'),
+  ('permissions.derived_badge', 'ps', 'مشتق'),
+  ('permissions.derived_hint', 'en', 'Profile records give this role, so it cannot be assigned to users or delegated.'),
+  ('permissions.derived_hint', 'es', 'Los registros de perfil otorgan este rol, por lo que no se puede asignar a usuarios ni delegar.'),
+  ('permissions.derived_hint', 'ar', 'تمنح سجلات الملف الشخصي هذا الدور، لذا لا يمكن إسناده إلى المستخدمين أو تفويضه.'),
+  ('permissions.derived_hint', 'fr', 'Les fiches de profil donnent ce rôle : il ne peut donc être ni attribué aux utilisateurs ni délégué.'),
+  ('permissions.derived_hint', 'de', 'Profildatensätze vergeben diese Rolle, daher kann sie weder Benutzern zugewiesen noch delegiert werden.'),
+  ('permissions.derived_hint', 'ps', 'د پروفایل ریکارډونه دا رول ورکوي، نو کاروونکو ته نه ورکول کیږي او نه سپارل کیږي.')
+) AS seeded(source_key, locale, translated_text)
+WHERE t.source_type = 'ui' AND t.source_key = seeded.source_key
+  AND t.locale = seeded.locale AND t.translated_text = seeded.translated_text;
+
 -- schema_cache_versions: back to timestamptz versions without the roles row (v0.100.0)
 DROP VIEW public.schema_cache_versions;
 

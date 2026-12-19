@@ -72,7 +72,10 @@ import type { Store } from './store.js';
  */
 export interface CacheVersionRow {
   cache_name: string;
-  /** ISO timestamp; compared for equality only. */
+  /**
+   * Opaque; compare for equality only. Most rows hold a timestamp, but the `roles` row
+   * (v0.101.0) holds a per-caller fingerprint of the caller's derived roles.
+   */
   version: string;
 }
 

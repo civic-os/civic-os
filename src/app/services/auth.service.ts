@@ -66,8 +66,12 @@ export class AuthService {
   private permissionsLoading = signal(false);
 
   /**
-   * Effective roles - returns impersonated roles if impersonation is active, otherwise real JWT roles.
-   * Use this for all permission checks in the UI.
+   * Token roles - the impersonated roles if impersonation is active, otherwise the roles in the JWT.
+   *
+   * Never the whole role set: derived roles (v0.101.0), which `check_jwt()` computes per request from
+   * the user's profile extension records, are not in the token. Gate UI on {@link permission} or
+   * {@link hasPermission}, which the server computes from every role, and read `get_user_roles` over
+   * RPC to list the effective roles.
    */
   userRoles = computed(() => {
     if (this.impersonation.isActive()) {
@@ -89,18 +93,22 @@ export class AuthService {
 
           if (this.authenticated()) {
             this.loadUserRoles();
-            this.loadPermissions();
             this.userRefreshed.set(false);
+            // Permissions load after the sign-in refresh: it links profile records that carry the
+            // user's verified email, and a linked record can give a derived role (v0.101.0), so
+            // loading first would miss it until the next navigation.
             this.data.refreshCurrentUser().subscribe({
               next: (result) => {
                 if (!result.success) {
                   console.error('Failed to refresh user data:', result.error);
                 }
                 this.userRefreshed.set(true);
+                this.loadPermissions();
               },
               error: (err) => {
                 console.error('Error refreshing user data:', err);
                 this.userRefreshed.set(true);
+                this.loadPermissions();
               }
             });
 
@@ -214,20 +222,12 @@ export class AuthService {
   }
 
   /**
-   * Check if effective roles include the given role.
-   * Uses impersonated roles if impersonation is active.
-   */
-  hasRole(roleName: string): boolean {
-    return this.userRoles().includes(roleName);
-  }
-
-  /**
    * Check if effective roles include 'admin'.
    * Returns false when impersonating as non-admin role.
    * Use this for hiding/showing admin UI elements.
    */
   isAdmin(): boolean {
-    return this.hasRole('admin');
+    return this.userRoles().includes('admin');
   }
 
   /**
@@ -302,7 +302,7 @@ export class AuthService {
   /**
    * Load all permissions for the current user from the database.
    * Calls the get_current_user_permissions RPC and populates the cache.
-   * Called automatically on Keycloak Ready event after loadUserRoles().
+   * Called automatically after the sign-in `refresh_current_user()` returns or fails.
    */
   private loadPermissions(): void {
     if (this.permissionsLoading()) return;
