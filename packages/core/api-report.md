@@ -208,6 +208,7 @@ interface CacheVersionCheck {
   menuNeedsRefresh: boolean;
   translationsNeedsRefresh: boolean;
   reportsNeedsRefresh: boolean;
+  rolesNeedsRefresh: boolean;
   hasChanges: boolean;
 }
 ```

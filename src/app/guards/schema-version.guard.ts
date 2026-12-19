@@ -80,10 +80,11 @@ export const schemaVersionGuard: CanActivateFn = (route, state) => {
         dashboardService.refreshCache();
       }
 
-      // The entities version moves when permissions or roles change, and the roles version when the
-      // caller's derived roles do (v0.101.0), so reload everything computed from the caller's roles:
-      // permissions, entity flags, menu and dashboards. After a translation change refreshCache()
-      // above already reloaded the schema caches, so only permissions remain.
+      // The caller's roles version moves when they gain or lose a role (derived roles, v0.101.0) or a
+      // grant of one of their roles changes (v0.101.1); the entities version when entity metadata does.
+      // Either way reload everything computed from the caller's roles: permissions, entity flags, menu
+      // and dashboards. After a translation change refreshCache() above already reloaded the schema
+      // caches, so only permissions remain.
       const rolesChanged = updateCheck.entitiesNeedsRefresh || updateCheck.rolesNeedsRefresh;
       if (rolesChanged) {
         roleRefresh.refresh({ schema: !translationsChanged });

@@ -22,7 +22,7 @@ import { getPostgrestUrl } from '../config/runtime';
 
 export interface CacheVersion {
   cache_name: 'entities' | 'properties' | 'constraint_messages' | 'profile_extensions' | 'instance_config' | 'statuses' | 'categories' | 'menu' | 'reports' | 'translations' | 'roles';
-  /** Opaque: compare for equality only. Timestamps for most rows; `roles` is a fingerprint (v0.101.0). */
+  /** Opaque: compare for equality only. Timestamps for most rows; `roles` is a per-caller hash (v0.101.0, v0.101.1). */
   version: string;
 }
 
@@ -40,8 +40,9 @@ export interface CacheUpdateCheck {
   /** A translation was added, edited or deleted: every translated cache is stale. */
   translationsNeedsRefresh: boolean;
   /**
-   * The caller's derived roles changed (v0.101.0): `check_jwt()` computed a different set from their
-   * profile extension records, so permissions, entity flags, menu and dashboards are stale.
+   * The caller's roles row moved: they gained or lost a role (a derived role from their profile
+   * extension records, v0.101.0) or a grant of one of their roles changed (v0.101.1), so
+   * permissions, entity flags, menu and dashboards are stale.
    */
   rolesNeedsRefresh: boolean;
   hasChanges: boolean;
@@ -174,7 +175,7 @@ export class VersionService {
           result.hasChanges = true;
         }
 
-        // Check derived roles (a per-caller fingerprint; an instance older than v0.101.0 has no row)
+        // Check the caller's roles (a per-caller hash; an instance older than v0.101.0 has no row)
         if (dbRolesVersion && this.rolesVersion && dbRolesVersion !== this.rolesVersion) {
           result.rolesNeedsRefresh = true;
           result.hasChanges = true;

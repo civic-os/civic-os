@@ -575,6 +575,7 @@ describe('SchemaClient version refresh', () => {
       menuNeedsRefresh: false,
       translationsNeedsRefresh: false,
       reportsNeedsRefresh: false,
+      rolesNeedsRefresh: false,
       hasChanges: false,
     });
     expect(client.getKnownVersions()).toEqual({ entities: 'e1', properties: 'p1', constraint_messages: 'c1', profile_extensions: 'p1' });
@@ -707,6 +708,29 @@ describe('SchemaClient version refresh', () => {
     const result = client.applyVersions(rows('r2'));
     expect(result).toMatchObject({ reportsNeedsRefresh: true, entitiesNeedsRefresh: false, hasChanges: true });
     expect(peeks(client)).toEqual({ ...ALL_WARM, reports: false });
+  });
+
+  it('a changed roles version invalidates the entities and the menu nodes only (v0.101.1)', async () => {
+    const { transport } = autoTransport();
+    const client = new SchemaClient({ transport, apiUrl: API });
+    const rows = (version: string) => [...v('e1', 'p1'), { cache_name: 'roles', version }];
+    client.applyVersions(rows('h1'));
+    await warm(client);
+    expect(client.applyVersions(rows('h1')).hasChanges).toBe(false);
+    const result = client.applyVersions(rows('h2'));
+    expect(result).toMatchObject({ rolesNeedsRefresh: true, entitiesNeedsRefresh: false, menuNeedsRefresh: false, hasChanges: true });
+    expect(peeks(client)).toEqual({ ...ALL_WARM, entities: false, menuNodes: false });
+  });
+
+  it('a first roles version, or one missing from a response, invalidates nothing', async () => {
+    const { transport } = autoTransport();
+    const client = new SchemaClient({ transport, apiUrl: API });
+    client.applyVersions(v('e1', 'p1'));
+    await warm(client);
+    expect(client.applyVersions([...v('e1', 'p1'), { cache_name: 'roles', version: 'h1' }]).hasChanges).toBe(false);
+    expect(client.applyVersions(v('e1', 'p1')).hasChanges).toBe(false);
+    expect(peeks(client)).toEqual(ALL_WARM);
+    expect(client.getKnownVersions()['roles']).toBe('h1');
   });
 
   it('reports constraint_messages and profile_extensions changes without invalidating (the guard ignores them)', async () => {
