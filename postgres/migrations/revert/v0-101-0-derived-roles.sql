@@ -96,7 +96,7 @@ COMMENT ON VIEW public.schema_cache_versions IS
      profile_extensions version follows the metadata.entities rows of extension tables since v0.100.0.';
 
 
-GRANT SELECT ON public.schema_cache_versions TO web_anon, authenticated;
+GRANT SELECT ON public.schema_cache_versions TO authenticated, web_anon;
 
 -- Functions (definitions before v0.101.0)
 CREATE OR REPLACE FUNCTION metadata.check_jwt()
