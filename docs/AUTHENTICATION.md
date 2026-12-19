@@ -807,6 +807,17 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 ---
 
+## Where Roles Come From
+
+A request's roles have two sources:
+
+- **Stored roles**: Keycloak realm roles in the token (`realm_access.roles`), kept in step with `metadata.user_roles` by the consolidated worker. These are what staff assign on `/admin/users`, and what `AuthService.userRoles` shows (token only).
+- **Derived roles** (v0.101.0): marker roles computed on each request from the user's linked profile extension record (`metadata.profile_extension_roles`), never stored, never in the token and never created in Keycloak. They are added by `get_user_roles()`, so `has_permission()`, dashboards and landing see them, and an admin impersonating roles does not get them.
+
+To see the effective roles for a signed-in user, call `/rpc/get_user_roles`; a token decoded at jwt.io shows only stored roles. See `docs/INTEGRATOR_GUIDE.md` (Derived Roles).
+
+---
+
 ## Troubleshooting
 
 ### Roles Not Appearing in Token

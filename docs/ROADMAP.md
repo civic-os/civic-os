@@ -64,6 +64,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
 - [x] Roles and permissions schema, and role creation on the Permissions page
 - [~] Role display names and descriptions (set on create; editing an existing role is #244)
 - [x] **Role Delegation** (v0.31.0) - Admin-configurable matrix of which roles can assign which other roles, with Keycloak role sync
+- [x] **Derived roles** (v0.101.0, #305) - Marker roles computed per request from a user's linked profile extension record, optionally by status, for landing dashboards and menus. See `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md`.
 - [x] **User Provisioning** (v0.31.0) - Create, edit and bulk-import users and assign roles from `/admin/users`, with async Keycloak sync
 
 ### Workflow
