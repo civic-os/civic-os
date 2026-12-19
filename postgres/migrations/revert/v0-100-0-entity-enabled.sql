@@ -88,10 +88,97 @@ COMMENT ON VIEW public.schema_cache_versions IS
      statuses, and menu. The properties version also follows metadata.dimensions since v0.86.0.';
 
 -- ============================================================================
--- 2. schema_contract_hash() without its setting
+-- 2. schema_contract_hash() as v0.77.0 left it
 -- ============================================================================
 
-ALTER FUNCTION metadata.schema_contract_hash() RESET civic_os.all_entities;
+-- The v0.77.0 body.
+
+CREATE OR REPLACE FUNCTION metadata.schema_contract_hash()
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = metadata, public
+AS $$
+DECLARE
+  v_contract JSONB;
+BEGIN
+  SELECT COALESCE(jsonb_agg(e.obj ORDER BY e.table_name COLLATE "C"), '[]'::jsonb)
+    INTO v_contract
+  FROM (
+    SELECT
+      se.table_name::text AS table_name,
+      jsonb_build_object(
+        'table_name', se.table_name,
+        'is_view', se.is_view,
+        'is_rich_junction', se.is_rich_junction,
+        'show_map', se.show_map,
+        'map_property_name', se.map_property_name,
+        'show_calendar', se.show_calendar,
+        'calendar_property_name', se.calendar_property_name,
+        'supports_recurring', se.supports_recurring,
+        'recurring_property_name', se.recurring_property_name,
+        'enable_notes', se.enable_notes,
+        'has_payment', se.payment_initiation_rpc IS NOT NULL,
+        'has_guided_form', se.guided_form_key IS NOT NULL,
+        'properties', COALESCE((
+          SELECT jsonb_agg(p.obj ORDER BY p.column_name COLLATE "C", p.obj::text COLLATE "C")
+          FROM (
+            SELECT sp.column_name::text AS column_name,
+                   jsonb_build_object(
+                     'column_name', sp.column_name,
+                     'data_type', sp.data_type,
+                     'udt_name', sp.udt_name,
+                     'is_nullable', sp.is_nullable,
+                     'is_generated', sp.is_generated,
+                     'is_identity', sp.is_identity,
+                     'has_default', sp.column_default IS NOT NULL,
+                     'join_schema', sp.join_schema,
+                     'join_table', sp.join_table,
+                     'join_column', sp.join_column,
+                     'geography_type', sp.geography_type,
+                     'status_entity_type', sp.status_entity_type,
+                     'category_entity_type', sp.category_entity_type,
+                     'is_recurring', sp.is_recurring
+                   ) AS obj
+            FROM public.schema_properties sp
+            WHERE sp.table_name = se.table_name
+          ) p
+        ), '[]'::jsonb),
+        'm2m', COALESCE((
+          SELECT jsonb_agg(m.column_name::text ORDER BY m.column_name::text COLLATE "C")
+          FROM public.schema_m2m_properties m
+          WHERE m.table_name = se.table_name
+        ), '[]'::jsonb),
+        'actions', COALESCE((
+          SELECT jsonb_agg(a.obj ORDER BY a.action_name COLLATE "C")
+          FROM (
+            SELECT sa.action_name::text AS action_name,
+                   jsonb_build_object(
+                     'action_name', sa.action_name,
+                     'params', COALESCE((
+                       SELECT jsonb_agg(
+                                jsonb_build_object('param_name', pr.param_name,
+                                                   'param_type', pr.param_type,
+                                                   'required', pr.required)
+                                ORDER BY pr.param_name COLLATE "C")
+                       FROM json_to_recordset(sa.parameters)
+                            AS pr(param_name text, param_type text, required boolean)
+                     ), '[]'::jsonb)
+                   ) AS obj
+            FROM public.schema_entity_actions sa
+            WHERE sa.table_name = se.table_name
+          ) a
+        ), '[]'::jsonb)
+      ) AS obj
+    FROM public.schema_entities se
+  ) e;
+
+  -- Built-in sha256() (PG 11+), not pgcrypto: on managed databases pgcrypto stays in public, not plugins.
+  RETURN 'sha256:' || encode(sha256(convert_to(v_contract::text, 'UTF8')), 'hex');
+END;
+$$;
+
 
 -- ============================================================================
 -- 3. metadata.has_permission() as v0.36.0 left it
