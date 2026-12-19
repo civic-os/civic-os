@@ -20,12 +20,7 @@ import { ListPage } from './pages/list/list.page';
 import { DetailPage } from './pages/detail/detail.page';
 import { CreatePage } from './pages/create/create.page';
 import { EditPage } from './pages/edit/edit.page';
-import { PermissionsPage } from './pages/permissions/permissions.page';
-import { PropertyManagementPage } from './pages/property-management/property-management.page';
-import { TemplateManagementPage } from './pages/template-management/template-management.page';
-import { AdminPaymentsPage } from './pages/admin-payments/admin-payments.page';
 import { DashboardPage } from './pages/dashboard/dashboard.page';
-import { SeriesGroupManagementPage } from './pages/series-group-management/series-group-management.page';
 import { schemaVersionGuard } from './guards/schema-version.guard';
 import { authGuard } from './guards/auth.guard';
 import { profileCompletionGuard } from './guards/profile-completion.guard';
@@ -117,7 +112,8 @@ export const routes: Routes = [
             },
             {
                 path: 'permissions',
-                component: PermissionsPage,
+                loadComponent: () => import('./pages/permissions/permissions.page')
+                    .then(m => m.PermissionsPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.permissions' }
             },
@@ -130,19 +126,22 @@ export const routes: Routes = [
             },
             {
                 path: 'property-management',
-                component: PropertyManagementPage,
+                loadComponent: () => import('./pages/property-management/property-management.page')
+                    .then(m => m.PropertyManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.properties' }
             },
             {
                 path: 'notifications/templates',
-                component: TemplateManagementPage,
+                loadComponent: () => import('./pages/template-management/template-management.page')
+                    .then(m => m.TemplateManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.notifications' }
             },
             {
                 path: 'admin/payments',
-                component: AdminPaymentsPage,
+                loadComponent: () => import('./pages/admin-payments/admin-payments.page')
+                    .then(m => m.AdminPaymentsPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.payments' }
             },
@@ -211,13 +210,15 @@ export const routes: Routes = [
             },
             {
                 path: 'admin/recurring-schedules',
-                component: SeriesGroupManagementPage,
+                loadComponent: () => import('./pages/series-group-management/series-group-management.page')
+                    .then(m => m.SeriesGroupManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.recurring_schedules' }
             },
             {
                 path: 'admin/recurring-schedules/:groupId',
-                component: SeriesGroupManagementPage,
+                loadComponent: () => import('./pages/series-group-management/series-group-management.page')
+                    .then(m => m.SeriesGroupManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.recurring_schedules' }
             },
