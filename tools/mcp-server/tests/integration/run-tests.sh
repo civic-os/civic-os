@@ -22,6 +22,9 @@
 #  11. HTTP transport — health, CORS, OAuth discovery, multi-role tool calls
 #  12. Derived roles (v0.101.0) — a profile record given and taken away
 #      mid-session changes the session's permissions (testuser)
+#  12b. Permission cache (v0.101.1) — a grant revoked and given back mid-session
+#      reaches the holder's next tool call (testuser) and makes the other
+#      user's session (testadmin) fetch no schema
 #  13. SDK divergence ledger regressions — mixed-case entity names (N-01),
 #      empty column lists (Q-14), User filters by UUID (N-04), status-gated
 #      actions on embedded Status values (A-01), transitions via RPC (A-03),
@@ -242,6 +245,19 @@ else
       *) echo "  $line" ;;
     esac
   done < <(node "$SCRIPT_DIR/mcp-derived-role-tests.mjs" "$POSTGREST_URL" "$USER_TOKEN" mcp_test_postgres 2>&1)
+
+  echo ""
+  echo "=== Phase 3c: Permission Cache (v0.101.1) ==="
+  while IFS= read -r line; do
+    case "$line" in
+      PASS:*) pass "${line#PASS:}" ;;
+      FAIL:*)
+        msg="${line#FAIL:}"
+        fail "${msg%%|*}" "${msg#*|}"
+        ;;
+      *) echo "  $line" ;;
+    esac
+  done < <(node "$SCRIPT_DIR/mcp-permission-cache-tests.mjs" "$POSTGREST_URL" "$USER_TOKEN" "$ACCESS_TOKEN" mcp_test_postgres 2>&1)
 fi
 
 # ============================================================================

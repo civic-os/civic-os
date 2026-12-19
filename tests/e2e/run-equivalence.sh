@@ -381,7 +381,8 @@ main() {
   ROLES="${E2E_ROLES:-testadmin,testeditor,anonymous}"
   if [[ "$MODE" == integrity ]]; then
     PW_PROJECT=integrity
-    ROLES="${E2E_ROLES:-testadmin}"
+    # permission-cache.spec.ts (pothole) keeps testeditor and testuser tabs open beside testadmin's.
+    if [[ "$EXAMPLE" == pothole ]]; then ROLES="${E2E_ROLES:-testadmin,testeditor,testuser}"; else ROLES="${E2E_ROLES:-testadmin}"; fi
   fi
   mkdir -p "$ART"
   acquire_lock
