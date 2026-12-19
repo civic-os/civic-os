@@ -650,9 +650,12 @@ eq "organizer-entered rows belong to the organizer (spec: applicant_id default) 
 S8Q="/sponsorship_application?festival_id=eq.$FID&status_id=in.($(sid sponsorship_application paid),$(sid sponsorship_application in_kind))&thank_you_sent=is.null&select=id"
 req "$O" GET "$S8Q"
 eq "the thank-you filter lists the paid sponsor [S8]" "$(jq "[.[] | select(.id == $SM)] | length" <<<"$BODY")" 1
-req "$O" PATCH "/sponsorship_application?id=eq.$SM" "{\"thank_you_sent\":\"$(date +%F)\",\"promoted_on_social\":\"$(date +%F)\"}"
+# The shell's date, not the database's current_date: they differ in the evening when the shell
+# is west of UTC.
+TODAY=$(date +%F)
+req "$O" PATCH "/sponsorship_application?id=eq.$SM" "{\"thank_you_sent\":\"$TODAY\",\"promoted_on_social\":\"$TODAY\"}"
 expect_ok "organizer sets Thank-You Sent and Promoted on Social [S8, S9]"
-eq "both dates are stored [S8, S9]" "$(col sponsorship_application "$SM" "thank_you_sent = current_date AND promoted_on_social = current_date")" t
+eq "both dates are stored [S8, S9]" "$(col sponsorship_application "$SM" "thank_you_sent = '$TODAY' AND promoted_on_social = '$TODAY'")" t
 req "$O" GET "$S8Q"
 eq "the thanked sponsor leaves the filter [S8]" "$(jq "[.[] | select(.id == $SM)] | length" <<<"$BODY")" 0
 # The Filters panel cannot express "date is empty", so the Management

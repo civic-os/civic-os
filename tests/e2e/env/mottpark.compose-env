@@ -1,0 +1,10 @@
+# Copyright (C) 2023-2026 Civic OS, L3C
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Pinned compose interpolation values for the golden job's mottpark functional tests (local dev
+# defaults only, no secrets). POSTGRES_DB and POSTGRES_PASSWORD match scripts/golden/capture-all.sh,
+# so starting more services on the stack it booted recreates none of its containers.
+POSTGRES_DB=civic_os_db
+POSTGRES_PASSWORD=securepassword123
+# The payment worker is not started; placeholders keep compose interpolation quiet.
+STRIPE_API_KEY=harness-placeholder-not-a-key
+STRIPE_WEBHOOK_SECRET=harness-placeholder-not-a-secret
