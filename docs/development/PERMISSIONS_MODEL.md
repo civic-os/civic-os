@@ -206,6 +206,10 @@ Sidebar visibility is controlled by the menu tree in `metadata.menu_nodes` (`is_
 
 Layer 2 reads `get_user_roles()`, which returns the token's roles and, since v0.101.0, any derived roles: marker roles core computes per request in `check_jwt()` from the caller's linked profile extension record (optionally only while its Status column holds given keys). They are never stored in `metadata.user_roles` or synced to Keycloak, cannot be assigned or delegated, and are hidden while an admin impersonates, so the impersonated set is exact. A derived role may hold permissions like any role, but treat it as a landing and menu selector: a marker anyone with a record holds should not carry broad access, and Layer 3 (RLS on the record) stays what limits rows. Because the role is not in the JWT, only code that reads `get_user_roles()` (`has_permission()`, `is_admin()`, dashboards) sees it. See `docs/INTEGRATOR_GUIDE.md` (Derived Roles) and `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md` (Amendment: Derived Roles).
 
+## Permission Changes Reach Open Sessions (v0.101.1)
+
+A client loads the caller's permissions once and keeps them until the caller's `roles` row in `schema_cache_versions` moves. That row hashes each of the caller's roles with its `metadata.roles.updated_at`, and triggers on `metadata.permission_roles` and `metadata.permissions` touch `updated_at` for every role whose grants a write changed. So a grant or a revoke reaches the holders of that role on their next navigation (app) or tool call (MCP), and nobody else refetches. Write grants however you like (`set_role_permission()`, the Permissions page, plain SQL): the triggers see them all. A change of the caller's role set (assignment, derived role, impersonation) moves the row too. See `docs/development/SCHEMA_CACHE_VERSIONING.md` (The `roles` Row and Permission Freshness).
+
 ## Implementation Details
 
 ### `has_permission()` Function

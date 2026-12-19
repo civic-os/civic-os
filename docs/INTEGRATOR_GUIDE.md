@@ -1131,6 +1131,7 @@ Parameters:
 **`set_role_permission(p_role_id INT, p_table_name TEXT, p_permission TEXT, p_granted BOOLEAN)`**
 - Grants or revokes permission for a role on a table
 - Creates permission record if it doesn't exist
+- Since v0.101.1, any write to `metadata.permission_roles` (through this function, the Permissions page or plain SQL) touches the role's `updated_at`, so open sessions of that role's holders pick up the change on their next navigation; other users refetch nothing
 - **Use case**: Seed scripts that configure RBAC
 
 **`create_role(p_display_name TEXT, p_description TEXT)`** → INT
@@ -7401,7 +7402,7 @@ Only an admin JWT or the deployment role (no JWT, as install scripts run) may ca
 
 **Removing a rule.** There is no remove function. As the deployment role (or an admin over the API), delete the rule: `DELETE FROM metadata.profile_extension_roles WHERE role_id = (SELECT id FROM metadata.roles WHERE role_key = 'active_client');`. The role then holds for no one, and the role row stays; delete it from `metadata.roles` once no `dashboard_roles`, `dashboard_role_defaults` or `permission_roles` rows name it. Deleting the extension's registration removes its rules.
 
-**Freshness.** Core publishes a per-caller `roles` row in `schema_cache_versions` (a fingerprint of the caller's derived keys). Since v0.101.0 every `version` in that view is text, compared for equality only; a client that parses versions as dates must stop. See `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md` (Amendment: Derived Roles).
+**Freshness.** Core publishes a per-caller `roles` row in `schema_cache_versions`. Since v0.101.1 it is a hash of all the caller's roles (derived roles included) with each role's `updated_at`, which core moves whenever the role's grants change, so a record's status change, a grant and a revoke all reach the caller's open browser and MCP session on the next navigation or tool call. Since v0.101.0 every `version` in that view is text, compared for equality only; a client that parses versions as dates must stop. See `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md` (Amendment: Derived Roles).
 
 ### v0.65.2 Upgrade Notes
 
