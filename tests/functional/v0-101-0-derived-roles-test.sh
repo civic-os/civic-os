@@ -215,6 +215,17 @@ RESET ROLE;
 RESET SESSION AUTHORIZATION;
 UPDATE metadata.entities SET is_enabled = true WHERE table_name = 'dr_ext';
 
+-- Alice is active again, then the status column is renamed: that rule gives no role, and the
+-- request still succeeds (check_jwt() runs on every request).
+UPDATE public.dr_ext SET status_id = (SELECT id FROM metadata.statuses WHERE entity_type = 'dr_ext' AND status_key = 'active')
+WHERE user_id = 'd0000000-0000-4000-8000-00000000000a';
+ALTER TABLE public.dr_ext RENAME COLUMN status_id TO status_ref;
+SET LOCAL SESSION AUTHORIZATION authenticator;
+SELECT pg_temp.request('alice_renamed', 'd0000000-0000-4000-8000-00000000000a', ARRAY['user']);
+RESET ROLE;
+RESET SESSION AUTHORIZATION;
+ALTER TABLE public.dr_ext RENAME COLUMN status_ref TO status_id;
+
 DO $$
 DECLARE
   r RECORD;
@@ -242,6 +253,9 @@ BEGIN
 
   SELECT * INTO r FROM dr_seen WHERE label = 'alice_off';
   ASSERT r.roles = ARRAY['user'], format('off entity: no derived roles, got %s', r.roles);
+
+  SELECT * INTO r FROM dr_seen WHERE label = 'alice_renamed';
+  ASSERT r.roles = ARRAY['user', 'dr_linked'], format('renamed status column: that rule is skipped, got %s', r.roles);
 END $$;
 
 -- Outside a request (no check_jwt()), nothing is derived.

@@ -80,8 +80,9 @@ export class PermissionsService {
   /**
    * The caller's effective role keys from `get_user_roles()`: stored roles plus derived roles,
    * or the impersonated roles while an admin impersonates. The token's roles leave out derived ones.
+   * Null when the request fails, so a caller can fall back to the token's roles.
    */
-  getUserRoles(): Observable<string[]> {
+  getUserRoles(): Observable<string[] | null> {
     return this.http.post<string[] | null>(
       getPostgrestUrl() + 'rpc/get_user_roles',
       {}
@@ -89,7 +90,7 @@ export class PermissionsService {
       map(roles => roles ?? []),
       catchError((error) => {
         console.error('Error fetching user roles:', error);
-        return of([]);
+        return of(null);
       })
     );
   }

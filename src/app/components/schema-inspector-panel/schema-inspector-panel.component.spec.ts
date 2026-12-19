@@ -529,6 +529,24 @@ describe('SchemaInspectorPanelComponent', () => {
             const keys = derivedFixture.componentInstance.permissionMatrix().map(row => row.role.role_key);
             expect(keys).toEqual(['anonymous', 'user', 'active_client']);
         });
+
+        it('falls back to the token roles when get_user_roles fails', () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            mockPermissionsService.getRoles.mockReturnValue(of([
+                { id: 1, display_name: 'Anonymous', role_key: 'anonymous' },
+                { id: 2, display_name: 'User', role_key: 'user' },
+                { id: 3, display_name: 'Editor', role_key: 'editor' }
+            ]));
+            mockPermissionsService.getUserRoles.mockReturnValue(of(null));
+
+            const failedFixture = TestBed.createComponent(SchemaInspectorPanelComponent);
+            failedFixture.componentRef.setInput('systemTypes', new Set<string>());
+            failedFixture.componentRef.setInput('entity', mockEntity);
+            failedFixture.detectChanges();
+
+            const keys = failedFixture.componentInstance.permissionMatrix().map(row => row.role.role_key);
+            expect(keys).toEqual(['anonymous', 'user']);
+        });
     });
 
     describe('tab navigation', () => {

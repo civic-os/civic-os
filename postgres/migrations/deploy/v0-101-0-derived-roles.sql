@@ -201,6 +201,12 @@ BEGIN
       AND metadata.entity_enabled(x.table_name::text)
   LOOP
     CONTINUE WHEN v_rule.user_column IS NULL OR v_rule.role_key = ANY(v_keys);
+    -- A renamed or dropped status column gives no role: this runs in check_jwt() on every request,
+    -- and an error here would refuse every authenticated request until the rule is fixed.
+    CONTINUE WHEN v_rule.status_column IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM pg_attribute a
+      WHERE a.attrelid = to_regclass(format('public.%I', v_rule.table_name))
+        AND a.attname = v_rule.status_column AND a.attnum > 0 AND NOT a.attisdropped);
 
     IF v_rule.status_keys IS NULL THEN
       EXECUTE format('SELECT EXISTS (SELECT 1 FROM public.%I t WHERE t.%I = $1)',
