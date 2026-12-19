@@ -151,10 +151,12 @@ The PostgreSQL `get_user_roles()` function cannot extract roles from the JWT cla
 **Possible Causes:**
 - `sync_keycloak_role` jobs failing in the worker
 - Service account lacks `manage-realm` permission in Keycloak
+- Keycloak 26.8+ and the service account client lacks the `kc-admin-api` client scope (jobs fail with `fetch roles returned 401` or `create role returned 401`)
 
 **Debug Steps:**
 1. Check role sync jobs: `SELECT kind, args, state, errors FROM metadata.river_job WHERE kind = 'sync_keycloak_role' ORDER BY id DESC LIMIT 5;`
 2. Verify service account roles in Keycloak admin console: Clients → civic-os-service-account → Service account roles → should have `manage-users`, `view-users`, `view-realm`, `manage-realm`
+3. On Keycloak 26.8+, verify Clients → civic-os-service-account → Client scopes lists `kc-admin-api` as Default; see [AUTHENTICATION.md](AUTHENTICATION.md) (Step 8)
 
 ### Problem: "Your role cannot assign the X role" error
 
