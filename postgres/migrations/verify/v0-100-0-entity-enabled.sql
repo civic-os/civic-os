@@ -46,7 +46,7 @@ BEGIN
 
   IF NOT EXISTS (SELECT 1 FROM pg_proc
                  WHERE oid = 'metadata.schema_contract_hash()'::regprocedure
-                   AND 'civic_os.all_entities=on' = ANY(proconfig)) THEN
+                   AND prosrc LIKE '%set_config(''civic_os.all_entities'', ''on'', true)%') THEN
     RAISE EXCEPTION 'metadata.schema_contract_hash() must set civic_os.all_entities';
   END IF;
 
