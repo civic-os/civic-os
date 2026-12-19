@@ -766,6 +766,23 @@ describe('FkSearchModalComponent', () => {
             expect(stored.pageSize).toBe(25);
         });
 
+        it('issue #189: a page size emitted as a string reloads with a numeric pageSize from page 1', async () => {
+            setupWithStorageKey();
+            fixture.componentRef.setInput('isOpen', true);
+            fixture.detectChanges();
+            await waitForData();
+            component.onPageChange(2);
+            await waitForData();
+            mockDataService.getDataPaginated.mockClear();
+
+            component.onPageSizeChange('25' as any);
+            await waitForData();
+
+            expect(component.pageSize()).toBe(25);
+            expect(mockDataService.getDataPaginated).toHaveBeenCalledTimes(1);
+            expect(mockDataService.getDataPaginated.mock.calls[0][0].pagination).toEqual({ page: 1, pageSize: 25 });
+        });
+
         it('should save state on sort change', async () => {
             setupWithStorageKey();
             fixture.componentRef.setInput('isOpen', true);

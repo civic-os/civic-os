@@ -4,7 +4,7 @@
     "color": "#3B82F6",
     "description": null,
     "display_name": "Retail Vendor",
-    "id": 8,
+    "id": 11,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#22C55E",
     "description": null,
     "display_name": "Nonprofit / Resource Group",
-    "id": 9,
+    "id": 12,
     "sort_order": 2
   }
 ]

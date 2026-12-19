@@ -39,7 +39,7 @@ Then open your browser to `http://localhost:4200`.
 - **Status Type System**: Centralized statuses for onboarding, documents, time-off, and reimbursements
 - **Full-Text Search**: Search staff members and incident reports
 - **Custom Dashboards**: Staff Portal (personal view) and Admin Overview (management view)
-- **Dimensions**: Sites are the registered `site` dimension (v0.86.0). Every `site_id` (staff members, incident reports, staff tasks) is a searchable tree select ordered by `sort_order`; a record created without a site gets Freedom School Site A; a site is retired by clearing **Active**, since deleting one is refused
+- **Dimensions**: Sites are the registered `site` dimension (v0.86.0). Every `site_id` (staff members, incident reports, staff tasks) is a searchable tree select ordered by `sort_order`; a record created without a site gets Freedom School Site A; a site is retired by clearing **Active**, since deleting one is refused; a task's **Assigned to Site** is exempt from that default (v0.94.0), so a task assigned to a person or a role stays unassigned by site
 
 ## Test Users
 
@@ -64,6 +64,7 @@ Then open your browser to `http://localhost:4200`.
 - **`07_staff_portal_dashboards.sql`** - Custom dashboards (Staff Portal, Admin Overview)
 - **`08_staff_portal_schema_decisions.sql`** - Architectural Decision Records (ADRs)
 - **`21_sites_dimension.sql`** - Registers `sites` as the `site` dimension (adds `is_active` and `sort_order`, default site, schema decision)
+- **`22_staff_task_assigned_site_unfilled.sql`** - Exempts `staff_tasks.assigned_to_site_id` from the site default fill (v0.94.0), so person and role tasks are no longer sent to everyone at Site A
 
 ### Helper Files
 

@@ -8,22 +8,21 @@
 # Build: docker build -f docker/dev-postgres/Dockerfile -t civic-os-dev-postgres .
 # Use: See example/docker-compose.yml
 
-FROM postgis/postgis:17-3.5
+# PostgreSQL 17.12+ (CVE-2026-6460) with PostGIS 3.7 on Debian 13 (trixie).
+# The 17-3.5 tags stopped being rebuilt at PostgreSQL 17.5 on Debian 11, so
+# v0.91.0 moved here. Upgrading an existing volume needs the PostGIS extension
+# update and a reindex (glibc 2.31 -> 2.41): see
+# docs/notes/CVE_2026_6460_RESPONSE.md (Upgrading an Existing Database).
+FROM postgis/postgis:17-3.7
 
-# The base image uses Debian 11 (bullseye), which reached EOL June 2026.
-# Packages have been removed from the main mirrors, so we must point apt
-# at the archive mirror to install Sqitch dependencies.
-# We only need the main archive (not security or updates) since this is a
-# dev/CI image and Sqitch + libdbd-pg-perl are in the main component.
-# Also remove the pgdg apt source (inherited from the postgres base image)
-# since apt.postgresql.org has dropped Bullseye as well.
-RUN echo "deb [trusted=yes] http://archive.debian.org/debian bullseye main" > /etc/apt/sources.list \
-    && rm -f /etc/apt/sources.list.d/pgdg.list
-
-# Install sqitch and PostgreSQL engine from Debian repositories
+# Install sqitch from the Debian repositories. tzdata-legacy restores the
+# backward-compatible zone names (Asia/Calcutta, US/Eastern) that Debian 13
+# split out of tzdata: browsers still report some of them, the Alpine
+# production image accepts them, and without it PostgreSQL rejects them (#220).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     sqitch \
     libdbd-pg-perl \
+    tzdata-legacy \
     && rm -rf /var/lib/apt/lists/*
 
 # Verify sqitch is installed and working

@@ -2,7 +2,7 @@
   "actionAnomalies": {},
   "actionCounts": {"probes": 6, "resolvedToSelf": 6},
   "columnAnomalies": {},
-  "columnCounts": {"probes": 207, "resolvedToSelf": 207},
+  "columnCounts": {"probes": 216, "resolvedToSelf": 216},
   "entities": {
     "payment_transactions": {
       "byDisplayName": "payment_transactions",

@@ -72,7 +72,7 @@ export type {
   Series,
   SeriesInstance,
   SeriesMembership,
-  ConflictInfo,
+  SeriesConflict,
   CreateSeriesResult,
   SeriesEditScope,
   RRuleFrequency,
@@ -83,6 +83,8 @@ export {
   EntityPropertyType,
   isStaticText,
   isProperty,
+  fileDisplayUrl,
+  isFileDeleted,
 } from './entity.js';
 export type {
   Environment,
@@ -113,6 +115,17 @@ export type {
 } from './introspection.js';
 export type { MenuNodeKind, MenuNodeRow, MenuEntry } from './menu.js';
 export type { SchemaDimension } from './dimension.js';
+export type {
+  ReportAdditivity,
+  ReportAxis,
+  ReportBucketKind,
+  ReportComparison,
+  ReportMeasure,
+  ReportMeasureFormat,
+  ReportPeriodChoice,
+  ReportTrend,
+  ReportView,
+} from './report.js';
 export type {
   FilterCriteria,
   PaginationParams,

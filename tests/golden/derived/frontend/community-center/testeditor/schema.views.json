@@ -30,7 +30,10 @@
         "updated_at",
         "entity_type",
         "entity_id",
-        "entity_display_name"
+        "entity_display_name",
+        "last_refund_failed",
+        "last_refund_error",
+        "entity_event_error"
       ],
       "edit": ["display_name"],
       "filter": [],
@@ -60,7 +63,10 @@
         "display_name",
         "entity_type",
         "entity_id",
-        "entity_display_name"
+        "entity_display_name",
+        "last_refund_failed",
+        "last_refund_error",
+        "entity_event_error"
       ],
       "renderables": {
         "create": [],
@@ -92,7 +98,10 @@
           {"column": "updated_at", "kind": "property", "span": 1},
           {"column": "entity_type", "kind": "property", "span": 2},
           {"column": "entity_id", "kind": "property", "span": 2},
-          {"column": "entity_display_name", "kind": "property", "span": 2}
+          {"column": "entity_display_name", "kind": "property", "span": 2},
+          {"column": "last_refund_failed", "kind": "property", "span": 1},
+          {"column": "last_refund_error", "kind": "property", "span": 2},
+          {"column": "entity_event_error", "kind": "property", "span": 2}
         ],
         "edit": [
           {"column": "display_name", "kind": "property", "span": 2}

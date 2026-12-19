@@ -137,6 +137,7 @@ call_rpc() {
 # Every function here is authenticated-only after v0-76-5. Bodies satisfy
 # PostgREST parameter resolution (so a denial is an EXECUTE denial, not a 404)
 # while staying inert if a call ever reaches the function body.
+# preview_recurring_conflicts was dropped in v0.92.0, so its case is gone.
 # -----------------------------------------------------------------------------
 RPC_CASES=$(cat <<'EOF'
 request_upload_url|{"p_entity_type":"v0_76_5_nonexistent","p_entity_id":"1","p_file_name":"v0-76-5-test.txt","p_file_type":"text/plain"}
@@ -152,7 +153,6 @@ preview_template_parts|{"p_subject_template":"v0-76-5 test"}
 validate_template_parts|{"p_subject_template":"v0-76-5 test"}
 admin_get_user_bulk_subscriptions|{"p_user_id":"00000000-0000-0000-0000-000000000000"}
 expand_series_instances|{"p_series_id":-1,"p_expand_until":"2099-01-01"}
-preview_recurring_conflicts|{"p_entity_table":"v0_76_5_nonexistent","p_scope_column":"id","p_scope_value":"1","p_time_slot_column":"time_slot","p_occurrences":["2099-01-01T09:00:00Z","2099-01-01T10:00:00Z"]}
 EOF
 )
 

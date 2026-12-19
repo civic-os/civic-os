@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -163,8 +164,8 @@ func TestStripeCreateIntent_APIError(t *testing.T) {
 	if res != nil {
 		t.Errorf("expected nil result, got %+v", res)
 	}
-	if !strings.Contains(err.Error(), "stripe API error") || !strings.Contains(err.Error(), "Your card was declined.") {
-		t.Errorf("error should wrap Stripe message, got %q", err.Error())
+	if got, want := err.Error(), "Your card was declined. (Stripe code: card_declined)"; got != want {
+		t.Errorf("error text = %q, want %q", got, want)
 	}
 	var se *stripe.Error
 	if !errorsAs(err, &se) || se.Type != stripe.ErrorTypeCard {
@@ -281,11 +282,40 @@ func TestStripeCreateRefund_APIError(t *testing.T) {
 	if err == nil || res != nil {
 		t.Fatalf("expected error and nil result, got res=%v err=%v", res, err)
 	}
-	if !strings.Contains(err.Error(), "stripe API error") || !strings.Contains(err.Error(), "already been refunded") {
-		t.Errorf("unexpected error text: %q", err.Error())
+	if got, want := err.Error(), "Charge has already been refunded. (Stripe code: charge_already_refunded)"; got != want {
+		t.Errorf("error text = %q, want %q", got, want)
+	}
+	var se *stripe.Error
+	if !errorsAs(err, &se) || se.Code != "charge_already_refunded" {
+		t.Errorf("expected *stripe.Error with code charge_already_refunded, got %v", err)
 	}
 	if len(f.recorded()) != 1 {
 		t.Errorf("expected exactly 1 request, got %d", len(f.recorded()))
+	}
+}
+
+// The stored error text never carries Stripe's raw response: no request id or
+// dashboard log URL, which hold the account id.
+func TestStripeCreateRefund_APIErrorTextLeavesOutTheResponse(t *testing.T) {
+	newStripeFake(t, http.StatusBadRequest,
+		`{"error":{"type":"invalid_request_error","code":"charge_already_refunded","message":"Charge ch_1 has already been refunded.","request_id":"req_1","request_log_url":"https://dashboard.stripe.com/acct_X/test/workbench/logs?object=req_1"}}`)
+	p := &StripeProvider{}
+
+	_, err := p.CreateRefund(context.Background(), RefundParams{PaymentIntentID: "pi_abc", AmountCents: 100})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	for _, leak := range []string{"acct_X", "req_1", "{"} {
+		if strings.Contains(err.Error(), leak) {
+			t.Errorf("error text %q contains %q", err.Error(), leak)
+		}
+	}
+}
+
+func TestStripeAPIError_WithoutStripeMessage(t *testing.T) {
+	err := &stripeAPIError{err: errors.New("dial tcp: connection refused")}
+	if got, want := err.Error(), "stripe API error: dial tcp: connection refused"; got != want {
+		t.Errorf("error text = %q, want %q", got, want)
 	}
 }
 

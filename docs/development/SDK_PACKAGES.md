@@ -12,14 +12,14 @@ tools/mcp-server @civic-os/mcp-server  AGPL-3.0-or-later   the MCP server
 scripts/        build, check and golden tooling   AGPL-3.0-or-later
 ```
 
-`@civic-os/core` is plain TypeScript with no runtime dependencies: no Angular, no rxjs, no signals, no `node:` builtins. Promises in, plain data out, a `fetch`-shaped transport interface, and a small subscribe-able store. Each module owns a barrel `index.ts`; `packages/core/src/index.ts` only re-exports the barrels. `@civic-os/cli` depends on core and may use `node:` builtins.
+`@civic-os/core` is plain TypeScript with one runtime dependency, `rrule` (BSD-3-Clause, since v0.89.0, for `expandRecurrence()` in the `recurrence` module): no Angular, no rxjs, no signals, no `node:` builtins. `check:boundaries` and the ESLint `packages/**` blocks allow `rrule` by name; any other import from outside core still fails. Promises in, plain data out, a `fetch`-shaped transport interface, and a small subscribe-able store. Each module owns a barrel `index.ts`; `packages/core/src/index.ts` only re-exports the barrels. `@civic-os/cli` depends on core and may use `node:` builtins.
 
 Modules of core: `model` (interfaces), `schema` (property-type detection, select strings, relations, validation rules), `query` (filter compilation, response handling, and `query/typed` for the typed `with` API), `transform` (value transforms, the integrity-critical datetime handling), `conditions`, `errors`, `transport`, `client` (`SchemaClient`, `DataClient`, store), `names`, `handles`, `version`, `typed-client`, and the facade foundation of Phase 2: `state` (the snapshot store and the clock port), `plan` (render plans and presentation overlays) and `forms` (the form backend port, the form store and validation as data), and `facades` (the page facades `recordList`, `recordViewer` and `recordEditor`). A second entry point, `@civic-os/core/testing`, holds fixtures and fakes (`createFakeClock`).
 
 How each consumer resolves core:
 
 - The Angular app maps `@civic-os/core` to `packages/core/src/index.ts` through `tsconfig.json` paths, so it always runs on source.
-- The MCP server depends on `file:../../packages/core`; both packages expose a `@civic-os/source` export condition that points at `src/`. `docker/mcp-server/Dockerfile` copies each linked package's `package.json` and `src/`.
+- The MCP server depends on `file:../../packages/core`; both packages expose a `@civic-os/source` export condition that points at `src/`. `docker/mcp-server/Dockerfile` copies each linked package's `package.json` and `src/`. npm and bun never install a `file:`-linked package's own dependencies, so the MCP manifest declares each of core's runtime dependencies itself, with core's range (`rrule`), and the MCP CI jobs run `npm ci -w packages/core` at the root first. `check:docker-workspaces` fails when the MCP manifest lacks one or its range differs.
 - `docker/frontend/Dockerfile` copies every workspace manifest before `npm ci`. `npm run check:docker-workspaces` fails when either Dockerfile drifts.
 
 ### Boundaries, SPDX headers, versions

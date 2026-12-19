@@ -28,23 +28,30 @@ import { DisplayTimeSlotComponent } from '../display-time-slot/display-time-slot
 import { PaymentBadgeComponent } from '../payment-badge/payment-badge.component';
 import { GalleryLightboxComponent } from '../gallery-lightbox/gallery-lightbox.component';
 import { FileThumbnailComponent } from '../file-thumbnail/file-thumbnail.component';
-import { getS3Config } from '../../config/runtime';
+import { FileAccessService } from '../../services/file-access.service';
 import { getContrastTextColor } from '../../utils/color.utils';
 import { MarkdownModule } from 'ngx-markdown';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { HelpToggletipComponent } from '../help-toggletip/help-toggletip.component';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
-import { compareBySortOrder } from '@civic-os/core';
+import { compareBySortOrder, isFileDeleted } from '@civic-os/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { of, switchMap } from 'rxjs';
 import { DimensionService } from '../../services/dimension.service';
+import { SchemaService } from '../../services/schema.service';
 import { formatTreeLabel } from '../../utils/tree-path';
+import { FileDeletedChipComponent } from '../file-deleted-chip/file-deleted-chip.component';
+
+const FILE_TYPES: ReadonlySet<EntityPropertyType> = new Set([
+  EntityPropertyType.FileImage, EntityPropertyType.FilePDF, EntityPropertyType.File,
+]);
 
 @Component({
     selector: 'app-display-property',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
     HelpToggletipComponent,
+        FileDeletedChipComponent,
         CommonModule,
         RouterModule,
         GeoPointMapComponent,
@@ -86,9 +93,12 @@ export class DisplayPropertyComponent {
   showPath = input<boolean>(false);
 
   propType = computed(() => this.prop().type);
+  /** A single-file field whose file was deleted (v0.97.0): shown by name with the Deleted chip, never opened. */
+  readonly fileDeleted = computed(() => FILE_TYPES.has(this.propType()) && isFileDeleted(this.datum()));
 
   // Resolved only when a Dimension path is shown, so contexts that never show one need no HTTP providers
   private readonly injector = inject(Injector);
+  private readonly fileAccess = inject(FileAccessService);
   private readonly ancestorLabels = toSignal(
     toObservable(
       computed(() => ({ prop: this.prop(), id: this.datum()?.id, on: this.showPath() }), {
@@ -103,6 +113,22 @@ export class DisplayPropertyComponent {
     ),
     { initialValue: [] as string[] },
   );
+
+  /**
+   * Whether a relation (foreign key, Dimension, many-to-many) links to the related record. It shows as text
+   * where linkRelated is off, or where the related entity is missing from the caller's schema: turned off
+   * (v0.100.0) or not readable, so the link would only reach an unavailable page. Until the schema loads,
+   * or where the property names no related table, it links as before. Read only by relation branches,
+   * so other property types never resolve SchemaService.
+   */
+  readonly linksRelated = computed(() => {
+    if (!this.linkRelated()) return false;
+    const prop = this.prop();
+    const table = this.propType() === EntityPropertyType.ManyToMany ? prop.many_to_many_meta?.relatedTable : prop.join_table;
+    if (!table) return true;
+    const rows = this.injector.get(SchemaService).entityRows();
+    return rows === undefined || rows.some(row => row.table_name === table);
+  });
 
   /** A Dimension value's display text: its label, then its ancestors in parentheses when showPath is on. */
   readonly dimensionText = computed(() => formatTreeLabel(this.datum()?.display_name ?? '', this.ancestorLabels()));
@@ -154,11 +180,12 @@ export class DisplayPropertyComponent {
   }
 
   /**
-   * Construct S3 URL from key
+   * Download a generic file under its name with a URL read at click time (signed URLs expire, v0.88.0).
+   * The link's href stays usable for a middle-click or "open in new tab" while it is fresh.
    */
-  getS3Url(s3Key: string): string {
-    const s3Config = getS3Config();
-    return `${s3Config.endpoint}/${s3Config.bucket}/${s3Key}`;
+  onFileDownload(event: Event, file: FileReference) {
+    event.preventDefault();
+    void this.fileAccess.download(file);
   }
 
   /**
@@ -191,21 +218,15 @@ export class DisplayPropertyComponent {
 
   /**
    * Get sorted gallery images from embedded gallery data.
-   * Returns empty array if no gallery or no files.
+   * Returns empty array if no gallery or no files. Deleted images (v0.97.0) are left out: they have
+   * no URLs, and the gallery editor still lists them so they can be removed.
    */
   getGalleryImages(): GalleryImage[] {
     const gallery = this.datum();
     if (!gallery?.photo_gallery_files) return [];
-    return [...gallery.photo_gallery_files].sort((a: GalleryImage, b: GalleryImage) => a.sort_order - b.sort_order);
-  }
-
-  /**
-   * Get thumbnail URL for a gallery image.
-   */
-  getGalleryThumbUrl(image: GalleryImage): string {
-    if (!image.file) return '';
-    const key = image.file.s3_thumbnail_medium_key || image.file.s3_original_key;
-    return this.getS3Url(key);
+    return gallery.photo_gallery_files
+      .filter((img: GalleryImage) => !isFileDeleted(img.file))
+      .sort((a: GalleryImage, b: GalleryImage) => a.sort_order - b.sort_order);
   }
 
   /**

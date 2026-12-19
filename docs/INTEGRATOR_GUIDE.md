@@ -186,6 +186,10 @@ Both layers must be configured for access to work:
 
 If a user gets "permission denied", check the PG grants first. If they can query via SQL but the UI blocks them, check the RBAC metadata.
 
+**A Boolean's checkbox starts at a literal default only**
+
+A checkbox always sends a value, so a Create form can never leave a Boolean to its column default. Since v0.92.1 the checkbox starts checked when the column default is `true` (before, it always started unchecked and saved `false`). An expression default (`DEFAULT is_weekend(now())`) cannot be evaluated in the browser, so that checkbox starts unchecked and saves `false`: set the value in a `BEFORE INSERT` trigger instead if it must come from the database.
+
 ---
 
 ### Validation System
@@ -460,15 +464,13 @@ Fields:
 - `thumbnail_status` - Enum: 'pending', 'processing', 'completed', 'failed', 'not_applicable'
 - `entity_table`, `entity_id` - Back-reference to owning entity
 - `created_by` (UUID FK) - User who uploaded the file
+- `deleted_at`, `deleted_by`, `deleted_reason_id`, `objects_purged_at` (v0.97.0) - Soft-delete state; see Deleting Files and Retention Jobs below
 
 **File Storage Architecture** (v0.10.0+):
 
-Civic OS provides a complete file upload workflow using **Go microservices** with River job queue:
+Civic OS provides a complete file upload workflow; the database signs uploads and file URLs, and the consolidated worker processes thumbnails:
 
-1. **S3 Signer Service**: Generates presigned upload URLs via PostgreSQL job queue
-   - Frontend calls `request_file_upload()` RPC which creates job in `metadata.river_job` table
-   - Go service polls for jobs, generates presigned S3 URLs, updates `file_upload_requests` table
-   - Provides at-least-once delivery with automatic retries and exponential backoff
+1. **Upload signing** (v0.88.0, in the database): the frontend calls `request_file_upload()`, which returns a presigned PUT synchronously, then `create_file_record()`, which accepts only an upload the database issued to the same user. Before v0.88.0 a worker job signed uploads and the frontend polled for the URL.
 
 2. **Thumbnail Worker**: Processes uploaded images and PDFs asynchronously
    - Listens for file creation events via PostgreSQL NOTIFY
@@ -483,15 +485,41 @@ Civic OS provides a complete file upload workflow using **Go microservices** wit
 
 **Deployment Requirements**:
 - S3-compatible storage (RustFS, MinIO, AWS S3, DigitalOcean Spaces)
-- Consolidated Worker container (handles S3 presigning, thumbnail generation, and notifications)
+- Consolidated Worker container (thumbnail generation, file reconcile, notifications; publishes the S3 settings the database signs with)
 - PostgreSQL with River tables (`metadata.river_job`, `metadata.river_leader`)
 - Environment variables: `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `DB_MAX_CONNS`
 
-**Files attached on Create pages** (v0.86.5, v0.87.0): a file chosen before the record exists is uploaded at once and staged under `{entity_type}/_new/{file_id}/`; the record saves its id like any other column. The consolidated worker's file reconcile job then moves it to `{entity_type}/{entity_id}/{file_id}/` and deletes staged files no record references after `FILE_ORPHAN_TTL` (default 7 days). It finds file columns from their foreign keys to `metadata.files(id)`, so a new file column needs nothing beyond that foreign key (and its index). Configure it with `FILE_RECONCILE_INTERVAL` (default `5m`, `0` disables) and `FILE_ORPHAN_TTL` on the worker. On AWS the worker's IAM policy needs `s3:DeleteObject` (new in v0.87.0). See `docs/development/FILE_STORAGE.md` (Staged Uploads and File Reconcile).
+**Files attached on Create pages** (v0.87.0): a file chosen before the record exists is uploaded at once and staged under `{entity_type}/_new/{file_id}/`; the record saves its id like any other column. The consolidated worker's file reconcile job then moves it to `{entity_type}/{entity_id}/{file_id}/` and deletes staged files no record references after `FILE_ORPHAN_TTL` (default 7 days). It finds file columns from their foreign keys to `metadata.files(id)`, so a new file column needs nothing beyond that foreign key (and its index). Configure it with `FILE_RECONCILE_INTERVAL` (default `5m`, `0` disables) and `FILE_ORPHAN_TTL` on the worker. On AWS the worker's IAM policy needs `s3:DeleteObject` (new in v0.87.0). See `docs/development/FILE_STORAGE.md` (Staged Uploads and File Reconcile).
 
 **Implementation Guide**: See `docs/development/FILE_STORAGE.md` for complete setup instructions including adding file properties to your schema, validation configuration, and deployment examples.
 
-**Signed File Access URLs** (designed, ready to build): Currently, S3 files use `public-read` ACL and access relies on UUID obscurity. A planned upgrade will generate SigV4 presigned URLs directly in the `public.files` VIEW using `pgcrypto`, enforcing RLS before granting file access with 15-minute URL expiry. Private-by-default with opt-in `is_public` flag per file. Phase 2 will also move upload URL signing into PostgreSQL, eliminating the async polling workflow. See `docs/notes/SIGNED_FILE_URLS_DESIGN.md` for the full design and `docs/notes/SIGV4_SIGNING_REFERENCE.md` for the signing algorithm reference.
+**Signed File URLs and Private Files** (v0.88.0): files are private by default. `public.files` returns `url`, `thumb_small_url`, `thumb_medium_url`, `thumb_large_url` and `download_url`, signed in SQL for private files after RLS on `metadata.files` has filtered the rows, so a caller who cannot see a file gets no URL, and URLs expire (valid at least 15 minutes after they are read; a file keeps the same URL for 5 minutes, so browsers cache it). `download_url` downloads under the file's name. Only static assets are public (`is_public`, direct URLs and `public-read` objects), because emails and dashboards need stable addresses. To show a file to anonymous visitors, grant `read` on its entity to the `anonymous` role: they then get signed URLs for the rows RLS lets them read. Who gets a file's URL follows the `metadata.files` policy: admins, the uploader, every role holding `read` on the file's entity, and anyone RLS lets see the owning record. Holding `read` on an entity therefore shows **all** of its files, even where row RLS narrows the records to their owners; for owner-only records such as ID documents, grant `read` only to staff and let owners reach their own files through record RLS (the neighborhood-hub example does this for `borrowers`). Never build a URL from the `s3_*` key columns in custom SQL, templates or apps; read the view's URL columns. The worker publishes its S3 settings at startup (`/admin/config`, File storage); until then URLs are NULL and uploads fail with a translated "File storage is not set up yet". After upgrading, run `consolidated-worker privatize-acls` to make older objects private. See `docs/development/FILE_STORAGE.md` (Signed URLs and Private Files) and `docs/notes/SIGNED_FILE_URLS_DESIGN.md`.
+
+#### Deleting Files and Retention Jobs (v0.97.0)
+
+A deleted file keeps its `metadata.files` row as the record of what was there, who deleted it, when and why; the consolidated worker deletes its objects (the original and the thumbnails). Records that still reference it keep a valid foreign key, and the app shows the file's name with a "Deleted" chip and the reason. `public.files` adds `deleted_at`, `deleted_reason_key`, `deleted_reason`, `deleted_reason_description` and `objects_purged_at`, and returns NULL URLs for a deleted file.
+
+Reasons are the core category group `file_deleted_reason`, translated like any category:
+
+| Key | Set by | Objects deleted |
+|---|---|---|
+| `deleted` | `delete_file_record(p_file_id)`: the uploader or an admin (`42501` otherwise); `/admin/files` has a Delete button | at the worker's next tick |
+| `unreferenced` | the worker, for a file replaced or cleared on an Edit page, or whose record was deleted | after `FILE_ORPHAN_TTL` (default 7 days); restored if a record references it again first |
+| `retention` | your SQL, through `metadata.delete_file()` | after `FILE_ORPHAN_TTL` |
+
+You may add reason keys to the group; they behave like `retention`. Do not delete or re-key the three core rows (issue #243 will protect them).
+
+**Record delete, replace and clear.** Nothing to set up. The worker marks a file `unreferenced` when it was uploaded for a file or PhotoGallery column (`property_name`), is more than a day old, and no foreign key to `metadata.files` anywhere holds it. Files uploaded through action parameters, static assets and files without a `property_name` are never swept: delete them explicitly. Gallery rows outlive a deleted record, so their files are not swept yet.
+
+**Retention jobs.** For time-based cleanup, write a scheduled job (Scheduled Jobs System) whose function calls `metadata.delete_file(file_id, 'retention')`:
+
+- `delete_file()` is not exposed through PostgREST and is closed to `PUBLIC`: call it from a `SECURITY DEFINER` function with a fixed `search_path`, and revoke `EXECUTE` on that function from `PUBLIC`.
+- The reason is required. `NULL`, `unreferenced` and unknown keys raise `22023`; an unknown file raises `P0002`. It returns `false` for a file already deleted, so a job can run any number of times.
+- Keep the period in an `instance_config` key (Instance Configuration) so operators change it at `/admin/config`.
+- The record that held the file is untouched. Clear its column yourself only if the record should stop showing the deleted file.
+- To undo a bad run, clear `deleted_at` and `deleted_reason_id` on the affected rows before `FILE_ORPHAN_TTL` passes. After the purge the objects are gone.
+
+client-intake ships a working job: `init-scripts/35_consent_evidence_retention.sql` deletes the evidence of consents revoked or expired more than `consent_evidence_retention_days` (default 365) ago. See `docs/development/FILE_STORAGE.md` (Deleting Files) and `docs/notes/FILE_DELETE_DESIGN.md`.
 
 ---
 
@@ -641,7 +669,7 @@ Pre-populated types:
 - `calendar` - Interactive calendar for time_slot entities (Phase 2, ✅ implemented)
 - `dashboard_navigation` - Sequential prev/next navigation for storymaps (Phase 2, ✅ implemented). Optional `size` (`xs` default, `sm`, `md`, `lg`) sizes every button and chip together (v0.77.1+)
 - `nav_buttons` - Flexible navigation buttons with icons and styles (Phase 2, ✅ implemented)
-- `stat_card` - Single metric display with sparklines (Phase 5, planned)
+- `stat_card` - One number from a registered report, with its unit, period and a comparison badge (v0.99.0, ✅ implemented). See Reports under Scripting Instance Changes and `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig)
 - `query_result` - Results from database views or RPCs (Phase 5, planned)
 
 **`metadata.dashboard_widgets`** - Widget configurations using hybrid storage pattern
@@ -1199,6 +1227,8 @@ GRANT EXECUTE ON FUNCTION public.close_request(BIGINT) TO authenticated;
 
 Pick the guard that matches the audience: `current_user_id() IS NOT NULL` for any logged-in user, `has_permission()` for entity-level RBAC, `is_admin()` for admin-only functions. Add ownership checks (`created_by = current_user_id()`) where users act on their own records.
 
+**Refusals over PostgREST:** a guard that raises with `ERRCODE = '42501'` (`insufficient_privilege`, also what PostgreSQL raises for a missing GRANT or EXECUTE) reaches the browser as HTTP **401**, not 403, for signed-in callers too: Keycloak tokens carry no `role` claim, so PostgREST takes every caller for anonymous and `metadata.check_jwt()` sets the role afterwards. Since v0.90.2 the app shows a `42501` on a request that carried a token as a permission error and leaves the user signed in; before, it sent them to the Keycloak login page, as it still does for an expired or missing token. A guard raised with the default code (`P0001`, as above) returns 400 and never took this path.
+
 **Default privileges (v0.76.5+):** Civic OS runs `ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`, so functions you create as `postgres` start with no `PUBLIC` grant and are uncallable until you GRANT them. This is fail-closed, but it also means:
 - A function meant for anonymous callers (public lookups, helpers evaluated inside RLS policies for `web_anon`) needs an explicit `GRANT EXECUTE ... TO web_anon`.
 - Functions from extensions installed by `postgres` after the migration also start without `PUBLIC`; GRANT explicitly if anonymous callers need them.
@@ -1437,6 +1467,10 @@ Polygon colors are resolved from a Category column on the same entity. The `reso
 - Dark mode automatically switches to ESRI World Dark Gray tiles
 
 **Accessibility (coordinate entry fallback)**: Both geo types provide a keyboard-accessible alternative to mouse interaction on Create/Edit forms. GeoPoint renders labeled decimal Latitude/Longitude inputs below the map, two-way synced with the marker. GeoPolygon offers a collapsible "Edit coordinates" textarea (one `lat, lng` pair per line, ring auto-closed, validated on Apply) synced with the drawn polygon.
+
+**Accessibility (Use map center, v0.90.1)**: The GeoPoint picker also has a keyboard path that needs no coordinates. The edit map is a tab stop named "Location map", whose description says the arrow keys pan it and plus and minus zoom. While it has keyboard focus, a crosshair marks its center. The "Use map center" button next to "Use my location" places the marker there, fills the Latitude/Longitude inputs, and a screen reader announces "Location set to <lat>, <lng>". Hovering or focusing the button also shows the crosshair. Nothing needs configuring: the value is the same EWKT a click or drag produces.
+
+Map marker and cluster names (the unnamed-marker fallback, "15 Issues", "Drag to set location") follow a language switch in place, without reloading the map (v0.90.1).
 
 **Data Format (GeoPoint)**:
 - Insert/Update: EWKT `"SRID=4326;POINT(lng lat)"`
@@ -2294,7 +2328,7 @@ Multi-step data collection system for complex intake flows - permit applications
 - **Draft auto-save**: Incomplete steps auto-save while typing; completed steps require explicit manual save.
 - **Server-side validation**: `metadata.validations` drives both frontend validators and auto-generated PostgreSQL CHECK constraints.
 - **Explicit submission**: Users review all steps in a collapsible summary, then click Submit. Only then does `on_submit_rpc` fire and `submitted_at` get set.
-- **Submission locking**: Optional `lock_on_submit = TRUE` prevents further edits after submission.
+- **Submission locking**: Optional `lock_on_submit = TRUE` prevents further edits after submission, on the parent and on every step table (see What the submission lock covers, below).
 - **Auto-submit on all skipped**: Optional `auto_submit_on_all_skipped = TRUE` auto-submits when all non-parent data steps are condition-skipped (e.g., Private Event skips all steps → ineligibility decision fires immediately without requiring manual review/submit).
 - **Step navigation overlay**: Standard Detail/Edit pages show a progress bar when the entity is part of a guided form.
 
@@ -2302,6 +2336,9 @@ Multi-step data collection system for complex intake flows - permit applications
 ```sql
 -- Parent table (step 0)
 -- NOTE: Do NOT manually add guided_form_status_id — register_guided_form() creates it automatically.
+-- submitted_at is required (submit_guided_form() sets it). Since v0.89.1 register_guided_form() adds it,
+-- hidden, if the table lacks it; a script that adds it later must use ADD COLUMN IF NOT EXISTS. The
+-- v0.89.1 upgrade adds no columns: it raises a NOTICE for each existing form whose parent lacks it.
 CREATE TABLE public.permit_applications (
     id                  BIGSERIAL PRIMARY KEY,
     submitted_at        TIMESTAMPTZ,
@@ -2343,7 +2380,6 @@ The framework manages `guided_form_status_id` (draft → complete → submitted)
 -- 1. Register the guided form
 SELECT register_guided_form(
     'permit_application'::name,
-    'Permit Application'::varchar,
     'permit_applications'::name,
     'Multi-step building permit application'::text,
     'notify_permit_submitted'::name,           -- on_submit_rpc (optional)
@@ -2356,7 +2392,7 @@ SELECT register_guided_form(
 SELECT add_guided_form_step('permit_application', 'site_info',
     'Site Information', 1, 'permit_site_info', 'permit_application_id');
 
--- 3. Add conditions (optional)
+-- 3. Add conditions (optional; the deployment role only, since authenticated cannot write conditions)
 SELECT add_guided_form_step_condition('permit_application', 'site_info',
     'skip_if', 'project_type', 'eq', '7');  -- skip site info for project type 7
 
@@ -2370,6 +2406,19 @@ VALUES
 SELECT metadata.rebuild_guided_form_constraints('permit_applications');
 SELECT metadata.rebuild_guided_form_constraints('permit_site_info');
 ```
+
+**Setup errors (v0.90.0):** `register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()`, `rebuild_guided_form_triggers()` and `grant_guided_form_permissions()` raise when they cannot do their job, so a script run with `psql -v ON_ERROR_STOP=1` stops at the call that failed, and the call changes nothing. Statements before it stay unless the script runs as one transaction (`psql --single-transaction`). Success still returns `{"success": true, ...}` with the same keys as before. Over PostgREST each SQLSTATE becomes its usual status, except `42501`, which is 401 rather than 403 for signed-in callers too (`metadata.check_jwt` sets the role, so PostgREST sees its anonymous role):
+
+| SQLSTATE | HTTP | Raised when |
+|---|---|---|
+| `42501` | 401 | The caller is not an admin (admin JWT or the deployment role). `add_guided_form_step_condition()` runs with the caller's rights and only the deployment role can write conditions, so API callers get it there too. |
+| `42P01` | 404 | The parent table (`register_guided_form`) or step table (`add_guided_form_step`) does not exist. |
+| `22023` | 400 | Other bad input: no ownership column, a parent primary key that is missing or not `BIGINT`, an unknown form or step, a condition on step zero. `grant_guided_form_permissions()` still counts a permission name it does not know as `skipped` rather than raising. |
+| `23505` | 409 | The form key exists; the step key or step order is already used in the form (the message names the step holding the order); a menu heading uses the step table's name as its key. |
+
+Any other error, such as a condition's `CHECK` violation or a failing `CREATE POLICY`, is raised as itself.
+
+**Upgrading to v0.90.0:** before, these functions caught every error and returned `{"success": false, "message": ...}`, which a bare `SELECT` ignores: a refused step was undone (row level security included) while the script carried on. Scripts that already check the result keep working. A script that branched on `success = false` must catch the error instead (`BEGIN ... EXCEPTION WHEN unique_violation THEN ... END` in a `DO` block). A script that re-runs a setup call for a form or step that exists now stops at it: guard the call, or run setup once. `rebuild_guided_form_triggers()` now refuses non-admins; before, any signed-in user could call it.
 
 **Auto-submit on all skipped:**
 ```sql
@@ -2391,6 +2440,28 @@ When enabled and all non-parent data steps are condition-skipped (via `skip_if`)
 - "Save & Continue" completes the current step and advances to the next
 - Detail page shows the review section when all steps are complete but not yet submitted
 - Submitted records show a "Submitted" badge and are read-only when `lock_on_submit = TRUE`
+
+**What the submission lock covers** (`lock_on_submit = TRUE`):
+
+- **The parent record**: a trigger refuses every update once `submitted_at` is set.
+- **Step tables** (v0.89.1): the owner policies `add_guided_form_step()` creates let the form's owner insert, update and delete step rows only while the parent's `submitted_at` is NULL. After submit the owner can still read them. Before v0.89.1 the owner could change a submitted form's step rows through the API; the upgrade migration rebuilds the policies on existing step tables. These policies name the parent's `submitted_at` (see Table conventions: every form needs it).
+- **Staff are not locked out**: a role with `update` on the parent table can still edit a submitted form's parent and step rows, and a role with `delete` can delete step rows.
+- **Not covered: junction tables on a step table** (a many-to-many on a step). Core creates no policies there, so write the lock into yours, checking the parent through the step:
+
+```sql
+CREATE POLICY guest_needs_owner_write ON public.guest_needs
+  FOR ALL TO authenticated
+  USING (EXISTS (
+    SELECT 1
+    FROM public.guest_details d
+    JOIN public.applications a ON a.id = d.application_id
+    WHERE d.id = guest_needs.guest_detail_id
+      AND a.created_by = public.current_user_id()
+      AND a.submitted_at IS NULL
+  ));
+```
+
+The lock is set up when the form is registered and when each step is added. Changing `lock_on_submit` on an existing form does not rebuild the trigger or the policies.
 
 **Complete example:** See `examples/neighborhood-hub/init-scripts/07_neh_building_use_workflow_prod.sql` for a comprehensive dogfood that exercises every feature: `skip_if`, `require_if`, `lock_on_submit`, `auto_submit_on_all_skipped`, `precondition_rpc`, `on_submit_rpc`, `metadata.validations`, and RPC-driven category dropdowns with `depends_on_columns`.
 
@@ -2963,9 +3034,9 @@ Enable RFC 5545 RRULE-compliant recurring schedules for time-slotted entities. S
 
 **Features**:
 - Entity-level configuration via `supports_recurring` and `recurring_property_name`
-- RRULE validation with DoS prevention (max 1000 occurrences, 90-day default expansion horizon (configurable))
+- RRULE validation with DoS prevention (max 1000 occurrences); bounded series expand to their end (capped), open-ended ones on a rolling horizon, kept current by a sweep (v0.89.0)
 - Series management UI at `/admin/recurring-schedules` (editor/admin only)
-- Conflict preview before series creation (available on single-event edit; not yet wired into create-series-wizard)
+- Conflict check before series creation (v0.92.0): the create wizard lists each date's overlapping records, from a function you name per entity
 - Edit and delete scope dialogs: "This only", "This and future", "All"
 - Exception handling (cancel, reschedule, modify individual occurrences)
 - Go worker for background instance expansion
@@ -3051,9 +3122,61 @@ SELECT create_recurring_series(
   p_skip_conflicts := TRUE
 );
 
--- Optional: Custom expansion horizon (default: 90 days)
--- p_expand_horizon_days := 180  -- Expand 180 days ahead instead of 90
+-- Optional: expand at least this far ahead at creation (default: 90 days). Since v0.89.0
+-- the worker expands further on its own: bounded series to their end, open-ended ones
+-- to RECURRING_SERIES_HORIZON_DAYS (see "How far series are expanded" below)
+-- p_expand_horizon_days := 365
 ```
+
+#### Checking a New Series for Conflicts (v0.92.0)
+
+Nothing stops a series whose dates overlap other bookings unless the entity itself has an exclusion constraint, and request-style entities usually do not: the constraint sits on the table a request is copied into later in its workflow (at approval, say). To show those overlaps when a series is created, write a function that lists them and name it in `metadata.entities.recurring_conflict_rpc`. The create wizard calls it on its last step, after the dates are expanded, and lists each overlapping date's records under it, linked to their Detail page. The list is a warning: the series is still created, and if the call fails the wizard says so and leaves Create enabled.
+
+The function must live in `public`, take `(p_template jsonb, p_occurrences tstzrange[])` and return `TABLE(occurrence_index int, display_name text, entity_type text, entity_id text)`:
+
+- `p_template` is the wizard's template form value, keyed by column name. Values arrive as the form holds them, so cast them (`(p_template->>'resource_id')::int`) and allow a missing key.
+- `p_occurrences` holds the series' dates in order, at most 100. The wizard expands no further: for a longer series it says only the first 100 dates are shown and checked. `occurrence_index` is 1-based into it; `unnest(p_occurrences) WITH ORDINALITY` gives it.
+- Return one row per overlapping record. `display_name` is shown as given, so put anything the reader needs (a status, a hint) in it, in the instance's language: the wizard does not translate it. For several languages, build hints with `metadata.t()`, as the examples' English-only labels do not. Set `entity_type` (the table name) and `entity_id` to link the record, or leave them NULL for plain text.
+
+```sql
+CREATE OR REPLACE FUNCTION public.check_reservation_request_conflicts(
+  p_template JSONB, p_occurrences TSTZRANGE[]
+)
+RETURNS TABLE(occurrence_index INT, display_name TEXT, entity_type TEXT, entity_id TEXT)
+LANGUAGE sql STABLE SECURITY INVOKER
+SET search_path = public, metadata, pg_catalog
+AS $$
+  SELECT o.idx::int, r.display_name, 'reservation_requests', r.id::text
+  FROM unnest(p_occurrences) WITH ORDINALITY AS o(slot, idx)
+  JOIN reservation_requests r ON r.time_slot && o.slot
+  WHERE r.resource_id = NULLIF(p_template->>'resource_id', '')::int
+  ORDER BY 1, 2
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.check_reservation_request_conflicts(JSONB, TSTZRANGE[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_reservation_request_conflicts(JSONB, TSTZRANGE[]) TO authenticated;
+
+UPDATE metadata.entities
+   SET recurring_conflict_rpc = 'check_reservation_request_conflicts'
+ WHERE table_name = 'reservation_requests';
+```
+
+Rules:
+
+- Declare it `SECURITY INVOKER` (the default). The wizard calls it with the user's token, so their RLS decides which records the list names. A `SECURITY DEFINER` function would name records the user cannot open; setting one is accepted with a NOTICE.
+- Revoke `PUBLIC` and grant `authenticated`, like every RPC (Securing RPC Functions).
+- Setting the column checks the function: a missing function, other argument types, other argument names (PostgREST calls it by name, so they must be `p_template` and `p_occurrences`) or another return shape raise `22023`. A function `authenticated` cannot execute is accepted with a NOTICE, since every check would fail until it is granted. Create the function first. Clear the column before dropping the function; a dangling name makes every check fail, and the wizard shows its failed note. `upsert_entity_metadata()` has no parameter for it; use `UPDATE`.
+- Keep it fast: it runs while the user waits. Index the columns it filters on, and the time slot (GiST).
+
+Working examples: `examples/community-center/init-scripts/25_recurring_conflict_check.sql` (requests on the same resource still Pending or Approved, with their status, and reservations made directly) and `examples/mottpark/init-scripts/33_recurring_conflict_check.sql` (a single venue: booked public calendar events, and requests still Pending or Approved, since the slot locks only at Secured). v0.92.0 removed `preview_recurring_conflicts()`, which nothing in the app called after the property-level recurring editor was removed.
+
+**Template fields (v0.92.0)**: a series group's template tab includes a field only when its box is checked. The worker inserts just the included fields, so an unchecked column gets its default value, or NULL when it has none, and a checked field left blank is saved as NULL. Unchecking a `NOT NULL` column without a default shows a warning, since every new occurrence would fail to save. Give such columns a default, or keep them checked.
+
+**Template values (v0.92.1)**: a template stores each value as the API takes it. A `timestamptz` (DateTimeLocal) is a UTC instant read in the browser's zone, and a `timestamp` (DateTime) is wall clock with seconds. The template tab shows them in the browser's zone again. Before v0.92.1 the create wizard stored a `timestamptz` as wall clock with no offset, which the worker's insert read in the database session's zone (UTC on most deployments), so occurrences were off by the creator's UTC offset. To repair such a series, open its template tab from the creator's zone and save it with the field checked: the value is rewritten as an instant and the non-exception occurrences follow.
+
+**Blank fields and defaults (v0.92.1)**: the create wizard leaves a blank field (empty text, no selection) out of the template, so the column's default applies to every occurrence; `false` and `0` are values and are kept. A column with a default is optional in the wizard even when it is `NOT NULL`, but a `required` rule in `metadata.validations` still applies. A Boolean starts at its column default, so a `DEFAULT true` checkbox starts checked. The template tab saves only when every checked field is valid; unchecked fields are left out and not validated, and a checked field left blank is saved as NULL, so a checked `NOT NULL` field is required there even with a default (the template tab merges into the stored template and writes to existing records, where NULL would fail): uncheck it to leave it out. Unchecking a field the template holds removes it, so later occurrences get the column default; existing records keep their values. Scripts do the same with `p_remove_keys` (below).
+
+**Which properties a template holds (v0.92.1)**: every property of the entity shown on Create or Edit, except the time slot (the schedule sets it), ManyToMany, PhotoGallery, File, FileImage and FilePDF columns, which a template cannot carry. A Status column is a template field in the wizard: the status chosen there, or the column default when left blank, is each new occurrence's status.
 
 #### Core Tables
 
@@ -3068,10 +3191,9 @@ SELECT create_recurring_series(
 | Function | Purpose |
 |----------|---------|
 | `create_recurring_series()` | Create group + series + expand instances |
-| `expand_series_instances()` | On-demand expansion with conflict detection |
-| `preview_recurring_conflicts()` | Check conflicts before creation |
+| `expand_series_instances()` | Queue expansion to a date (series owner or admin; the app does not call it, the recurring sweep keeps series filled) |
 | `split_series_from_date()` | "This and future" edits: new version from the split date, saved with the edited occurrence in one transaction; following non-exception occurrences move to the new time/template in place, COUNT stays a series total (v0.76.9) |
-| `update_series_template()` | "All" edits (non-exception occurrences only) |
+| `update_series_template()` | "All" edits (non-exception occurrences only). Merges `p_new_template` into the stored template; `p_remove_keys text[]` (v0.92.1) first removes keys, which `split_series_from_date()` also takes. Status columns are never changed or removed |
 | `cancel_series_occurrence()` | "This only" delete: deletes the record, keeps a `cancelled` tombstone for the date |
 | `end_series_from_date()` | "This and future" delete: ends the series the day before the occurrence and deletes every record from that date on, later versions included (v0.78.1) |
 | `delete_series_group()` | "All" delete: every version, every record and the group |
@@ -3080,6 +3202,12 @@ SELECT create_recurring_series(
 | `delete_series_with_instances()` | Delete one series version and its records |
 
 **Series edits and permissions (v0.76.9+)**: `split_series_from_date()` and `update_series_template()` require `update` permission on the entity table as well as series ownership (or admin). Status columns never propagate through a template, so change workflow state with actions. Since v0.86.3 the occurrence edited in a "this and following" split is saved with the caller's own rights: your RLS UPDATE policies and column grants apply to it as they do to a direct edit, and if they refuse the change (or hide the row) the whole split is rolled back with a permission error. An occurrence edited directly (from its own Edit page, an action or SQL) becomes an exception: `rescheduled` if its time slot changed, otherwise `modified`. Later series edits leave it alone. `time_slot_series.timezone` must be an exact IANA name from `pg_timezone_names`, for example `America/New_York`; offsets and wrong-case names are rejected.
+
+**How far series are expanded (v0.89.0)**: a series with an end (`COUNT` or `UNTIL`) gets all its occurrences, up to `RECURRING_SERIES_MAX_DAYS` ahead (default 730); an open-ended series is kept filled `RECURRING_SERIES_HORIZON_DAYS` ahead (default 180). The consolidated worker's recurring sweep (every `RECURRING_SWEEP_INTERVAL`, default `6h`, `0` disables) queues the missing future dates of every active series. It never creates an occurrence before today or on a date that already has one, cancelled and conflict-skipped dates included, and skips paused, `needs_attention` and ended series. To take a date out of a series, cancel the occurrence or delete its record; deleting its `time_slot_instances` row frees the date, and the sweep fills it again. Before v0.89.0 every series stopped 90 days after it was created or rescheduled. `consolidated-worker recurring-sweep --dry-run` lists what a sweep would queue. Instances without an exclusion constraint on the time slot should run the dry run before enabling the sweep, since the worker inserts occurrences unattended.
+
+**End dates (v0.89.0)**: "Ends on" a date includes that date. The app and `modify_rrule_until()` write it as `UNTIL=<date>T235959`, the end of that day in the series' local time, without the `Z` RFC 5545 asks for. Rules written by earlier versions (`T000000Z` from the app, which excluded the date, and `T235959Z` from splits) keep their meaning. Scripts that build rules should use the no-`Z` form, or core's `untilFromEndDate()`.
+
+**Status in templates (v0.89.0)**: a Status column is set when the series is created, from the wizard's template (v0.92.1), and is never changed by a template edit (it never was; the editor used to offer it and drop the change). The series template editor leaves it out, and the read-only template shows it with a note. Change an occurrence's status through its actions.
 
 **Series deletes (v0.78.1+)**: deleting a series record from its Detail page asks for a scope. "This occurrence only" deletes that record; "This and future occurrences" ends the series on the day before and deletes that record and every later one, including records edited on their own and every later version from a "this and future" edit; "All occurrences" deletes the whole group. Every delete RPC requires `delete` permission on the entity table as well as series ownership (or admin). These are **hard deletes**: the framework has no soft delete yet, so a deleted record can only be restored from a backup. If another table references the records with a restricting foreign key (`ON DELETE RESTRICT` or `NO ACTION`, the default), the delete fails as a whole and nothing is removed; add `ON DELETE CASCADE` or `SET NULL` where dependent rows should follow, or clear them first.
 
@@ -3305,6 +3433,21 @@ Please have the following ready:
   TRUE,   -- Show on create
   FALSE   -- Don't show on edit
 );
+```
+
+#### Video Embeds
+
+**Version**: v0.50.0+
+
+`@[video](url)` on a line of its own embeds a YouTube video, in static text and anywhere else markdown renders (notes, Markdown properties). `youtube.com/watch?v=`, `youtu.be/`, `youtube.com/embed/` and `youtube.com/playlist?list=` links are accepted, and a `t=` or `start=` timestamp is kept. The player always loads from the privacy-enhanced `https://www.youtube-nocookie.com`; a link to any other host renders as a plain link.
+
+The frontend image's Content-Security-Policy must allow that host in `frame-src`, or browsers block the player. The image does so since v0.88.0 (`docker/frontend/nginx.conf`); before then embedded videos only played under `ng serve`, which sends no CSP. A proxy that sets its own CSP in front of the frontend needs `frame-src https://www.youtube-nocookie.com` too.
+
+```sql
+INSERT INTO metadata.static_text (table_name, content, sort_order, column_width)
+VALUES ('reservation_requests', '### How to book
+
+@[video](https://www.youtube.com/watch?v=dQw4w9WgXcQ)', 1, 2);
 ```
 
 #### Schema Reference
@@ -3656,7 +3799,7 @@ CREATE POLICY "Users see own payments" ON payments.transactions
 5. **Worker updates with client_secret** - Status changes to `pending`, UI opens payment modal
 6. **User completes payment** - Stripe Elements collects card details
 7. **Stripe webhook updates status** - `succeeded`, `failed`, or `canceled`
-8. **Domain logic runs** - Your app approves request, sends confirmation, etc.
+8. **Domain logic runs** - The entity's payment event handler (v0.93.0, see Payment Events) marks the record paid, sends confirmation, etc.
 
 #### Payment Capture Modes
 
@@ -4300,7 +4443,7 @@ data:
 
 #### Stripe Metadata
 
-Since v0.81.4 the payment worker sends Stripe **metadata** with every PaymentIntent and Refund, so a Stripe admin or a bookkeeper reading a payout report can tell which Civic OS transaction, record and instance a payment belongs to without matching `pi_…` ids by hand. No SQL or migration is needed: the worker builds the keys from the transaction row and its own settings.
+Since v0.90.1 the payment worker sends Stripe **metadata** with every PaymentIntent and Refund, so a Stripe admin or a bookkeeper reading a payout report can tell which Civic OS transaction, record and instance a payment belongs to without matching `pi_…` ids by hand. No SQL or migration is needed: the worker builds the keys from the transaction row and its own settings.
 
 | Key | Value | On |
 |-----|-------|----|
@@ -4334,13 +4477,106 @@ Since v0.81.4 the payment worker sends Stripe **metadata** with every PaymentInt
 - Keys use the `civic_os_` prefix; don't add your own keys with that prefix in Stripe.
 - Metadata holds identifiers only: no payer details, and no program or funding-source classification (the accounting export is the source for those).
 - Anyone with access to the Stripe Dashboard sees the metadata; the browser-side Stripe Elements flow does not.
-- Payments created before v0.81.4 have no Civic OS keys in Stripe.
+- Payments created before v0.90.1 have no Civic OS keys in Stripe.
 - **Upgrading**: Stripe accepts a retried request under the same idempotency key only with the same parameters, and the worker retries create-intent and refund jobs under a fixed key. A job that reached Stripe on the old worker but failed to update the database, and is retried by the new worker within 24 hours, fails with `idempotency_error`. Upgrade with no `create_payment_intent` or `process_refund` job in `retryable` state; the same applies when you change `PAYMENT_INSTANCE_KEY`, `SITE_URL` or the fee settings. A job stuck this way has a Stripe object already: match it in the Dashboard and set the row's status by hand.
 - The refund reason is cut to Stripe's 500-character limit in `metadata[reason]`; the full reason stays in `payments.refunds`.
 - `PAYMENT_INSTANCE_KEY` is trimmed of surrounding spaces at startup.
 - `civic_os_record_url` is written once, when the PaymentIntent or Refund is created. A later domain change leaves old Stripe objects pointing at the old host, and a deleted record's link leads to a not-found page. The link points at the record named by `entity_type`, which for a payment made through a view or a child table may not be the record finance staff want.
 
 See `docs/notes/STRIPE_METADATA_DESIGN.md` for the design and the later phases (integrator-supplied keys, stored provider data).
+
+#### Payment Events
+
+Since v0.93.0 an entity can name a **payment event handler**: a function core calls when one of the entity's payments or refunds succeeds or fails. Use it to mark the record paid, release a hold, record a refund or add a note. Before v0.93.0 each instance wrote its own trigger on `payments.transactions` or `payments.refunds`; replace such a trigger with a handler.
+
+**Writing a handler.** A function `public.<name>(p_event jsonb)` (the return value is ignored). Core calls it once per event for payments whose `payments.transactions.entity_type` is the entity's table:
+
+| `event` | When |
+|---|---|
+| `payment_succeeded` | the payment's status becomes `succeeded` |
+| `payment_failed` | the payment's status becomes `failed` |
+| `payment_canceled` | the payment's status becomes `canceled` |
+| `refund_succeeded` | a refund is recorded as, or becomes, `succeeded` |
+| `refund_failed` | a refund is recorded as, or becomes, `failed` |
+
+The event (version 1):
+
+| Key | Value |
+|---|---|
+| `version` | `1`; new keys may be added within a version |
+| `event` | one of the names above |
+| `entity_type`, `entity_id` | the paid record (`entity_id` is text) |
+| `transaction_id` | `payments.transactions.id` |
+| `refund_id` | `payments.refunds.id`, NULL for payment events |
+| `amount`, `currency` | the payment's base amount (numeric dollars) and currency |
+| `refund_amount` | this refund's amount, NULL for payment events |
+| `total_refunded` | sum of the payment's succeeded refunds, this one included |
+| `max_refundable` | the most the payment can refund |
+| `fully_refunded` | `total_refunded >= amount` |
+| `error_message` | for refund events the refund's error, else the payment's. From Stripe, the worker stores Stripe's sentence and code, `<message> (Stripe code: <code>)`, never the raw response. The payer may read what a handler writes to their record: strip the code or leave the text out |
+| `occurred_at` | when the event was built |
+
+```sql
+CREATE OR REPLACE FUNCTION public.handle_order_payment_event(p_event JSONB)
+RETURNS VOID
+LANGUAGE plpgsql
+SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_order public.orders%ROWTYPE;
+BEGIN
+  SELECT * INTO v_order FROM public.orders
+   WHERE id = (p_event->>'entity_id')::BIGINT
+   FOR UPDATE;
+  -- A payer who retried links a new payment: ignore events for the old one
+  IF NOT FOUND OR v_order.payment_transaction_id IS DISTINCT FROM (p_event->>'transaction_id')::UUID THEN
+    RETURN;
+  END IF;
+
+  CASE p_event->>'event'
+    WHEN 'payment_succeeded' THEN
+      UPDATE public.orders SET paid_at = COALESCE(paid_at, now()) WHERE id = v_order.id;
+    WHEN 'payment_failed', 'payment_canceled' THEN
+      UPDATE public.orders SET payment_transaction_id = NULL WHERE id = v_order.id AND paid_at IS NULL;
+    WHEN 'refund_succeeded' THEN
+      IF (p_event->>'fully_refunded')::BOOLEAN THEN
+        UPDATE public.orders SET refunded_at = COALESCE(refunded_at, now()) WHERE id = v_order.id;
+      END IF;
+    ELSE
+      NULL;  -- refund_failed: the badge and an email already tell staff
+  END CASE;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.handle_order_payment_event(JSONB) FROM PUBLIC;
+
+-- An upsert: an UPDATE would do nothing, silently, if orders had no metadata row.
+INSERT INTO metadata.entities (table_name, payment_event_rpc)
+VALUES ('orders', 'handle_order_payment_event')
+ON CONFLICT (table_name) DO UPDATE SET payment_event_rpc = EXCLUDED.payment_event_rpc;
+```
+
+**Rules**:
+
+- **Register from an install script.** Only the deployment role (a session with no JWT that is a superuser or has CREATEROLE) may set `payment_event_rpc`; an API admin gets `42501`, because the handler runs with the payment worker's rights. A name that is not a function `public.<name>(jsonb)` raises `22023`.
+- **Make handlers idempotent.** Check the record's current state before changing it, and that the event's `transaction_id` is still the record's payment.
+- **No hand-written trigger beside a handler.** Drop any trigger of your own on `payments.transactions` or `payments.refunds` that does the same work, or the record is written twice.
+- **A handler error never blocks the payment.** Core runs the handler in a subtransaction: on an error its changes roll back, the payment or refund status still commits, the error is recorded and logged as a `WARNING`, and the worker does not retry. A later event of the same kind that the handler handles resolves it: a payment event resolves the payment's errors, a refund event only that refund's.
+- **No `SECURITY DEFINER` needed.** Core's dispatch is a definer function owned by the migration role, so the handler already runs with its rights, whoever changed the payment. Set `search_path` and revoke `EXECUTE` from `PUBLIC`: nothing but core calls it.
+
+**Handler errors.** Admins read them in `payment_event_failures` (event, transaction, refund, entity, handler, SQLSTATE message and detail, `resolved_at`, and how each was resolved: `resolution` is `superseded` with `resolved_by_event`, or `dismissed` with `resolved_by` and `resolved_by_name`). `/admin/payments` shows the latest unresolved one in the payment's Entity column ("Record not updated: ..."), and a **Handler errors** link there lists every error the payment had, resolved ones included. Fix the handler, then repair the record by hand (events are not replayed) and dismiss the error, from that dialog or with `SELECT dismiss_payment_event_failure(<id>);` (admins only).
+
+**Failed refunds.** Three columns on `payment_transactions` describe the payment's newest refund (a later successful refund clears them):
+
+| Column | Who sees a value |
+|---|---|
+| `last_refund_failed` | anyone who sees the payment |
+| `last_refund_error` | callers with `payment_refunds:read` |
+| `entity_event_error` | callers with `payment_transactions:read` |
+
+The payment badge shows a "Refund failed" marker; on Detail and Edit pages its help toggletip also gives the refund breakdown and, for staff, the error. `/admin/payments` filters on "Refund Failed". MCP appends "refund failed" to the payment value. Core emails the user who started the refund (`payments.refunds.initiated_by`) with template `payment_refund_failed`; edit that template to change the wording. Templates are not translated yet, so it is sent in English.
+
+See `docs/notes/PAYMENT_EVENTS_DESIGN.md` for the design and `examples/mottpark/init-scripts/34_mpra_payment_event_handler.sql` for a complete handler (status, method, auto-secure, refunds and staff notes).
 
 ### Scheduled Jobs System
 
@@ -5381,9 +5617,9 @@ DETAIL: public.programs.parent_id: type integer, required bigint (required by sh
 
 | Element | Keys (required in bold) | Checks |
 |---|---|---|
-| `table` | **`name`** (`schema.table`), `columns`, `writes`, `source` | The relation exists and is a table, not a view. Per column (**`name`**, `type`, `nullable`, `references` as `schema.table.column`): it exists, its type is compatible, its nullability is compatible, a single-column FK points at the given column |
+| `table` | **`name`** (`schema.table`), `columns`, `writes`, `source` | The relation exists and is a table, not a view. Per column (**`name`**, `type`, `nullable`, `references` as `schema.table.column`, and `keys`, `keys_column` since v0.98.0): it exists, its type is compatible, its nullability is compatible, a single-column FK points at the given column, the listed keys exist in the table it points at (below) |
 | `rpc` | **`name`** (`schema.function`), **`args`** (types in order, possibly `[]`), `returns`, `source` | The exact signature resolves; `returns` (`bigint`, `setof bigint`, `TABLE(a integer, b text)`) matches after normalizing type names |
-| `dimension` | **`key`**, `table`, `columns` (roles `key`, `label`, `parent`, `active`, `external_id`, and `sort` since v0.86.0), `source` | The key is registered (`missing_dimension`); when given, the registry names the same table and, per declared role, the same column, and that column still exists (`dimension_mismatch`, which is how a registry row left stale by a column rename comes to light). Undeclared roles are not compared. `sort` compares with the registry's sort column, including one taken from the `sort_order` convention. Before v0.85.0: `missing_core_feature` |
+| `dimension` | **`key`**, `table`, `columns` (roles `key`, `label`, `parent`, `active`, `external_id`, and `sort` since v0.86.0), `keys` (v0.98.0), `source` | The key is registered (`missing_dimension`); `keys` exist in the registry's `external_id` column (below); when given, the registry names the same table and, per declared role, the same column, and that column still exists (`dimension_mismatch`, which is how a registry row left stale by a column rename comes to light). Undeclared roles are not compared. `sort` compares with the registry's sort column, including one taken from the `sort_order` convention. Before v0.85.0: `missing_core_feature` |
 | `module` | **`key`**, `version` (`MAJOR.MINOR`), `source` | The key is registered (`missing_module`); with `version: "1.2"`, the installed version has major 1 and minor 2 or higher (`module_version_mismatch`). Before v0.85.0: `missing_core_feature` |
 
 `template` and `source` are free labels used only in messages. Types are written in SQL spelling and normalized, so `int8`, `bigint` and `BIGINT` are the same and `varchar(50)` carries its length. A malformed declaration (an unknown element kind or key, a missing name, an unqualified name, a type that does not resolve) is a bug in the script, and both functions raise `22023` at once.
@@ -5402,9 +5638,34 @@ DETAIL: public.programs.parent_id: type integer, required bigint (required by sh
 
 A view that projects a widened column must be re-created with `DROP VIEW` and `CREATE VIEW` (repeating `WITH (security_invoker = true)`): `CREATE OR REPLACE VIEW` refuses to change a column's type.
 
-**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`. Info: `widened`, `now_required`.
+**Keys (v0.98.0).** A script that looks up a Status, a Category, a dimension value or a row of its own lookup table by key (`WHERE status_key = 'approved'`) breaks just as surely when an organization deletes or renames that value as when a column goes. List the keys on the column that holds them, and the check looks each one up through the column's live foreign key:
 
-Both functions read `pg_catalog` only, write nothing, and run as the caller; `authenticated` may call them, so other tools can run the same check.
+```json
+{"element": "table", "name": "public.requests", "columns": [
+  {"name": "status_id", "keys": ["approved", "paid"]},
+  {"name": "program_id", "keys": ["youth"]},
+  {"name": "fund_id", "keys": ["general"], "keys_column": "fund_code"}
+]}
+```
+
+| The foreign key points at | Keys are looked up in |
+|---|---|
+| `metadata.statuses` | `status_key`, among the statuses of the column's `status_entity_type` in `metadata.properties` |
+| `metadata.categories` | `category_key`, among the categories of the column's `category_entity_type` |
+| A registered dimension with an `external_id` column | that column |
+| Anything else | the column `keys_column` names (it also overrides the three above) |
+
+A `dimension` element takes `keys` too, looked up in its `external_id` column. Only the listed keys are checked; values the instance adds are ignored. Each key that has no row is a `missing_key` error, so `assert_interface()` stops the install. A dimension value whose rows are all inactive (the registry's active column is false) is still there for lookups and history: it is an `inactive_key` info row. When the lookup cannot be made at all (the column has no foreign key, a Status or Category column has no type in `metadata.properties`, no key column applies, the key column is gone, or the caller lacks `USAGE` on its schema or `SELECT` on it) the column gets one `keys_unresolved` error instead. A missing table, column or dimension reports only that. `keys` must be a non-empty array of distinct, non-blank strings, and `keys_column` needs `keys` (`22023` otherwise).
+
+Keys are checked when the comparison runs, at install and upgrade. A value an organization deletes afterwards is not caught until the next run. The lookups run with the caller's rights, so a row row-level security hides reads as missing: run installs as the deployment role or an admin.
+
+```
+DETAIL: public.requests.status_id: key closed is missing (no row in metadata.statuses.status_key for status request) (required by shared/requests)
+```
+
+**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`; from v0.98.0 also `missing_key`, `keys_unresolved`. Info: `widened`, `now_required`; from v0.98.0 also `inactive_key`.
+
+Both functions write nothing and run as the caller; they read `pg_catalog` and the registries, and, for declared keys, the tables those keys live in. `authenticated` may call them, so other tools can run the same check.
 
 #### `bump_domain_version()`
 
@@ -5472,7 +5733,7 @@ Other parameters: `p_sort_column` (sibling order, see below), `p_key_column` (de
 |---|---|---|
 | `dimension_delete_guard`, `dimension_truncate_guard` | The dimension table | Refuses every `DELETE` and `TRUNCATE` (`23514`, constraint `dimension_row_delete`, with a friendly message). Set the active column to false instead |
 | `tree_parent_guard` | The dimension table, when it has a parent column | Refuses a parent change that would create a cycle (see below). Registration refuses a table that already holds a cycle and names the rows |
-| `dimension_default_<column>` | Every table with a single-column FK to the dimension, except the table's own parent column | On `INSERT`, fills a `NULL` value with the default, unless the default row is retired. Never on `UPDATE`; an explicit value (or a column `DEFAULT`) is kept. Runs before `NOT NULL` checks, so a required column can be left out |
+| `dimension_default_<column>` | Every table with a single-column FK to the dimension, except the table's own parent column and exempt columns (v0.94.0, see below) | On `INSERT`, fills a `NULL` value with the default, unless the default row is retired. Never on `UPDATE`; an explicit value (or a column `DEFAULT`) is kept. Runs before `NOT NULL` checks, so a required column can be left out |
 
 **Existing data.** Registration changes no rows. A record whose FK is already empty stays empty: the fill trigger acts only on later inserts. `DELETE` grants on the dimension table stay, but the guard refuses every delete. A hierarchical table that already holds a parent cycle is refused (`23514`) with the rows named; fix them and register again.
 
@@ -5490,12 +5751,29 @@ SELECT register_dimension('program', 'Program', 'public', 'programs',
 
 **Changing the default:** `set_dimension_default(p_dimension_key, p_value_id)` (admin JWT or the deployment role). `NULL` clears it. An unregistered key or a retired row is `22023`, a missing row `23503`. A default that is retired later is skipped, not cleared, and returns when the row is reactivated.
 
+**Columns where empty means unassigned (v0.94.0).** Some foreign keys to a dimension must stay empty unless someone picks a value: an "assigned to site" column whose empty value means the record is assigned some other way, or a secondary program that most records do not have. The default fill would put the default there. Exempt the column:
+
+```sql
+SELECT set_dimension_fill_exempt('site', 'public', 'staff_tasks', 'assigned_to_site_id');
+-- p_exempt := false clears the exemption and puts the fill back
+SELECT set_dimension_fill_exempt('site', 'public', 'staff_tasks', 'assigned_to_site_id', false);
+```
+
+- **What it changes:** the column's `dimension_default_<column>` trigger is dropped, and forms leave the field empty and visible (no default preselected, never hidden by `hide_when_single`). Other columns that reference the dimension keep their fill, and the delete guard is unchanged.
+- **Order does not matter.** An exemption may be set before the dimension is registered (`register_dimension()` then never adds the trigger) or after (the trigger is dropped at once). Re-registration keeps it. Clearing it puts the trigger back only when the dimension is registered and the column is still a single-column foreign key to the dimension's key; otherwise re-register.
+- **Nullable columns only.** A `NOT NULL` column is refused (`22023`): an insert without a value would fail. If a column is made `NOT NULL` after its exemption, registration keeps its fill and raises a `NOTICE` naming the exemption, so a stale mark never breaks an install.
+- **Who may call it:** an admin JWT or the deployment role (`42501` otherwise); over the API, only tables in `public`. A malformed key, a column that does not exist, (once the dimension is registered) a column that is not a foreign key to it, or a column of the dimension's own table (its parent column is never filled) is `22023`.
+- **Reading it back:** `schema_dimensions.fill_exempt_columns` lists the exempt columns as `schema.table.column`; core's `isFillExempt(dimension, property)` checks one. An instance whose clients predate v0.94.0 still gets the server-side behavior; only the form preselects the default.
+- **Reports:** records with an empty exempt column belong to no value of the dimension. Group them on purpose, for example `COALESCE(s.display_name, 'Unassigned')` over a `LEFT JOIN`, rather than letting an inner join drop them.
+
+Working example: `examples/staff-portal/init-scripts/22_staff_task_assigned_site_unfilled.sql`. Without it, a staff task assigned to a person also got the default site, and one assigned to a role was sent to everyone at that site.
+
 **In forms (v0.86.0).** A column is the **Dimension** property type when it is a `BIGINT` foreign key to the key column of a registered table in `public`. A column configured as Status or Category (`status_entity_type`, `category_entity_type`) keeps that type, and an `INTEGER` foreign key to a dimension stays an ordinary foreign key. A Dimension column differs from a foreign key in these ways:
 
 - **Edit control:** a searchable tree select. Options are indented and named label first with their ancestors in parentheses, root first: "Shovels (Hand Tools › Digging & Soil)". Siblings follow the sort column. Typing filters by label and keeps the ancestors of matches visible.
 - **Retired rows** are not offered. A record that already points at one keeps it, shown marked "Inactive".
 - **A dimension table's own parent column** gets the same control, with the record and its descendants disabled.
-- **New records** start on the dimension's default when that row is active, so a required column validates. With `hide_when_single` (the default) and exactly one active row, the field is hidden and set to that row, unless the record already holds a different value.
+- **New records** start on the dimension's default when that row is active, so a required column validates. With `hide_when_single` (the default) and exactly one active row, the field is hidden and set to that row, unless the record already holds a different value. An exempt column (v0.94.0) does neither: it starts empty and stays visible.
 - **Detail** shows the value the same way, label first with its ancestors in parentheses. List pages and other views show the label alone.
 - **Ignored settings:** today the tree select is the only control. `fk_search_modal`, `options_source_rpc` and `depends_on_columns` on a Dimension column are ignored, and `register_dimension()` raises a `NOTICE` naming each referencing column that has one set. Issue #142 will honor `fk_search_modal` with a tree-aware search modal; without the flag the tree select stays. The tree select works well up to about 20 rows in a flat dimension and about 100 in a nested one; above that, set `fk_search_modal` once #142 ships.
 
@@ -5512,11 +5790,99 @@ Everything else (filters, sorting, import, export) works as for any foreign key.
 
 **Reading:** `public.schema_dimensions` lists the registry (any role), with `missing_columns` empty for a healthy registration. `dimension_subtree(p_dimension_key, p_value_id)` returns the value and all its descendants that the caller can read (RLS applies), bounded even if a cycle exists; an unregistered key is `22023`.
 
-Errors from `register_dimension()`: `42501` neither an admin JWT nor the deployment role, or a table outside `public` over the API; `22023` a malformed key, a table or column that does not qualify, or a retired default; `23505` the key is registered for another table, or the table under another key; `23503` the default row does not exist; `23514` an existing parent cycle.
+**Rolling a value up its tree (v0.94.0):** `dimension_ancestors(p_dimension_key, p_value_id)` is the upward counterpart. It returns the value and each ancestor up to the root, nearest first, as `value_id`, `distance` (0 for the value itself) and `parent_id`. Retired values are included, since a retired parent is still where its children roll up to. A flat dimension returns the value alone; a missing value returns no rows; an unregistered key is `22023`. It runs with the caller's rights, so RLS on the dimension table applies: the walk stops at the first parent the caller cannot read, and the last row then has a non-`NULL` `parent_id`. A complete path ends with `parent_id` `NULL`.
 
-Working examples: `examples/staff-portal/init-scripts/21_sites_dimension.sql` registers the staff portal's `sites` as a flat `site` dimension with a default; `examples/neighborhood-hub/init-scripts/48_neh_tool_category_dimension.sql` turns tool categories into a nested `tool_category` dimension, converting the referencing `INT` column to `BIGINT` and moving values out of the Category system.
+```sql
+-- Enrollments counted at every level of the program tree
+WITH used AS (SELECT DISTINCT program_id FROM enrollments WHERE program_id IS NOT NULL),
+     rollup AS (SELECT u.program_id, a.value_id AS ancestor_id
+                FROM used u CROSS JOIN LATERAL dimension_ancestors('program', u.program_id) a)
+SELECT p.display_name, count(*) AS enrollments
+FROM enrollments e
+JOIN rollup r ON r.program_id = e.program_id
+JOIN programs p ON p.id = r.ancestor_id
+GROUP BY p.display_name;
+```
+
+Each call costs about 1.3 ms (measured on a three-level tree, mostly planning the recursive query), so call it once per distinct value, as above, and join the result back, rather than once per fact row. There is no set-based variant yet.
+
+Errors from `register_dimension()` (`set_dimension_fill_exempt()` uses the same codes, listed above): `42501` neither an admin JWT nor the deployment role, or a table outside `public` over the API; `22023` a malformed key, a table or column that does not qualify, or a retired default; `23505` the key is registered for another table, or the table under another key; `23503` the default row does not exist; `23514` an existing parent cycle.
+
+Working examples: `examples/staff-portal/init-scripts/21_sites_dimension.sql` registers the staff portal's `sites` as a flat `site` dimension with a default; `examples/neighborhood-hub/init-scripts/48_neh_tool_category_dimension.sql` turns tool categories into a nested `tool_category` dimension, converting the referencing `INT` column to `BIGINT` and moving values out of the Category system. A dimension's table is an ordinary table: registering it adds no RLS, so give it the policies your other tables have (`49_neh_tool_categories_rls.sql` does this for the example's table, which 48 left with grants only).
 
 Design: `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md` and `docs/notes/IMPACT_REPORTING_DESIGN.md` (Dimensions, Build amendments).
+
+#### Reports (v0.99.0+)
+
+A report is a VIEW you write in `public`, registered under a stable key so dashboards can name it without knowing its name or columns. Core generates no report SQL: it supplies helpers for the parts that are easy to get wrong, and a registry that maps keys to the VIEW that is current. A report pack or an integrator script creates the VIEW and registers it on every deploy, like a dimension. Design: `docs/notes/IMPACT_REPORTING_DESIGN.md` (Amendment 2026-12-18 and its Build amendments).
+
+**Helpers.** All three run with the caller's rights and are callable by every API role.
+
+| Function | Returns | Use |
+|---|---|---|
+| `report_periods(p_bucket_kind, p_from, p_to)` | `bucket_kind`, `bucket_start`, `bucket_end` | The `month`, `quarter`, `year` or `fiscal_year` buckets that intersect `[p_from, p_to]`, half-open. Join a dated row with `date >= bucket_start AND date < bucket_end`; a range with `daterange(start, end, '[]') && daterange(bucket_start, bucket_end)`; "active at period end" with `start < bucket_end AND (end IS NULL OR end >= bucket_end)`. |
+| `dimension_closure(p_dimension_key)` | `descendant_id`, `ancestor_id`, `depth` | Every value of a registered dimension paired with itself (depth 0) and each ancestor. Join a fact's dimension column to `descendant_id` and group by `ancestor_id`: `COUNT(DISTINCT person_id)` is then unduplicated at every level. Retired values are included; a parent hidden by RLS cuts the path. |
+| `report_cell_suppressed(p_cell_size)` | boolean | True when a count of people is above 0 and below `report_min_cell_size`. Return such a cell as `NULL` with a boolean flag column, and keep the row. |
+
+Two integrator config keys in the `reporting` group, both private (`/admin/config` or `set_instance_config()`): `fiscal_year_start_month` (1 to 12, default 1) and `report_min_cell_size` (default 5). `report_periods()` raises `22023` for a NULL argument, `p_from` after `p_to`, a span over 100 years or an unknown kind; `dimension_closure()` raises `22023` for an unregistered key.
+
+**Shaping the VIEW.** The stat card reads one row per bucket, so:
+- Give each row a bucket kind column (`bucket_kind`) and a period column (`bucket_start`), and union the kinds you offer.
+- For each breakdown axis, one column with the value and, when you include an all-values row, a boolean column that is true on it. Use the marker rather than a `NULL` axis value: on a fill-exempt dimension `NULL` means Unassigned.
+- Every column that makes a row unique must be the period column, the bucket kind column, an axis column or an axis's all-values column; registration refuses any other (`grain_columns`).
+- Emit a row for every bucket you cover, with 0 where nothing happened, or the card shows "No data yet" instead of 0.
+- Counts of distinct people cannot be summed, so count each total in the VIEW (a separate all-values `SELECT`, or `GROUPING SETS`) rather than adding category rows.
+- `WITH (security_invoker = true)`, repeated on every `CREATE OR REPLACE`, so RLS on the base tables decides what each caller counts. A VIEW that must count rows its viewers cannot list (Money and Grants totals) runs as its owner instead: registration records it as `runs_as = 'owner'`, takes a `runs_as_reason`, and the instance's `view-security-allowlist.txt` still needs a line for it, or the nightly view guard fails.
+- `GRANT SELECT` on the VIEW to the roles whose dashboards show it.
+
+**Registering.** `register_report_view(p_report jsonb)` replaces the report's stored rows each time it runs. It requires an admin JWT or the deployment role (it creates no DDL).
+
+```sql
+SELECT public.register_report_view($j${
+  "report_key": "people_served",
+  "view_name": "report_people_served",
+  "display_name": "People served",
+  "grain_columns": ["bucket_kind", "bucket_start", "program_id", "all_programs"],
+  "period_column": "bucket_start",
+  "bucket_kind_column": "bucket_kind",
+  "default_bucket_kind": "quarter",
+  "default_comparison": "prior_year",
+  "measures": [
+    {"measure_key": "people", "column_name": "people", "display_name": "People served",
+     "additivity": "non_additive", "suppressed_column": "people_suppressed",
+     "trend": "up_is_good", "unit_label": "people"}
+  ],
+  "axes": [
+    {"axis_key": "program", "column_name": "program_id", "display_name": "Program",
+     "dimension_key": "program", "all_values_column": "all_programs"}
+  ]
+}$j$::jsonb);
+```
+
+| Field | Values (default) |
+|---|---|
+| report, measure and axis keys | lowercase letters, digits and `_`, starting with a letter |
+| `default_measure_key` | a measure key (the first measure) |
+| `sort_order` | report `0`; measures and axes `10`, `20`, … in the order given |
+| `default_bucket_kind` | `month`, `quarter`, `year`, `fiscal_year` (required) |
+| `default_period` | `current`, `previous`, `last_complete` (`current`) |
+| `default_comparison` | `none`, `prior_period`, `prior_year` (`none`) |
+| measure `format` | `number`, `money`, `percent`, `hours` (`number`); for `money`, an ISO 4217 `unit_label` such as `USD` shows the currency |
+| measure `additivity` | `additive` (sums across axes and periods), `snapshot` (across axes only), `non_additive` (never) — required |
+| measure `trend` | `up_is_good`, `down_is_good`, `neutral` (`neutral`) |
+| measure `suppressed_column`, `cell_size_column` | a boolean flag column; the count column a suppression was decided on |
+| axis `rollup` | `includes_descendants`, `leaf` (`includes_descendants` with a `dimension_key`, else `leaf`) |
+| axis `default_pin` | the value a card pins when its config does not (`NULL`: the all-values row) |
+| axis `is_demographic`, `dimension_key` | flags a demographic breakdown; names a registered dimension |
+| `pack_key`, `description`, `runs_as_reason` | optional |
+
+Registration refuses (`22023`) an unknown field at any level, a VIEW `public` does not have, a column the VIEW lacks, a flag column that is not boolean, an unregistered `dimension_key` and a grain column it cannot pin; `42501` without an admin JWT or the deployment role. A re-registration that drops a measure or axis key a stat card still names succeeds and raises a `NOTICE` naming the dashboard and widget; `unregister_report_view(p_report_key)` does the same for every card naming the report, and leaves the VIEW alone.
+
+**Reading.** `public.schema_report_views` (every role, anonymous included: a public dashboard reads it first) returns one row per report with its measures and axes as JSON arrays and labels translated through `metadata.t()` (source types `report_view`, `report_view_measure` and `report_view_axis`, under Reports at `/admin/translations`). `missing_columns` names registered columns the VIEW no longer has, after a VIEW changed outside registration; clients treat those measures and axes as missing until you re-register. Every registration moves the `reports` row of `schema_cache_versions`, so open browsers pick it up on their next navigation.
+
+**Showing it.** A `stat_card` widget names the report key, and optionally a measure, bucket kind, period, comparison, axis pins and a label; see `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig).
+
+Working example: `examples/neighborhood-hub/init-scripts/50_neh_lending_report.sql` builds `report_tool_borrowers` (distinct borrowers and served reservations by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`), registers it as `tool_borrowers`, and adds the four-card "NEH Lending Impact" dashboard.
 
 ### Parent-Cycle Guard (v0.85.0+)
 
@@ -5535,11 +5901,72 @@ SELECT enable_tree_parent_guard('org_units', 'parent_unit_id', 'unit_id');
 
 Design: `docs/notes/TREE_LIST_VIEW_DESIGN.md` (Editing and cycle protection).
 
+### Turning Entities Off (v0.100.0+)
+
+An entity can be turned off without dropping its table. Use it to ship an optional entity in a template that an organization turns on later, to build and test an entity before people see it, or to retire one and keep its records. The switch is `metadata.entities.is_enabled` (default `true`), set through one RPC:
+
+```sql
+SELECT set_entity_enabled('reservation_requests', false);
+-- {"table_name": "reservation_requests", "enabled": false, "warnings": [...]}
+SELECT set_entity_enabled('reservation_requests', true);
+```
+
+Admins can also flip it with the **Enabled** toggle on `/entity-management`, which shows the warnings below.
+
+**What stops, for everyone but admins.**
+
+- `has_permission()` returns false for every permission on the entity, its notes (`<entity>:notes`) and, for a guided form, its step tables. Every RLS policy, RPC guard and view that asks `has_permission()` refuses the entity, so the API returns no rows and refuses writes.
+- `schema_entities` and `schema_properties` leave it out, so the app, the MCP server and generated clients stop offering it: the sidebar link goes, its List, Detail, Create and Edit pages show "This page is not available" (the same message as an unknown entity, so the page does not reveal that it exists), links to its records on other entities show as plain text, and dashboard widgets over it show an unavailable state.
+- `user_profile_extensions` leaves out an extension whose entity is off, and it never counts as required, so the profile completion guard never sends anyone to a form they cannot open.
+
+**What stays.**
+
+- Rows, grants, constraints and the entity's menu node. Turning it back on restores the link in its old place.
+- Admins keep full access. The sidebar marks the entity **Off**, `schema_entities` returns it with `is_enabled = false`, and MCP lists it as "(turned off)". Admins are the only role that sees an off entity; there is no per-role setting.
+- Definer code: notification triggers, payment handlers, iCal feeds, scheduled jobs, the recurring sweep and any `SECURITY DEFINER` RPC keep running, since they do not ask `has_permission()`. An anonymous endpoint that should stop when its entity is off must check for itself:
+
+```sql
+IF NOT metadata.entity_enabled('reservations') THEN
+  RETURN;  -- or RAISE, as the endpoint prefers
+END IF;
+```
+
+- Generated types and the schema contract hash include off entities, so turning one off never invalidates a typed client.
+
+**Warnings.** Turning an entity off returns a `warnings` array; nothing is refused except a registered dimension (`22023`, deactivate its values instead).
+
+| `code` | Meaning |
+|---|---|
+| `required_reference` (`table`, `column`) | An enabled entity holds a `NOT NULL` foreign key into it. Non-admins can no longer pick a value for that field, so they cannot create those records. |
+| `no_row_security` | The table has no row level security. Its grants still admit every role through the API; only the app and MCP hide it. |
+| `ungated_policy` (`policy`, `command`) | A permissive policy on the table never calls `has_permission()`, so it still admits rows for its command (`SELECT`, `INSERT`, `UPDATE`, `DELETE` or `ALL`) whatever the flag says. One warning per policy. The check reads the policy text, so a policy that calls `has_permission()` on one `OR` branch, or for another table, is not reported. |
+| `view_not_enforced` | A view: core cannot tell whether its base tables or triggers check permissions. |
+
+The flag only removes access that `has_permission()` grants. It never writes policies or DDL on your tables: an ownership policy (`created_by = current_user_id()`) still admits a record's owner, and a policy such as `WITH CHECK (requested_by = current_user_id())` still lets any signed-in user insert. Permissive policies combine with OR, so one ungated policy opens its command. Add `AND metadata.entity_enabled('<table>')` to such a policy when that access must stop too. The check reads each policy's expression text: a policy that calls `has_permission()` on one `OR` branch is not warned about, though its other branches still admit what they match.
+
+**Rules.**
+
+- Admin JWT or the deployment role (`42501` otherwise); `22004` for a NULL argument; `42P01` when `public.<name>` is not a table or view; `42704` for a view with no `metadata.entities` row (register it with `upsert_entity_metadata()` first, since writing the flag would publish it as an entity).
+- `upsert_entity_metadata()` keeps the flag, so re-running install SQL does not turn an entity back on.
+- Install scripts that ship an entity off should set the flag only when the install creates the table, never on a re-run, so an organization that turned it on keeps its choice.
+- Open browsers pick up the change on their next navigation (the `entities` and `menu` cache versions move).
+
+Design: `docs/notes/ENTITY_ENABLED_DESIGN.md`.
+
 ### Instance Configuration (v0.79.0+)
 
 `metadata.instance_config` is a key/value store for instance-wide settings: the app title, default theme and language, integration switches, and any keys your own modules need (an agency name, a support email). Admins edit the values at `/admin/config`; SQL reads them with `get_config()`. A NULL value means "not set": a framework key then falls back to the container's environment variable, and then to the built-in default, so an empty table behaves exactly like an instance before v0.79.0. A key you define falls back to its own `default_value`.
 
-**No secrets.** Every signed-in user can read every key, and keys marked `is_public` are readable without signing in. API secrets, SMTP passwords and Stripe *secret* keys stay in the environment or a secret store. A Stripe *publishable* key is fine here; it is made for the browser.
+**No secrets in ordinary keys.** Every signed-in user can read every key, and keys marked `is_public` are readable without signing in. API secrets, SMTP passwords and Stripe *secret* keys stay in the environment or a secret store. A Stripe *publishable* key is fine here; it is made for the browser.
+
+**Secret keys** (v0.88.0). A row with `is_secret = true` can be written but never read back through the API: RLS hides it from every API role (admins included), `get_config()` returns NULL for it in every context (inside definer functions and triggers too), `public.instance_config` masks its value, and notification templates never see it. Use one only for a secret that SQL itself must use, such as the S3 key that signs file URLs.
+
+- `managed_by = 'deployment'`: written only by the deployment role through `metadata.publish_deployment_config(jsonb)` (superuser or CREATEROLE session without a JWT). The five `s3_*` keys (group File storage) are of this kind: the consolidated worker publishes its S3 settings at startup, and rotation means changing the worker's environment and restarting it. `/admin/config` shows them read-only (Set or Missing, the last four characters of the key id, the region, endpoint and bucket, never the secret).
+- `managed_by = 'admin'`: written write-only by admins through `set_instance_secret(key, value)`; `/admin/config` shows a password field with Replace and Clear. No framework key uses this yet.
+- `secret_display` decides what `/admin/config` shows of a set value: `none`, `last4` or `full`. A secret row is a `string`, never `is_public`, and has no `default_value` (CHECK constraints).
+- Your own definer functions read a secret with `metadata.get_instance_secret('<key>')`, which only the migration role can execute. Such a function must return only what it computed from the secret (a signature, a URL, a yes/no), never the secret, and never let its caller choose which key it reads.
+
+Dumps and database backups contain secret values, so treat them as secrets. See `docs/notes/INSTANCE_SETUP_DESIGN.md` (Secret Keys).
 
 **Framework keys** (all NULL until seeded or set):
 
@@ -6649,7 +7076,7 @@ Dashboard content is served via RPC functions (not VIEWs), so Phase 3 modifies `
 | `dashboard` | `dashboard.{id}.widget.{widget_id}.title` | `dashboard.1.widget.3.title` |
 | `widget_config` | `dashboard.{id}.widget.{widget_id}.{path}` | `dashboard.1.widget.5.content` |
 
-**Widget config JSONB translation**: Only four widget types have translatable text in config — `markdown` (content), `nav_buttons` (header, description, buttons[].text), `dashboard_navigation` (backward.text, forward.text, chips[].text), and `filtered_list` (emptyMessage, v0.80.2). Other widget types pass through unchanged. The `metadata.translate_widget_config()` helper handles this automatically. Each of these paths is also listed by `get_translation_defaults()`, so it shows at `/admin/translations` with its English default (the `emptyMessage` since v0.81.3). A value that is not a string, such as a JSON `null`, is neither translated nor listed.
+**Widget config JSONB translation**: Only five widget types have translatable text in config — `markdown` (content), `nav_buttons` (header, description, buttons[].text), `dashboard_navigation` (backward.text, forward.text, chips[].text), `filtered_list` (emptyMessage, v0.80.2) and `stat_card` (label, v0.99.0). Other widget types pass through unchanged. The `metadata.translate_widget_config()` helper handles this automatically. Each of these paths is also listed by `get_translation_defaults()`, so it shows at `/admin/translations` with its English default (the `emptyMessage` since v0.81.3). A value that is not a string, such as a JSON `null`, is neither translated nor listed.
 
 **Adding dashboard translations:**
 ```sql
@@ -6744,6 +7171,8 @@ VALUES
 | `user_fk_column` | `NAME` | FK column name pointing to `civic_os_users(id)` (required) |
 | `user_fk_constraint` | `NAME` | FK constraint name for PostgREST embedding hints. Defaults to `{table_name}_{user_fk_column}_fkey` if NULL (optional) |
 | `exempt_roles` | `NAME[]` | Roles exempt from `is_required` enforcement. When the current user holds any listed role, the VIEW returns `is_required=false`. Default `'{}'` (no exemptions). (v0.66.1+) |
+| `link_email_column` | `NAME` | The record's email column. Setting it links unlinked records to accounts by verified address; NULL (default) turns linking off. See [Linking Records by Verified Email](#linking-records-by-verified-email-v0950). (v0.95.0+) |
+| `link_first_name_column`, `link_last_name_column` | `NAME` | The person's first and last name columns, needed to create their account from the record. See [Inviting a Person from Their Record](#inviting-a-person-from-their-record-v0960). (v0.96.0+) |
 
 #### Exempting Roles from Profile Completion (v0.66.1+)
 
@@ -6788,6 +7217,7 @@ When `is_required = true` on any extension, the profile completion guard automat
 - Skips when already on `/profile` (prevents redirect loop)
 - Fails open on errors (doesn't lock users out)
 - Caches results for 60 seconds (avoids per-navigation API calls)
+- Waits for the sign-in refresh (`refresh_current_user()`) to return, at most 5 seconds, before it checks, so a record linked at sign-in counts (v0.95.0+)
 
 ### Self-Service Profile Page
 
@@ -6827,6 +7257,125 @@ WHERE table_name = 'my_extension_table';
 ```
 
 This is needed for PostgREST resource embedding disambiguation — when a table has multiple FKs to `civic_os_users` (e.g., `user_id` + `created_by`), the constraint name tells PostgREST which FK to follow.
+
+### Linking Records by Verified Email (v0.95.0+)
+
+Staff often record a person before that person has an account: a walk-in client, a volunteer. Name the record's email column in `link_email_column`, and core links the record to the account with the same verified address, so the person is not asked to fill in a second record when they sign up.
+
+```sql
+UPDATE metadata.user_profile_extensions
+SET link_email_column = 'email'
+WHERE table_name = 'clients';
+```
+
+Only an admin JWT or the deployment role may set it. Clearing it (or deleting the extension row) turns linking off and removes what it installed.
+
+**Requirements.** Setting the column raises `22023` with a hint unless:
+
+- the email column exists and is an `email_address` (or a domain over it). Its check refuses malformed, blank and space-padded addresses when a record is saved, so every address linking reads, and invitations mail, is well formed. The error's hint gives the `ALTER TABLE … TYPE email_address` to run, which fails on rows that would not pass the check: correct those first;
+- the user column is nullable (an unlinked record must be able to exist) and has a single-column `UNIQUE` constraint or index;
+- the table has a single-column primary key;
+- no two unlinked records already share an address (the error gives the count; merge or correct them first).
+
+Setting it installs two row triggers on the table (`zz_civic_os_record_link_check` before and `zz_civic_os_record_link` after insert or update of the email and user columns) and a partial unique index `<table>_record_link_email` on `lower(trim(email))` for unlinked rows. A table name over 42 characters is shortened to its first 33 characters plus an 8-character hash, so two long names that share a prefix still get separate indexes.
+
+**When records link.**
+
+| When | What links |
+|---|---|
+| A user signs in with a verified address | the one unlinked record in each linked table with that address, unless the user already has a record there |
+| A record is inserted, or its address changes | the record, to the one verified account with that address, if that account has no record in the table yet |
+
+Addresses compare case-insensitively and trimmed. A NULL or empty address never matches. A record that already names a user is never moved. Only addresses with `email_verified_at` set count, which depends on the realm's settings: see `docs/AUTHENTICATION.md` (Step 5d). Linking at sign-in never makes sign-in fail; an error becomes a `WARNING` in the database log.
+
+A link is an ordinary `UPDATE` of the user column, so the table's own triggers (status changes, notifications, audit) still fire.
+
+**Instant feedback.** Two cases are refused when the record is saved, with translated messages on the form (named check errors, `23514`, in `metadata.constraint_messages`):
+
+| Constraint | Message |
+|---|---|
+| `record_link_duplicate_email` | Another record that is not linked to an account already uses this email address. |
+| `record_link_account_has_record` | An account with this email address already has a record here. |
+
+Neither names the account or the other record. Households that share one address leave it off the dependants, or keep linking off.
+
+**Unique addresses.** Do not add your own `UNIQUE` constraint on the email column for linking: the index and the two checks above already refuse every duplicate that would make a link ambiguous. A plain `UNIQUE (email)` compares case and spaces, which linking ignores, and its violation (`23505`) shows the generic "Record must be unique" instead of the messages above. The one duplicate core allows is an unlinked record that reuses the address of a record linked to an account with a different address (for example through an invitation). An instance where one address must always mean one person can refuse that too with its own index, accepting the generic message:
+
+```sql
+CREATE UNIQUE INDEX clients_email_unique ON public.clients (lower(btrim(email::text)));
+```
+
+**What staff and admins see.** Staff who save a record see the user column fill in when it links. Admins get a **Linked records** section in User Management with open problems (a user signed in who already has their own record, or two accounts share one address) and recent link history, and **Unlink** and **Move** buttons on each linked extension of another user's profile page (`/profile/:id`):
+
+| RPC | Purpose |
+|---|---|
+| `unlink_profile_record(p_table, p_record_id)` | Clears the user column and stops matching from relinking that pair |
+| `move_profile_record(p_table, p_record_id, p_user_id)` | Links the record to another account that has no record in the table |
+| `dismiss_record_link_problem(p_id)` | Closes a problem dealt with by hand |
+
+All three are admin only (`42501`). A refusal raises `22023` with a `record_link_*` hint (`table_not_linked`, `not_linked`, `no_account`, `account_taken`, `no_record`, `problem_closed`) that the app translates. Every change of a linked user column, including manual edits on the Edit page, leaves a row in `public.record_link_history`; that view and `public.record_link_problems` return rows only to admins.
+
+**Limits.** Linking trusts the identity provider's verification: a shared or recycled inbox links whoever holds it. For records too sensitive to link on an address alone, leave linking off. See `docs/notes/RECORD_LINKING_DESIGN.md` for the design and its risks.
+
+### Inviting a Person from Their Record (v0.96.0+)
+
+Staff who may edit a linked record can bring the person on it into the system, without user management rights. There are two paths. Pick one per action:
+
+- **Invite.** Core emails the person a single-use link. They sign in or register, and the record links to whichever account accepts it. Use this when the realm allows self-registration.
+- **Create the account.** Core creates the user with no roles beyond `user`, links the record as soon as the account exists, and Keycloak sends its set-password email. Use this when self-registration is off, or the person can't register on their own.
+
+The table must have `link_email_column` set (above). The create path also needs the person's name, read from two optional columns on the extension:
+
+```sql
+UPDATE metadata.user_profile_extensions
+SET link_first_name_column = 'first_name',
+    link_last_name_column = 'last_name'
+WHERE table_name = 'clients';
+```
+
+Both name text columns. Only an admin JWT or the deployment role may set them (`42501`), and a missing or non-text column raises `22023`.
+
+**Calling them.** `invite_record_person(p_table, p_record_id)` and `provision_record_person(p_table, p_record_id)` are `SECURITY INVOKER`. They read the record as the caller, so RLS decides which records a caller reaches, and they require `update` permission on the table (or admin). Permission comes from the record's own entity: a role that can edit clients can invite clients. Call them from an entity action RPC (as client-intake does in `34_client_invitations.sql`) or from a trigger:
+
+```sql
+CREATE FUNCTION public.invite_client(p_entity_id BIGINT) RETURNS JSONB
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, metadata, pg_catalog AS $$
+DECLARE v JSONB := public.invite_record_person('clients', p_entity_id::TEXT);
+BEGIN
+  RETURN jsonb_build_object('success', (v->>'success')::BOOLEAN, 'message', v->>'message', 'refresh', true);
+END $$;
+```
+
+Only a missing permission (`42501`: no `update` on the table, or a row policy that keeps the caller from editing this record), a record the caller can't see (`P0002`) and a table without `link_email_column` (`22023`) raise. Every other outcome returns `{success, status, message}`, with `message` translated into the caller's language, so an action shows it as is:
+
+| `status` | Path | `success` | Meaning |
+|---|---|---|---|
+| `sent` / `resent` | invite | true | Invitation emailed. Inviting again sends a fresh link and voids the old one. |
+| `linked` | both | true | A verified account with this address had no record here, so the record linked now. No invitation was sent and no account created; the account gets the profile updated email (below). |
+| `requested` | create | true | The account is being created; the record links when it is ready. |
+| `already_linked` | both | false | The record already names a user. |
+| `no_email` | both | false | The record has no address. |
+| `no_name` | create | false | The name columns aren't set, or are empty on this record. |
+| `account_exists` | create | false | An account with this address exists but isn't verified: invite instead. |
+| `account_has_record` | both | false | The verified account with this address already has a record here. |
+| `ambiguous_account` | both | false | Two accounts share the address. |
+| `provision_pending` | create | false | An account for this record is already being created. |
+
+**Accepting.** The email (template `record_invitation`) links to `/invite/<token>`. A signed-out visitor sees one Continue button to the sign-in page, which offers the instance's social providers, password sign-in and registration; once signed in, the page calls `accept_record_invitation(p_token)`, which links the record to the signed-in user. It doesn't compare addresses: holding the link proves the inbox, so a person who registers with another address still gets the record. The email names the invited address and recommends signing in with an account that uses it, since people often have several, but says another account they already use works too. The link works once; opening it again shows the same result to the same user and "already used" to anyone else. Links last `record_invite_ttl_days` days (instance config, default 14). The invitation is canceled when the record's address changes, when the record links another way, or when it is deleted.
+
+**Invitation state.** `public.record_invitations` lists each record's invitation (status `sent`, `resent`, `accepted`, `expired`, `failed` or `canceled`, times, send count, inviter) to admins, to the inviter, and to roles with `update` on the table that can read the record. It never shows the token. When the email can't be delivered (no template, a rendering error, a permanent SMTP refusal, or the last retry failing), the worker marks the invitation `failed` with the error. Show it with a related list or a status column on the instance's own view.
+
+**Profile updated email.** When staff link a record to an account, core emails that account "Your <app> profile has been updated" (template `record_linked`, email only). It names the record's address, since the account's notification address can differ, and links to `/profile`. Staff link a record when a record write links it (an insert, or a change of its address, matching a verified account; see [Linking Records by Verified Email](#linking-records-by-verified-email-v0950)) or when an invite or create returns `linked`. Nothing is sent when the person links it themselves (signing in, accepting an invitation), when the record links as their account is created (Keycloak's set-password email covers that), or when a write sets the user column directly. Edit the template's wording on the instance; core never overwrites it. An instance without the template sends nothing and still links.
+
+**Bulk imports.** Core never invites by itself. A trigger that invites on insert should skip Excel imports, which it can detect with `metadata.is_bulk_import()` (true when the request carries `X-Civic-OS-Import: 1`, which the List page import sends):
+
+```sql
+IF NOT metadata.is_bulk_import() AND NEW.email IS NOT NULL THEN
+  PERFORM public.invite_record_person(TG_TABLE_NAME, NEW.id::TEXT);
+END IF;
+```
+
+**Security notes.** The token is 32 random bytes and the database stores only its SHA-256. The send job's arguments hold the token until River prunes the finished job (24 hours by default). River's job table is in the `metadata` schema, which the API does not expose, so only database sessions read it: don't grant read-only reporting roles `metadata.river_job` on instances where invitations protect sensitive records. Accepting needs a signed-in user, and a user who already has a record in the table can't accept a second one.
 
 ### v0.65.2 Upgrade Notes
 
@@ -6873,7 +7422,7 @@ Civic OS provides production-ready Docker containers for all components:
 - **Frontend** (Angular app): `ghcr.io/civic-os/frontend:latest`
 - **PostgREST** API: `ghcr.io/civic-os/postgrest:latest`
 - **Migrations** (Sqitch): `ghcr.io/civic-os/migrations:latest`
-- **Consolidated Worker** (Go + River): `ghcr.io/civic-os/consolidated-worker:latest` - Handles S3 presigning, thumbnail generation, and notifications in a single service
+- **Consolidated Worker** (Go + River): `ghcr.io/civic-os/consolidated-worker:latest` - Handles thumbnail generation, file reconcile and notifications in a single service, and publishes the S3 settings the database signs file URLs with (v0.88.0)
 
 > **Note:** For production deployments, pin to specific versions (e.g., `v0.14.0`) to ensure reproducible builds. Check [GitHub Releases](https://github.com/civic-os/civic-os-frontend/releases) for available versions.
 
@@ -6913,7 +7462,6 @@ See `docs/deployment/PRODUCTION.md` for complete deployment guide including:
   - Low memory (512Mi): 2-3 workers
   - Medium (1Gi): 5-7 workers (default: 5)
   - High (2Gi): 10-12 workers
-- **S3 Signer**: Lightweight service, default settings typically sufficient
 - **River Job Queue**: Monitor `metadata.river_job` table for stuck jobs, configure retries
 
 ---
@@ -6948,7 +7496,6 @@ archive_command = 'cp %p /backup/wal/%f'
 - PostgREST: Request rate, error rate, response time
 - Frontend: Page load time, API call latency
 - File Storage Microservices (v0.10.0+):
-  - S3 Signer: Job queue depth, presigned URL generation time
   - Thumbnail Worker: Processing time per file, memory usage, failed jobs
   - River Queue: Monitor `metadata.river_job` for stuck jobs (state = 'running' for >10 min)
 
@@ -7300,6 +7847,8 @@ GRANT web_anon TO civic_os_mcp_readonly;
 GRANT USAGE ON SCHEMA public TO civic_os_mcp_readonly;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO civic_os_mcp_readonly;
 ```
+
+`SELECT` grants alone do not make a login role read-only: PostgreSQL grants `TEMPORARY` on every database to `PUBLIC`, and creating temporary objects is enough to exploit CVE-2026-6460. Since v0.91.0 the migrations revoke it on the Civic OS database. Revoke it on the cluster's other databases too, as a superuser (`REVOKE TEMPORARY ON DATABASE postgres, template_postgis FROM PUBLIC;`, naming the databases the v0.91.0 deploy notice lists), and never grant `TEMPORARY` to this role. See `docs/notes/CVE_2026_6460_RESPONSE.md`.
 
 For full CRUD access, use the same `authenticated` role as the web frontend by authenticating through Keycloak.
 

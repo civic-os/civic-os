@@ -1,0 +1,42 @@
+<div class="prose max-w-xl mx-auto p-4">
+  <h1>{{ 'invite.title' | translate }}</h1>
+
+  <div class="not-prose" aria-live="polite">
+    @switch (state()) {
+      @case ('signed_out') {
+        <p class="mb-4">{{ 'invite.intro' | translate }}</p>
+        <button type="button" class="btn btn-primary" (click)="signIn()">{{ 'invite.continue' | translate }}</button>
+      }
+      @case ('working') {
+        <p class="flex items-center gap-2">
+          <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+          {{ 'invite.working' | translate }}
+        </p>
+      }
+      @case ('accepted') {
+        <div role="status" class="alert alert-success mb-4">
+          <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+          <span>{{ 'invite.accepted' | translate }}</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a class="btn btn-primary" routerLink="/profile">{{ 'invite.go_profile' | translate }}</a>
+          <a class="btn btn-ghost" routerLink="/">{{ 'invite.go_home' | translate }}</a>
+        </div>
+      }
+      @case ('error') {
+        <div role="alert" class="alert alert-error mb-4">
+          <span class="material-symbols-outlined" aria-hidden="true">error</span>
+          <span>{{ 'invite.error' | translate }}</span>
+        </div>
+        <button type="button" class="btn btn-primary" (click)="retry()">{{ 'invite.retry' | translate }}</button>
+      }
+      @default {
+        <div role="alert" class="alert alert-warning mb-4">
+          <span class="material-symbols-outlined" aria-hidden="true">info</span>
+          <span>{{ 'invite.' + state() | translate }}</span>
+        </div>
+        <a class="btn btn-ghost" routerLink="/">{{ 'invite.go_home' | translate }}</a>
+      }
+    }
+  </div>
+</div>

@@ -6,7 +6,7 @@
     "description": null,
     "display_name": "Resident",
     "entity_type": "borrower_type",
-    "id": 3,
+    "id": 6,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -17,7 +17,7 @@
     "description": null,
     "display_name": "Non-Resident",
     "entity_type": "borrower_type",
-    "id": 4,
+    "id": 7,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -28,7 +28,7 @@
     "description": null,
     "display_name": "Volunteer Group",
     "entity_type": "borrower_type",
-    "id": 5,
+    "id": 8,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -39,7 +39,7 @@
     "description": null,
     "display_name": "Yes",
     "entity_type": "building_use_charges_fee",
-    "id": 27,
+    "id": 30,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -50,7 +50,7 @@
     "description": null,
     "display_name": "No",
     "entity_type": "building_use_charges_fee",
-    "id": 28,
+    "id": 31,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -61,7 +61,7 @@
     "description": null,
     "display_name": "Unknown",
     "entity_type": "building_use_charges_fee",
-    "id": 29,
+    "id": 32,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -72,7 +72,7 @@
     "description": null,
     "display_name": "Internal",
     "entity_type": "building_use_event_scope",
-    "id": 24,
+    "id": 27,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -83,7 +83,7 @@
     "description": null,
     "display_name": "External",
     "entity_type": "building_use_event_scope",
-    "id": 25,
+    "id": 28,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -94,7 +94,7 @@
     "description": null,
     "display_name": "Other",
     "entity_type": "building_use_event_scope",
-    "id": 26,
+    "id": 29,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -105,7 +105,7 @@
     "description": null,
     "display_name": "Nonprofit",
     "entity_type": "building_use_group_type",
-    "id": 19,
+    "id": 22,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -116,7 +116,7 @@
     "description": null,
     "display_name": "Neighborhood Group",
     "entity_type": "building_use_group_type",
-    "id": 20,
+    "id": 23,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -127,7 +127,7 @@
     "description": null,
     "display_name": "Business",
     "entity_type": "building_use_group_type",
-    "id": 21,
+    "id": 24,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -138,7 +138,7 @@
     "description": null,
     "display_name": "Informal Group",
     "entity_type": "building_use_group_type",
-    "id": 22,
+    "id": 25,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -149,8 +149,41 @@
     "description": null,
     "display_name": "Private Event",
     "entity_type": "building_use_group_type",
-    "id": 23,
+    "id": 26,
     "sort_order": 5,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "deleted",
+    "color": "#6B7280",
+    "created_at": "__MASKED__",
+    "description": "Deleted by its owner or an administrator. Its contents were removed right away.",
+    "display_name": "Deleted",
+    "entity_type": "file_deleted_reason",
+    "id": 1,
+    "sort_order": 1,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "unreferenced",
+    "color": "#9CA3AF",
+    "created_at": "__MASKED__",
+    "description": "Replaced or removed from its record, or its record was deleted. Its contents are removed after a grace period, and the file is restored if a record uses it again before then.",
+    "display_name": "No longer used",
+    "entity_type": "file_deleted_reason",
+    "id": 2,
+    "sort_order": 2,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "retention",
+    "color": "#7C3AED",
+    "created_at": "__MASKED__",
+    "description": "Removed under a records retention policy. Its contents are removed after a grace period.",
+    "display_name": "Retention period ended",
+    "entity_type": "file_deleted_reason",
+    "id": 3,
+    "sort_order": 3,
     "updated_at": "__MASKED__"
   },
   {
@@ -160,7 +193,7 @@
     "description": null,
     "display_name": "Tool Shed",
     "entity_type": "inventory_module",
-    "id": 1,
+    "id": 4,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -171,7 +204,7 @@
     "description": null,
     "display_name": "Event Kit",
     "entity_type": "inventory_module",
-    "id": 2,
+    "id": 5,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -182,7 +215,7 @@
     "description": null,
     "display_name": "LMI Qualified",
     "entity_type": "lmi_status",
-    "id": 17,
+    "id": 20,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -193,7 +226,7 @@
     "description": null,
     "display_name": "Not LMI",
     "entity_type": "lmi_status",
-    "id": 18,
+    "id": 21,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -204,7 +237,7 @@
     "description": null,
     "display_name": "Block Party",
     "entity_type": "mek_event_type",
-    "id": 30,
+    "id": 33,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -215,7 +248,7 @@
     "description": null,
     "display_name": "Community Fair",
     "entity_type": "mek_event_type",
-    "id": 31,
+    "id": 34,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -226,7 +259,7 @@
     "description": null,
     "display_name": "Fundraiser",
     "entity_type": "mek_event_type",
-    "id": 32,
+    "id": 35,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -237,7 +270,7 @@
     "description": null,
     "display_name": "Birthday Party",
     "entity_type": "mek_event_type",
-    "id": 33,
+    "id": 36,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -248,7 +281,7 @@
     "description": null,
     "display_name": "Memorial",
     "entity_type": "mek_event_type",
-    "id": 34,
+    "id": 37,
     "sort_order": 5,
     "updated_at": "__MASKED__"
   },
@@ -259,7 +292,7 @@
     "description": null,
     "display_name": "Other",
     "entity_type": "mek_event_type",
-    "id": 35,
+    "id": 38,
     "sort_order": 6,
     "updated_at": "__MASKED__"
   },
@@ -270,7 +303,7 @@
     "description": null,
     "display_name": "Good",
     "entity_type": "parcel_eligibility",
-    "id": 10,
+    "id": 13,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -281,7 +314,7 @@
     "description": null,
     "display_name": "Few Issues",
     "entity_type": "parcel_eligibility",
-    "id": 11,
+    "id": 14,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -292,7 +325,7 @@
     "description": null,
     "display_name": "Ineligible",
     "entity_type": "parcel_eligibility",
-    "id": 12,
+    "id": 15,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -303,7 +336,7 @@
     "description": null,
     "display_name": "Land Bank",
     "entity_type": "parcel_land_bank",
-    "id": 36,
+    "id": 39,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -314,7 +347,7 @@
     "description": null,
     "display_name": "Private",
     "entity_type": "parcel_land_bank",
-    "id": 37,
+    "id": 40,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -325,7 +358,7 @@
     "description": null,
     "display_name": "Residential",
     "entity_type": "parcel_property_class",
-    "id": 13,
+    "id": 16,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -336,7 +369,7 @@
     "description": null,
     "display_name": "Commercial",
     "entity_type": "parcel_property_class",
-    "id": 14,
+    "id": 17,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -347,7 +380,7 @@
     "description": null,
     "display_name": "Industrial",
     "entity_type": "parcel_property_class",
-    "id": 15,
+    "id": 18,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -358,7 +391,7 @@
     "description": null,
     "display_name": "Agricultural",
     "entity_type": "parcel_property_class",
-    "id": 16,
+    "id": 19,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -369,7 +402,7 @@
     "description": null,
     "display_name": "Zero-Turn Mower",
     "entity_type": "training_type",
-    "id": 6,
+    "id": 9,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -380,7 +413,7 @@
     "description": null,
     "display_name": "Brush Hog",
     "entity_type": "training_type",
-    "id": 7,
+    "id": 10,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -391,7 +424,7 @@
     "description": null,
     "display_name": "Tiller",
     "entity_type": "training_type",
-    "id": 8,
+    "id": 11,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -402,7 +435,7 @@
     "description": null,
     "display_name": "General Safety",
     "entity_type": "training_type",
-    "id": 9,
+    "id": 12,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   }

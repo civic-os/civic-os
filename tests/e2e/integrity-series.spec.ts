@@ -21,7 +21,7 @@
  * What a split does (split_series_from_date, v0.76.9, and its helper
  * metadata.apply_split_to_future_instances), derived from its SQL:
  *   - the original version gets effective_until = split date - 1 day and its RRULE has COUNT
- *     (and any UNTIL) replaced by UNTIL=<split date - 1 day>T235959Z (modify_rrule_until);
+ *     (and any UNTIL) replaced by UNTIL=<split date - 1 day>T235959 (modify_rrule_until);
  *   - a new version (version_number + 1) starts on the split date with the page's dtstart and
  *     duration, the original timezone and the original RRULE with COUNT reduced by the
  *     occurrences before the split date (COUNT is a total for the whole series);
@@ -40,7 +40,7 @@
  * The Detail page's "This and future occurrences" delete (cases E and F) sends
  * end_series_from_date (v0.78.1), which hard-deletes the series' records from the clicked
  * occurrence's stored occurrence_date on, every later version included, and ends the
- * version's rule the day before (effective_until and UNTIL=<date - 1 day>T235959Z, as a split
+ * version's rule the day before (effective_until and UNTIL=<date - 1 day>T235959, as a split
  * does). The cases check the remaining rows, that the deleted records are gone, the version
  * row, and that a fresh worker expansion creates nothing past the new UNTIL.
  *
@@ -56,6 +56,14 @@
  * p_expand_now), exactly as flow 05 of the equivalence flows does: it runs under testadmin's
  * real JWT, so created_by and the owner-or-admin check behave as in the app, and the
  * consolidated worker expands them (polled with psql).
+ *
+ * Series templates (cases G, H and I, v0.92.1, #216, #217): the create-series wizard and the
+ * series page's template tab must store each template value in its API shape (a timestamptz as
+ * the UTC instant the browser's zone gives the typed time), leave a blank wizard field out so the
+ * column default applies, send a chosen Status, and refuse a checked required field left blank.
+ * G and H drive the wizard and read the stored template and the created records; I edits a
+ * series created through PostgREST. Each deletes its leftovers from an earlier run first. H runs
+ * from Kolkata, whose browser reports the legacy zone name Asia/Calcutta (#220).
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -391,6 +399,234 @@ async function runDeleteFollowing(page: Page, c: DeleteCase) {
 }
 
 // ---------------------------------------------------------------------------
+// Series templates: the create-series wizard and the series page's template editor (#216, #217)
+// ---------------------------------------------------------------------------
+
+/** testadmin's user id, which the worker's insert resolves `DEFAULT current_user_id()` to. */
+async function testadminId(): Promise<string> {
+  const api = await Api.forRole('testadmin');
+  const [me] = await api.get<Array<{ id: string }>>('civic_os_users?select=id&email=eq.testadmin%40example.com');
+  return me.id;
+}
+
+/** The Approved status id, as the Status select's option value (a string). */
+const approvedId = () =>
+  sqlOne(`SELECT id FROM metadata.statuses WHERE entity_type = 'reservation_request' AND status_key = 'approved'`);
+
+/**
+ * Deletes the groups an earlier run left under `name` (the runner does not reset a kept stack),
+ * with the reservations their Approved records booked: deleting a request leaves its booking,
+ * and deleting the booking first would make the sync trigger book it again.
+ */
+function deleteGroupsNamed(name: string) {
+  const booked = sqlRows(
+    `SELECT r.reservation_id FROM public.reservation_requests r
+       JOIN metadata.time_slot_instances i ON i.entity_id = r.id
+       JOIN metadata.time_slot_series s ON s.id = i.series_id
+       JOIN metadata.time_slot_series_groups g ON g.id = s.group_id
+      WHERE g.display_name = '${name}' AND r.reservation_id IS NOT NULL`,
+  ).map((r) => r[0]);
+  sqlRows(`SELECT delete_series_group(id) FROM metadata.time_slot_series_groups WHERE display_name = '${name}'`);
+  if (booked.length) sqlRows(`DELETE FROM public.reservations WHERE id = ANY('{${booked.join(',')}}'::bigint[])`);
+}
+
+const groupIdByName = (name: string) => sqlOneOrNone(`SELECT id FROM metadata.time_slot_series_groups WHERE display_name = '${name}'`);
+const storedTemplate = (groupId: string | number) =>
+  sqlOne(`SELECT entity_template::text FROM metadata.time_slot_series WHERE group_id = ${groupId} AND version_number = 1`);
+
+/**
+ * Every occurrence of the group with the template-filled columns, one string per row:
+ * `<occurrence_date> <slot start UTC> requested_by=<id> status=<status_key> reviewed_at=<UTC> reservation=<t|f>`.
+ */
+function templateRows(groupId: string | number): string[] {
+  return sqlRows(
+    `SELECT i.occurrence_date::text, to_char(lower(r.time_slot) AT TIME ZONE 'UTC', ${UTC_ISO}),
+            'requested_by=' || r.requested_by, 'status=' || st.status_key,
+            'reviewed_at=' || coalesce(to_char(r.reviewed_at AT TIME ZONE 'UTC', ${UTC_ISO}), 'NULL'),
+            'reservation=' || CASE WHEN r.reservation_id IS NULL THEN 'f' ELSE 't' END
+       FROM metadata.time_slot_instances i
+       JOIN metadata.time_slot_series s ON s.id = i.series_id
+       JOIN public.reservation_requests r ON r.id = i.entity_id
+       JOIN metadata.statuses st ON st.id = r.status_id
+      WHERE s.group_id = ${groupId}
+      ORDER BY i.occurrence_date`,
+  ).map((r) => r.join(' '));
+}
+
+interface WizardCase {
+  name: string;
+  /** Also the group name and the template's purpose. */
+  purpose: string;
+  facility: string;
+  /** Typed into Review Date (a timestamptz field, so DateTimeLocal), in the browser's zone. */
+  reviewDate: string;
+  /** A Status label to choose; omitted, Status and Requested By are left blank. */
+  status?: string;
+  /** The template the create call sends, derived by hand. */
+  template: (adminId: string) => Record<string, unknown>;
+  /** Occurrences after the worker's expansion, as templateRows() renders them. */
+  rows: (adminId: string) => string[];
+}
+
+/**
+ * Creates a series through the wizard on /admin/recurring-schedules: weekly from Tuesday
+ * 2027-03-16, 18:00 to 20:00 in the browser's zone (the wizard stores the browser's zone),
+ * three dates. Captures the conflict check's and the create call's bodies, then checks the
+ * stored template and the worker's occurrences.
+ */
+async function runWizard(page: Page, c: WizardCase) {
+  deleteGroupsNamed(c.purpose);
+  const adminId = await testadminId();
+  await page.goto('/admin/recurring-schedules');
+  await page.getByRole('button', { name: /Create Series/ }).first().click();
+  const modal = page.locator('app-create-series-wizard .cos-modal-box').first();
+  await expect(modal).toBeVisible();
+  const next = modal.getByRole('button', { name: /^Next/ });
+
+  // Step 1
+  await modal.locator('select[formcontrolname="entity_table"]').selectOption('reservation_requests');
+  await modal.locator('input[formcontrolname="display_name"]').fill(c.purpose);
+  await next.click();
+
+  // Step 2: the template. Requested By and Status are NOT NULL with defaults: left blank,
+  // occurrences get the defaults; a chosen Status is sent.
+  const facility = modal.locator('select#resource_id');
+  await expect(facility.locator('option', { hasText: c.facility })).toBeAttached();
+  await facility.selectOption({ label: c.facility });
+  await modal.locator('#purpose').fill(c.purpose);
+  await modal.locator('#attendee_count').fill('12');
+  await modal.locator('input#reviewed_at').fill(c.reviewDate);
+  if (c.status) {
+    const status = modal.locator('select#status_id');
+    await expect(status.locator('option', { hasText: c.status })).toBeAttached();
+    await status.selectOption({ label: c.status });
+  }
+  await expect(next, `${c.name}: step 2 is valid with ${c.status ? 'Requested By' : 'Requested By and Status'} blank`).toBeEnabled();
+  await next.click();
+
+  // Step 3: the schedule.
+  const sched = modal.locator('app-recurring-schedule-form');
+  await sched.locator('input[type="datetime-local"]').nth(0).fill('2027-03-16T18:00');
+  await sched.locator('input[type="datetime-local"]').nth(1).fill('2027-03-16T20:00');
+  await sched.locator('app-recurrence-rule-editor select').first().selectOption('WEEKLY');
+  await sched.locator('input[name="endType"][value="count"]').check();
+  await sched.locator('input[type="number"]').last().fill('3');
+
+  // Step 4: the conflict check runs on entering it, with the template createSeries() sends.
+  const conflictCall = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/rpc/check_reservation_request_conflicts'));
+  await next.click();
+  const conflictTemplate = (await conflictCall).postDataJSON().p_template;
+
+  const createCall = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/rpc/create_recurring_series'));
+  await modal.getByRole('button', { name: /Create Series/ }).click();
+  const body = (await createCall).postDataJSON();
+
+  expect(body.p_entity_template, `${c.name}: the template the create call sends`).toEqual(c.template(adminId));
+  expect(conflictTemplate, `${c.name}: the conflict check gets the same template`).toEqual(body.p_entity_template);
+
+  await expect
+    .poll(() => groupIdByName(c.purpose), { message: `${c.name}: the group exists`, timeout: 30_000 })
+    .not.toBe('NONE');
+  const groupId = groupIdByName(c.purpose);
+  expect(JSON.parse(storedTemplate(groupId)), `${c.name}: the stored template is the one sent`).toEqual(body.p_entity_template);
+  await expect
+    .poll(() => templateRows(groupId), { message: `${c.name}: the worker's occurrences`, timeout: 60_000 })
+    .toEqual(c.rows(adminId));
+}
+
+/**
+ * Case I: a series created through the API, as flow 05 does, with a timestamptz template value,
+ * then edited on the series page.
+ */
+async function runTemplateEditor(page: Page) {
+  const purpose = 'Integrity Series I';
+  deleteGroupsNamed(purpose);
+  const adminId = await testadminId();
+  const api = await Api.forRole('testadmin');
+  const created = await api.rpc<{ group_id: number }>('create_recurring_series', {
+    p_group_name: purpose,
+    p_group_description: 'Created by the data-integrity suite',
+    p_group_color: '#7C3AED',
+    p_entity_table: 'reservation_requests',
+    p_entity_template: { resource_id: 3, purpose, requested_by: adminId, attendee_count: 9, reviewed_at: '2027-03-16T23:00:00.000Z' },
+    p_rrule: 'FREQ=WEEKLY;BYDAY=TU;COUNT=3',
+    p_dtstart: '2027-03-16T18:00:00',
+    p_duration: 'PT2H',
+    p_timezone: NY,
+    p_time_slot_property: 'time_slot',
+    p_expand_now: true,
+    p_skip_conflicts: true,
+    p_expand_horizon_days: 3650,
+  });
+  const groupId = created.group_id;
+  // 18:00 EDT (UTC-4; DST began 2027-03-14) is 22:00Z. Status is the column default, Pending.
+  const rowsAt = (reviewedAt: string) =>
+    ['2027-03-16 2027-03-16T22:00:00Z', '2027-03-23 2027-03-23T22:00:00Z', '2027-03-30 2027-03-30T22:00:00Z'].map(
+      (d) => `${d} requested_by=${adminId} status=pending reviewed_at=${reviewedAt} reservation=f`,
+    );
+  await expect
+    .poll(() => templateRows(groupId), { message: 'I: initial expansion', timeout: 60_000 })
+    .toEqual(rowsAt('2027-03-16T23:00:00Z'));
+  const templateBefore = storedTemplate(groupId);
+
+  const openEditor = async () => {
+    await page.goto(`/admin/recurring-schedules/${groupId}`);
+    const card = page.locator('div.bg-base-200', { has: page.getByRole('heading', { name: 'Template' }) });
+    await card.getByRole('button', { name: 'Edit' }).click();
+    const reviewed = page.locator('[data-template-row="reviewed_at"] input#reviewed_at');
+    await expect(reviewed).toBeVisible();
+    return reviewed;
+  };
+  const saveCall = () => page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/rpc/update_series_template'));
+  const save = page.getByRole('button', { name: 'Save Changes' });
+
+  // The stored instant shows as New York wall clock: 23:00Z is 19:00 EDT.
+  let reviewed = await openEditor();
+  await expect(reviewed, 'I: Review Date shows the stored instant in the browser zone').toHaveValue('2027-03-16T19:00');
+
+  // Saved unchanged, it goes back as the same instant and changes nothing.
+  let call = saveCall();
+  await save.click();
+  expect((await call).postDataJSON().p_new_template.reviewed_at, 'I: unchanged save sends the same instant').toBe('2027-03-16T23:00:00.000Z');
+  await expect(save).toBeHidden();
+  expect(
+    sqlOne(`SELECT entity_template = '${templateBefore}'::jsonb FROM metadata.time_slot_series WHERE group_id = ${groupId}`),
+    'I: the stored template is unchanged',
+  ).toBe('t');
+  expect(templateRows(groupId), 'I: the occurrences are unchanged').toEqual(rowsAt('2027-03-16T23:00:00Z'));
+
+  // A checked required field left blank blocks Save: nothing is sent.
+  reviewed = await openEditor();
+  const purposeInput = page.locator('[data-template-row="purpose"] #purpose');
+  await purposeInput.fill('');
+  const rpcs: string[] = [];
+  const onRequest = (r: { method(): string; url(): string }) => {
+    if (r.method() === 'POST' && r.url().includes('/rpc/')) rpcs.push(r.url());
+  };
+  page.on('request', onRequest);
+  await save.click();
+  await expect(purposeInput, 'I: the blank required field shows its error').toHaveAttribute('aria-invalid', 'true');
+  await page.waitForTimeout(1_500);
+  page.off('request', onRequest);
+  expect(rpcs, 'I: Save sends nothing while a checked field is invalid').toEqual([]);
+  await expect(save, 'I: the editor stays open').toBeVisible();
+
+  // Restored, and Review Date moved to 20:00 EDT: 00:00Z the next day, in the template and in
+  // every non-exception occurrence; Status stays Pending.
+  await purposeInput.fill(purpose);
+  await reviewed.fill('2027-03-16T20:00');
+  call = saveCall();
+  await save.click();
+  expect((await call).postDataJSON().p_new_template.reviewed_at, 'I: the edited instant is sent in UTC').toBe('2027-03-17T00:00:00.000Z');
+  await expect
+    .poll(() => JSON.parse(storedTemplate(groupId)).reviewed_at, { message: 'I: the stored template holds the new instant', timeout: 30_000 })
+    .toBe('2027-03-17T00:00:00.000Z');
+  await expect
+    .poll(() => templateRows(groupId), { message: 'I: the occurrences hold the new instant', timeout: 30_000 })
+    .toEqual(rowsAt('2027-03-17T00:00:00Z'));
+}
+
+// ---------------------------------------------------------------------------
 // Cases
 // ---------------------------------------------------------------------------
 
@@ -429,7 +665,7 @@ test.describe('America/New_York browser', () => {
       shownBefore: { start: '2026-11-04T18:00', end: '2026-11-04T20:00' },
       typed: { attendees: '14' },
       versions: [
-        '2026-10-21 until=2026-11-03 FREQ=WEEKLY;BYDAY=WE;UNTIL=20261103T235959Z dtstart=2026-10-21 18:00:00 duration=02:00:00 tz=America/New_York active',
+        '2026-10-21 until=2026-11-03 FREQ=WEEKLY;BYDAY=WE;UNTIL=20261103T235959 dtstart=2026-10-21 18:00:00 duration=02:00:00 tz=America/New_York active',
         '2026-11-04 until=NULL FREQ=WEEKLY;BYDAY=WE;COUNT=2 dtstart=2026-11-04 18:00:00 duration=02:00:00 tz=America/New_York active',
       ],
       newDtstart: '2026-11-04 18:00:00',
@@ -473,7 +709,7 @@ test.describe('America/New_York browser', () => {
       shownBefore: { start: '2026-11-08T23:30', end: '2026-11-09T00:30' },
       typed: { start: '2026-11-09T00:30', end: '2026-11-09T01:30' },
       versions: [
-        '2026-11-02 until=2026-11-08 FREQ=WEEKLY;BYDAY=MO;UNTIL=20261108T235959Z dtstart=2026-11-02 10:00:00 duration=01:00:00 tz=Asia/Kolkata active',
+        '2026-11-02 until=2026-11-08 FREQ=WEEKLY;BYDAY=MO;UNTIL=20261108T235959 dtstart=2026-11-02 10:00:00 duration=01:00:00 tz=Asia/Kolkata active',
         '2026-11-09 until=NULL FREQ=WEEKLY;BYDAY=MO;COUNT=2 dtstart=2026-11-09 11:00:00 duration=01:00:00 tz=Asia/Kolkata active',
       ],
       newDtstart: '2026-11-09 11:00:00',
@@ -521,7 +757,7 @@ test.describe('America/New_York browser', () => {
       shownBefore: { start: '2026-11-01T09:00', end: '2026-11-01T11:00' },
       typed: { start: '2026-11-01T01:30', end: '2026-11-01T02:30' },
       versions: [
-        '2026-10-25 until=2026-10-31 FREQ=WEEKLY;BYDAY=SU;UNTIL=20261031T235959Z dtstart=2026-10-25 09:00:00 duration=02:00:00 tz=America/New_York active',
+        '2026-10-25 until=2026-10-31 FREQ=WEEKLY;BYDAY=SU;UNTIL=20261031T235959 dtstart=2026-10-25 09:00:00 duration=02:00:00 tz=America/New_York active',
         '2026-11-01 until=NULL FREQ=WEEKLY;BYDAY=SU;COUNT=2 dtstart=2026-11-01 01:30:00 duration=02:00:00 tz=America/New_York active',
       ],
       newDtstart: '2026-11-01 01:30:00',
@@ -539,7 +775,7 @@ test.describe('America/New_York browser', () => {
     // 19:30 = 00:30Z on the next UTC day, ends 01:30Z.
     // Delete from Jan 19 with "This and future occurrences": end_series_from_date deletes the
     // Jan 19 and Jan 26 records and instances; Jan 5 and Jan 12 stay as they were. The version
-    // ends the day before: effective_until = Jan 18, COUNT replaced by UNTIL=20270118T235959Z.
+    // ends the day before: effective_until = Jan 18, COUNT replaced by UNTIL=20270118T235959.
     // WRONG (v0.78.0): only Jan 19 is canceled, Jan 26 stays and the rule keeps COUNT=4.
     await runDeleteFollowing(page, {
       name: 'E (New York)',
@@ -561,7 +797,7 @@ test.describe('America/New_York browser', () => {
         '2027-01-12 v1 2027-01-13T00:30:00Z 2027-01-13T01:30:00Z attendees=9 exception=f',
       ],
       version1:
-        '2027-01-05 until=2027-01-18 FREQ=WEEKLY;BYDAY=TU;UNTIL=20270118T235959Z dtstart=2027-01-05 19:30:00 duration=01:00:00 tz=America/New_York active',
+        '2027-01-05 until=2027-01-18 FREQ=WEEKLY;BYDAY=TU;UNTIL=20270118T235959 dtstart=2027-01-05 19:30:00 duration=01:00:00 tz=America/New_York active',
     });
   });
 
@@ -601,8 +837,31 @@ test.describe('America/New_York browser', () => {
       versionsBefore: ['2027-02-03 v1', '2027-02-10 v1', '2027-02-17 v1', '2027-02-24 v2', '2027-03-03 v2'],
       finalRows: ['2027-02-03 v1 2027-02-03T23:00:00Z 2027-02-04T00:00:00Z attendees=9 exception=f'],
       version1:
-        '2027-02-03 until=2027-02-09 FREQ=WEEKLY;BYDAY=WE;UNTIL=20270209T235959Z dtstart=2027-02-03 18:00:00 duration=01:00:00 tz=America/New_York active',
+        '2027-02-03 until=2027-02-09 FREQ=WEEKLY;BYDAY=WE;UNTIL=20270209T235959 dtstart=2027-02-03 18:00:00 duration=01:00:00 tz=America/New_York active',
     });
+  });
+
+  test('G: wizard, Requested By and Status left blank, Review Date from a New York browser', async ({ page }) => {
+    // The series zone is the browser's, America/New_York: 18:00 EDT (UTC-4; DST began
+    // 2027-03-14) is 22:00Z. Review Date 19:00 EDT is 23:00Z. The blank fields are left out of
+    // the template, so the worker's insert takes the column defaults: requested_by =
+    // current_user_id(), which the worker sets to the series' creator (testadmin), and the
+    // initial status, Pending. Every other blank field is left out too.
+    await runWizard(page, {
+      name: 'G',
+      purpose: 'Integrity Series G',
+      facility: 'Club House',
+      reviewDate: '2027-03-16T19:00',
+      template: () => ({ resource_id: '1', purpose: 'Integrity Series G', attendee_count: '12', reviewed_at: '2027-03-16T23:00:00.000Z' }),
+      rows: (adminId) =>
+        ['2027-03-16 2027-03-16T22:00:00Z', '2027-03-23 2027-03-23T22:00:00Z', '2027-03-30 2027-03-30T22:00:00Z'].map(
+          (d) => `${d} requested_by=${adminId} status=pending reviewed_at=2027-03-16T23:00:00Z reservation=f`,
+        ),
+    });
+  });
+
+  test('I: series page template editor, Review Date round trip from a New York browser', async ({ page }) => {
+    await runTemplateEditor(page);
   });
 });
 
@@ -638,7 +897,7 @@ test.describe('Asia/Kolkata browser', () => {
       shownBefore: { start: '2026-11-06T06:30', end: '2026-11-06T08:30' },
       typed: { start: '2026-11-06T07:30', end: '2026-11-06T09:30' },
       versions: [
-        '2026-10-29 until=2026-11-04 FREQ=WEEKLY;BYDAY=TH;UNTIL=20261104T235959Z dtstart=2026-10-29 20:00:00 duration=02:00:00 tz=America/New_York active',
+        '2026-10-29 until=2026-11-04 FREQ=WEEKLY;BYDAY=TH;UNTIL=20261104T235959 dtstart=2026-10-29 20:00:00 duration=02:00:00 tz=America/New_York active',
         '2026-11-05 until=NULL FREQ=WEEKLY;BYDAY=TH;COUNT=2 dtstart=2026-11-05 21:00:00 duration=02:00:00 tz=America/New_York active',
       ],
       newDtstart: '2026-11-05 21:00:00',
@@ -656,7 +915,7 @@ test.describe('Asia/Kolkata browser', () => {
     // on the PREVIOUS UTC day, so each record's UTC date is the day before its occurrence date.
     // Delete from Jan 13: Jan 13, 14 and 15 go; Jan 11 and 12 stay. The bound is the stored
     // occurrence_date: a UTC-date bound would keep Jan 13 (19:30Z on Jan 12) or, cutting at the
-    // clicked record's UTC date, delete Jan 12 too. UNTIL=20270112T235959Z ends the rule; the
+    // clicked record's UTC date, delete Jan 12 too. UNTIL=20270112T235959 ends the rule; the
     // worker expands on wall-clock times, so Jan 13 01:00 is past it and is not re-created.
     await runDeleteFollowing(page, {
       name: 'E (Kolkata)',
@@ -679,7 +938,33 @@ test.describe('Asia/Kolkata browser', () => {
         '2027-01-12 v1 2027-01-11T19:30:00Z 2027-01-11T20:30:00Z attendees=9 exception=f',
       ],
       version1:
-        '2027-01-11 until=2027-01-12 FREQ=DAILY;UNTIL=20270112T235959Z dtstart=2027-01-11 01:00:00 duration=01:00:00 tz=Asia/Kolkata active',
+        '2027-01-11 until=2027-01-12 FREQ=DAILY;UNTIL=20270112T235959 dtstart=2027-01-11 01:00:00 duration=01:00:00 tz=Asia/Kolkata active',
+    });
+  });
+
+  test('H: wizard, chosen status, Review Date from a Kolkata browser', async ({ page }) => {
+    // Chromium reports this zone as the legacy "Asia/Calcutta" and the wizard sends it as the series
+    // zone, which the database must accept (#220). IST is UTC+05:30 all year: 18:00 is 12:30Z, and
+    // Review Date 19:00 is 13:30Z. Status Approved is sent and kept; its trigger books each date
+    // (reservation_id set), and trg_set_reviewed_at keeps a reviewed_at that is already set.
+    // Requested By is left blank: the worker's insert defaults it to the series' creator.
+    await runWizard(page, {
+      name: 'H',
+      purpose: 'Integrity Series H',
+      facility: 'Meeting Room',
+      reviewDate: '2027-03-16T19:00',
+      status: 'Approved',
+      template: () => ({
+        resource_id: '2',
+        purpose: 'Integrity Series H',
+        attendee_count: '12',
+        reviewed_at: '2027-03-16T13:30:00.000Z',
+        status_id: approvedId(),
+      }),
+      rows: (adminId) =>
+        ['2027-03-16 2027-03-16T12:30:00Z', '2027-03-23 2027-03-23T12:30:00Z', '2027-03-30 2027-03-30T12:30:00Z'].map(
+          (d) => `${d} requested_by=${adminId} status=approved reviewed_at=2027-03-16T13:30:00Z reservation=t`,
+        ),
     });
   });
 });

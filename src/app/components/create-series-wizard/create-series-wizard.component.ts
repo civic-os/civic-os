@@ -27,20 +27,26 @@ import {
   SimpleChanges,
   ChangeDetectionStrategy,
   ViewChild,
-  ElementRef
+  ElementRef,
+  DestroyRef
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SchemaService } from '../../services/schema.service';
 import { RecurringService, CreateSeriesParams } from '../../services/recurring.service';
-import { SchemaEntityTable, SchemaEntityProperty, CreateSeriesResult } from '../../interfaces/entity';
+import { SchemaEntityTable, SchemaEntityProperty, CreateSeriesResult, SeriesConflict } from '../../interfaces/entity';
 import { RecurringScheduleFormComponent, RecurringScheduleValue } from '../recurring-schedule-form/recurring-schedule-form.component';
 import { EditPropertyComponent } from '../edit-property/edit-property.component';
 import { CosModalComponent } from '../cos-modal/cos-modal.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
-import { catchError, of, forkJoin, map } from 'rxjs';
-import { RRule } from 'rrule';
-import { parseDatetimeLocal } from '../../utils/date.utils';
+import { LocaleService } from '../../services/locale.service';
+import { ContrastTextDirective } from '../../directives/contrast-text.directive';
+import { catchError, of, map, Subscription } from 'rxjs';
+import { RecurrenceError, ValueTransformError, expandRecurrence } from '@civic-os/core';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
+import { templateProperties, templateValidators, templateValuesForApi } from '../../utils/series-template';
 
 /**
  * Create Series Wizard Component
@@ -50,7 +56,7 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
  * 1. Series Info - Name, description, color, entity type
  * 2. Entity Template - Configure default values for generated entities
  * 3. Schedule - RRULE pattern, start time, duration
- * 4. Preview & Create - Conflict check and confirmation
+ * 4. Preview & Create - Dates, the entity's conflict check (v0.92.0) and confirmation
  *
  * Usage:
  * ```html
@@ -73,14 +79,16 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
     RecurringScheduleFormComponent,
     EditPropertyComponent,
     CosModalComponent,
-    TranslatePipe
+    TranslatePipe,
+    RouterLink,
+    ContrastTextDirective
 ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <cos-modal [isOpen]="isOpen" (closed)="onCancel()" size="xl" [closeOnBackdrop]="!creating()" [label]="'a11y.create_recurring_series' | translate">
       <!-- Header with Steps -->
       <div class="flex items-center justify-between mb-6">
-        <h3 class="font-bold text-lg">Create Recurring Series</h3>
+        <h3 class="font-bold text-lg">{{ 'a11y.create_recurring_series' | translate }}</h3>
         <button type="button" class="btn btn-ghost btn-sm btn-circle" (click)="onCancel()" [disabled]="creating()" [attr.aria-label]="'action.close' | translate">
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
@@ -93,8 +101,8 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
                 class="step"
                 [class.step-primary]="currentStep() >= i + 1"
               >
-                <span class="hidden sm:inline">{{ s.title }}</span>
-                <span class="sm:hidden">{{ s.short }}</span>
+                <span class="hidden sm:inline">{{ s.title | translate }}</span>
+                <span class="sm:hidden">{{ s.short | translate }}</span>
               </li>
             }
           </ul>
@@ -106,7 +114,7 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
               <form [formGroup]="infoForm" class="space-y-4">
                 <div class="form-control">
                   <label class="label" [for]="uid + '-entity-type'">
-                    <span class="label-text font-medium">Entity Type *</span>
+                    <span class="label-text font-medium">{{ 'series.entity_type' | translate }} *</span>
                   </label>
                   <select
                     class="select select-bordered w-full"
@@ -114,47 +122,47 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
                     formControlName="entity_table"
                     (change)="onEntityTypeChange()"
                   >
-                    <option value="">Select entity type...</option>
+                    <option value="">{{ 'series.select_entity_type' | translate }}</option>
                     @for (entity of availableEntities; track entity.table_name) {
                       <option [value]="entity.table_name">{{ entity.display_name }}</option>
                     }
                   </select>
                   @if (availableEntities.length === 0) {
                     <p class="text-sm text-warning mt-1">
-                      No entities with recurring time slots found. Enable recurring on a TimeSlot property first.
+                      {{ 'series.no_recurring_entities' | translate }}
                     </p>
                   }
                 </div>
 
                 <div class="form-control">
                   <label class="label" [for]="uid + '-series-name'">
-                    <span class="label-text font-medium">Series Name *</span>
+                    <span class="label-text font-medium">{{ 'series.name' | translate }} *</span>
                   </label>
                   <input
                     type="text"
                     [id]="uid + '-series-name'"
                     class="input input-bordered w-full"
                     formControlName="display_name"
-                    placeholder="e.g., Weekly Yoga Class"
+                    [placeholder]="'series.name_placeholder' | translate"
                   />
                 </div>
 
                 <div class="form-control">
                   <label class="label" [for]="uid + '-description'">
-                    <span class="label-text">Description</span>
+                    <span class="label-text">{{ 'series.description' | translate }}</span>
                   </label>
                   <textarea
                     class="textarea textarea-bordered w-full"
                     [id]="uid + '-description'"
                     rows="3"
                     formControlName="description"
-                    placeholder="Brief description of this recurring schedule"
+                    [placeholder]="'series.description_placeholder' | translate"
                   ></textarea>
                 </div>
 
                 <div class="form-control">
                   <label class="label" [for]="uid + '-color'">
-                    <span class="label-text">Color</span>
+                    <span class="label-text">{{ 'series.color' | translate }}</span>
                   </label>
                   <div class="flex items-center gap-3">
                     <input
@@ -185,11 +193,11 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
                 } @else if (templateProperties().length === 0) {
                   <div class="alert alert-info">
                     <span class="material-symbols-outlined" aria-hidden="true">info</span>
-                    <span>No configurable template fields found for this entity.</span>
+                    <span>{{ 'series.no_template_fields' | translate }}</span>
                   </div>
                 } @else {
                   <p class="text-sm text-base-content/70 mb-4">
-                    Configure default values for each occurrence. These fields will be applied to all generated records.
+                    {{ 'series.template_intro' | translate }}
                   </p>
                   <form [formGroup]="templateForm">
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -213,8 +221,8 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
                 [dtstart]="scheduleValue().dtstart"
                 [dtend]="scheduleValue().dtend"
                 [rrule]="scheduleValue().rrule"
-                timeSlotLabel="First Occurrence Time Slot"
-                recurrenceLabel="Recurrence Pattern"
+                [timeSlotLabel]="'series.first_time_slot' | translate"
+                [recurrenceLabel]="'series.recurrence_pattern' | translate"
                 (valueChange)="onScheduleChange($event)"
               ></app-recurring-schedule-form>
             }
@@ -225,12 +233,12 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
                 @if (loadingPreview()) {
                   <div class="flex items-center justify-center py-12">
                     <span class="loading loading-spinner loading-lg" aria-hidden="true"></span>
-                    <span class="ml-3">Generating preview...</span>
+                    <span class="ms-3">{{ 'series.generating_preview' | translate }}</span>
                   </div>
                 } @else if (previewError()) {
                   <div class="alert alert-error">
                     <span class="material-symbols-outlined" aria-hidden="true">error</span>
-                    <span>{{ previewError() }}</span>
+                    <span>{{ previewError()! | translate }}</span>
                   </div>
                 } @else {
                   <!-- Summary Card -->
@@ -251,57 +259,125 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
 
                       <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
                         <div>
-                          <p class="text-xs text-base-content/60">Entity Type</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.entity_type' | translate }}</p>
                           <p class="font-medium">{{ getEntityDisplayName() }}</p>
                         </div>
                         <div>
-                          <p class="text-xs text-base-content/60">First Occurrence</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.first_occurrence' | translate }}</p>
                           <p class="font-medium">{{ formatDateTime(scheduleValue().dtstart) }}</p>
                         </div>
                         <div>
-                          <p class="text-xs text-base-content/60">Duration</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.duration' | translate }}</p>
                           <p class="font-medium">{{ formatDuration() }}</p>
                         </div>
                         <div>
-                          <p class="text-xs text-base-content/60">Occurrences</p>
-                          <p class="font-medium">{{ previewOccurrences().length }}</p>
+                          <p class="text-xs text-base-content/60">{{ 'series.occurrences' | translate }}</p>
+                          <p class="font-medium">{{ previewOccurrences().length }}{{ previewTruncated() ? '+' : '' }}</p>
                         </div>
                       </div>
 
                       <div class="mt-4">
-                        <p class="text-xs text-base-content/60">Schedule</p>
+                        <p class="text-xs text-base-content/60">{{ 'series.schedule' | translate }}</p>
                         <p class="font-medium">{{ getRRuleDescription() }}</p>
                         <p class="text-xs text-base-content/50 font-mono mt-1">{{ scheduleValue().rrule }}</p>
                       </div>
                     </div>
                   </div>
 
-                  <!-- Occurrences Preview -->
-                  <!-- Note: Conflicts are enforced server-side via GIST exclusion constraints.
-                       Preview shows scheduled dates only; conflicting slots are skipped at creation time. -->
+                  @if (previewTruncated()) {
+                    <p class="text-sm text-base-content/70 m-0" data-testid="series-preview-limit">
+                      {{ 'series.preview_limit_note' | translate: { count: previewDateLimit } }}
+                    </p>
+                  }
+
+                  <!-- The entity's conflict check (v0.92.0): an integrator function named in
+                       recurring_conflict_rpc lists the records each date overlaps. It only reports:
+                       Create stays enabled whatever it returns, and when it fails. -->
+                  @if (conflictRpc()) {
+                    <div role="status" data-testid="series-conflicts">
+                      @switch (conflictState()) {
+                        @case ('checking') {
+                          <div class="flex items-center gap-2 text-sm text-base-content/70">
+                            <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+                            <span>{{ 'series.conflicts_checking' | translate }}</span>
+                          </div>
+                        }
+                        @case ('failed') {
+                          <div class="alert alert-warning">
+                            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                            <span>{{ 'series.conflicts_failed' | translate }}</span>
+                          </div>
+                        }
+                        @case ('done') {
+                          @if (overlappingCount() > 0) {
+                            <div class="alert alert-warning">
+                              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                              <span>{{ 'series.conflicts_summary' | translate: { count: overlappingCount(), total: previewOccurrences().length } }}</span>
+                            </div>
+                          } @else {
+                            <div class="alert alert-success">
+                              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                              <span>{{ 'series.conflicts_none' | translate }}</span>
+                            </div>
+                          }
+                        }
+                      }
+                    </div>
+                  }
+
+                  <!-- Occurrences Preview: the first PREVIEW_LIST_LIMIT dates, plus every later date that
+                       overlaps. Rows the database refuses (an exclusion constraint on the entity itself) are
+                       skipped at creation (skipConflicts), which the note below says. -->
                   <div class="border rounded-lg">
                     <div class="p-3 bg-base-200 border-b">
-                      <span class="font-medium">Upcoming Occurrences</span>
+                      <span class="font-medium">{{ 'series.upcoming_occurrences' | translate }}</span>
                     </div>
-                    <div class="max-h-48 overflow-y-auto">
-                      @for (occ of previewOccurrences().slice(0, 20); track occ.start) {
-                        <div class="flex items-center gap-3 p-3 border-b last:border-b-0">
-                          <span class="material-symbols-outlined text-base-content/40 text-sm" aria-hidden="true">event</span>
-                          <span class="text-sm flex-1">{{ formatDateTime(occ.start) }}</span>
+                    <div class="max-h-72 overflow-y-auto">
+                      @for (occ of listedOccurrences(); track occ.index) {
+                        <div class="p-3 border-b last:border-b-0" [attr.data-occurrence]="occ.index">
+                          <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-base-content/40 text-sm" aria-hidden="true">event</span>
+                            <span class="text-sm flex-1">{{ formatDateTime(occ.start) }}</span>
+                          </div>
+                          @if (occ.conflicts.length > 0) {
+                            <ul class="list-none m-0 mt-1 ps-8 text-sm space-y-1">
+                              @for (conflict of occ.conflicts; track $index) {
+                                <!-- Inline flow, not flex: the badge starts the line and a long name wraps under it,
+                                     so on a phone the badge stays with its record and the icon after the last word. -->
+                                <li class="m-0 p-0">
+                                  <span appContrastText class="badge badge-warning badge-sm align-middle me-1">{{ 'series.conflicts_overlaps' | translate }}</span>
+                                  @if (conflict.entity_type && conflict.entity_id) {
+                                    <!-- Only the name is underlined (the link is not marked by color alone); the icon
+                                         font's own 24px rule outranks text-sm, hence the important modifier. -->
+                                    <a class="link no-underline"
+                                       [routerLink]="['/view', conflict.entity_type, conflict.entity_id]"
+                                       target="_blank" rel="noopener">
+                                      <span class="underline">{{ conflict.display_name }}</span><span class="sr-only"> ({{ 'a11y.opens_new_tab' | translate }})</span>
+                                      <span class="material-symbols-outlined !text-sm align-middle ms-1" aria-hidden="true">open_in_new</span>
+                                    </a>
+                                  } @else {
+                                    <span>{{ conflict.display_name }}</span>
+                                  }
+                                </li>
+                              }
+                            </ul>
+                          }
                         </div>
                       }
-                      @if (previewOccurrences().length > 20) {
+                      @if (hiddenOccurrenceCount() > 0) {
                         <div class="p-3 text-center text-sm text-base-content/50">
-                          +{{ previewOccurrences().length - 20 }} more occurrences
+                          {{ 'series.more_occurrences' | translate: { count: hiddenOccurrenceCount() } }}
                         </div>
                       }
                     </div>
                   </div>
+                  <p class="text-xs text-base-content/60 m-0">{{ 'series.preview_skip_note' | translate }}</p>
 
                   @if (createError()) {
                     <div class="alert alert-error">
                       <span class="material-symbols-outlined" aria-hidden="true">error</span>
-                      <span>{{ createError() }}</span>
+                      <!-- The server's message, else the translated fallback key (the pipe returns non-keys as given) -->
+                      <span>{{ createError()! | translate }}</span>
                     </div>
                   }
                 }
@@ -312,15 +388,15 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
       <!-- Footer with Navigation -->
       <div class="cos-modal-action border-t pt-4 mt-4">
         <button type="button" class="btn btn-ghost" (click)="onCancel()" [disabled]="creating()">
-          Cancel
+          {{ 'action.cancel' | translate }}
         </button>
 
         <div class="flex-1"></div>
 
         @if (currentStep() > 1) {
           <button type="button" class="btn btn-outline" (click)="prevStep()" [disabled]="creating()">
-            <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
-            Back
+            <span class="material-symbols-outlined" aria-hidden="true">{{ isRtl() ? 'chevron_right' : 'chevron_left' }}</span>
+            {{ 'action.back' | translate }}
           </button>
         }
 
@@ -331,8 +407,8 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
             (click)="nextStep()"
             [disabled]="!canProceed()"
           >
-            Next
-            <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+            {{ 'action.next' | translate }}
+            <span class="material-symbols-outlined" aria-hidden="true">{{ isRtl() ? 'chevron_left' : 'chevron_right' }}</span>
           </button>
         } @else {
           <button
@@ -344,7 +420,7 @@ import { parseDatetimeLocal } from '../../utils/date.utils';
             @if (creating()) {
               <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
             }
-            Create Series
+            {{ 'series.create' | translate }}
           </button>
         }
       </div>
@@ -359,6 +435,16 @@ export class CreateSeriesWizardComponent implements OnChanges {
   private fb = inject(FormBuilder);
   private schemaService = inject(SchemaService);
   private recurringService = inject(RecurringService);
+  /** The zone the series is stored in and its preview expands in. */
+  private timeZone = inject(BROWSER_TIME_ZONE);
+  private destroyRef = inject(DestroyRef);
+  /** Back and Next point the reading direction's way (docs/development/ANGULAR.md, Directional Icons). */
+  readonly isRtl = inject(LocaleService).isRtl;
+
+  /** How many dates the preview lists before "+N more"; later dates that overlap are listed too. */
+  static readonly PREVIEW_LIST_LIMIT = 20;
+  /** Dates expanded, and checked for conflicts, in step 4. A longer series is cut off here. */
+  static readonly PREVIEW_DATE_LIMIT = 100;
 
   @Input() isOpen = false;
   @Input() availableEntities: SchemaEntityTable[] = [];
@@ -371,10 +457,10 @@ export class CreateSeriesWizardComponent implements OnChanges {
   // Wizard state
   currentStep = signal(1);
   steps = [
-    { id: 1, title: 'Series Info', short: 'Info' },
-    { id: 2, title: 'Template', short: 'Fields' },
-    { id: 3, title: 'Schedule', short: 'Time' },
-    { id: 4, title: 'Preview', short: 'Done' }
+    { id: 1, title: 'series.series_info', short: 'series.series_info_short' },
+    { id: 2, title: 'series.template', short: 'series.template_short' },
+    { id: 3, title: 'series.schedule', short: 'series.schedule_short' },
+    { id: 4, title: 'series.preview', short: 'series.preview_short' }
   ];
 
   // Forms
@@ -404,23 +490,39 @@ export class CreateSeriesWizardComponent implements OnChanges {
   // Preview state
   loadingPreview = signal(false);
   previewError = signal<string | null>(null);
+  /** The series has more dates than step 4 expands (PREVIEW_DATE_LIMIT). */
+  previewTruncated = signal(false);
+  readonly previewDateLimit = CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT;
   previewOccurrences = signal<Array<{ start: string; end: string }>>([]);
+
+  // Conflict check (v0.92.0): the selected entity's recurring_conflict_rpc, run on entering step 4.
+  conflictRpc = signal<string | null>(null);
+  conflictState = signal<'idle' | 'checking' | 'done' | 'failed'>('idle');
+  conflicts = signal<SeriesConflict[]>([]);
+  /** The in-flight check; unsubscribing cancels the request, so a reply for an older preview never lands. */
+  private conflictSub: Subscription | null = null;
+
+  /** The listed dates, 1-based like the function's occurrence_index, each with the records it overlaps. */
+  listedOccurrences = computed(() => {
+    const byOccurrence = new Map<number, SeriesConflict[]>();
+    for (const conflict of this.conflicts()) {
+      const index = Number(conflict.occurrence_index);
+      byOccurrence.set(index, [...(byOccurrence.get(index) ?? []), conflict]);
+    }
+    return this.previewOccurrences()
+      .map((occ, i) => ({ ...occ, index: i + 1, conflicts: byOccurrence.get(i + 1) ?? [] }))
+      .filter(occ => occ.index <= CreateSeriesWizardComponent.PREVIEW_LIST_LIMIT || occ.conflicts.length > 0);
+  });
+  hiddenOccurrenceCount = computed(() => this.previewOccurrences().length - this.listedOccurrences().length);
+  /** Dates with at least one overlap; rows whose index names no previewed date are ignored. */
+  overlappingCount = computed(() => this.listedOccurrences().filter(occ => occ.conflicts.length > 0).length);
 
   // Creation state
   creating = signal(false);
   createError = signal<string | null>(null);
 
-  // Computed template properties - filter by show_on_edit (metadata-driven)
-  // No hardcoded _at suffix filter - rely on show_on_edit configuration
-  templateProperties = computed(() => {
-    const props = this.entityProperties();
-    const timeSlotProp = this.timeSlotPropertyName();
-
-    return props.filter(p =>
-      p.column_name !== timeSlotProp &&  // Time slot managed by recurrence system
-      (p.show_on_edit !== false || p.show_on_create !== false)  // Include create-only fields for templates
-    );
-  });
+  /** The fields step 2 shows: the entity's properties a template can hold (templateProperties()). */
+  templateProperties = computed(() => this.entityProperties());
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['isOpen'] && this.isOpen) {
@@ -440,8 +542,11 @@ export class CreateSeriesWizardComponent implements OnChanges {
       isValid: false
     });
     this.entityProperties.set([]);
+    this.conflictRpc.set(null);
+    this.cancelConflictCheck();
     this.previewOccurrences.set([]);
     this.previewError.set(null);
+    this.previewTruncated.set(false);
     this.createError.set(null);
   }
 
@@ -454,10 +559,11 @@ export class CreateSeriesWizardComponent implements OnChanges {
     if (selectedEntity?.recurring_property_name) {
       this.timeSlotPropertyName.set(selectedEntity.recurring_property_name);
     }
+    this.conflictRpc.set(selectedEntity?.recurring_conflict_rpc || null);
 
     this.loadingSchema.set(true);
     this.schemaService.getProperties().pipe(
-      map(allProps => allProps.filter(p => p.table_name === entityTable)),
+      map(allProps => templateProperties(allProps, entityTable, this.timeSlotPropertyName())),
       catchError(() => of([]))
     ).subscribe(properties => {
       this.entityProperties.set(properties);
@@ -468,25 +574,21 @@ export class CreateSeriesWizardComponent implements OnChanges {
     });
   }
 
+  /** One control per template property; a column with a default is optional (#217). */
   private buildTemplateForm(properties: SchemaEntityProperty[]): void {
     this.templateForm = this.fb.group({});
-    const timeSlotProp = this.timeSlotPropertyName();
-
     properties.forEach(prop => {
-      // Skip fields that shouldn't be in template
-      // Include show_on_edit OR show_on_create since templates define initial values
-      if (
-        prop.column_name === timeSlotProp ||  // Time slot managed by recurrence system
-        (prop.show_on_edit === false && prop.show_on_create === false)  // Exclude if hidden in both contexts
-      ) {
-        return;
-      }
-
-      // Add control with type-appropriate default value and validators
-      const defaultValue = SchemaService.getDefaultValueForProperty(prop);
-      const validators = SchemaService.getFormValidatorsForProperty(prop);
-      this.templateForm.addControl(prop.column_name, this.fb.control(defaultValue, validators));
+      this.templateForm.addControl(prop.column_name, this.fb.control(SchemaService.getDefaultValueForProperty(prop), templateValidators(prop)));
     });
+  }
+
+  /**
+   * The template as the API stores it (#216): date-times as UTC instants read in the browser's
+   * zone, and blank fields left out so the worker's insert takes the column defaults (#217).
+   * Throws ValueTransformError for a date-time that is not one.
+   */
+  private templateForApi(): Record<string, unknown> {
+    return templateValuesForApi(this.templateForm.value, this.templateProperties(), this.timeZone, { dropBlank: true });
   }
 
   isWideField(prop: SchemaEntityProperty): boolean {
@@ -531,6 +633,7 @@ export class CreateSeriesWizardComponent implements OnChanges {
   prevStep(): void {
     const prev = this.currentStep() - 1;
     if (prev >= 1) {
+      this.cancelConflictCheck();
       this.currentStep.set(prev);
       this.scrollContentToTop();
     }
@@ -545,57 +648,94 @@ export class CreateSeriesWizardComponent implements OnChanges {
   }
 
   private loadPreview(): void {
+    this.cancelConflictCheck();
     this.loadingPreview.set(true);
     this.previewError.set(null);
     this.previewOccurrences.set([]);
+    this.previewTruncated.set(false);
+
+    const schedule = this.scheduleValue();
+    if (!schedule.dtstart) {
+      this.previewError.set('error.recurrence_rule_unreadable');
+      this.loadingPreview.set(false);
+      return;
+    }
 
     try {
-      // Generate occurrences using rrule.js
-      const schedule = this.scheduleValue();
-      const rruleStr = schedule.rrule;
-      const dtstart = parseDatetimeLocal(schedule.dtstart);
-      if (!dtstart) {
-        this.previewError.set('Invalid start date');
-        this.loadingPreview.set(false);
-        return;
-      }
-      const durationMs = this.getDurationMs();
-
-      // Parse RRULE and generate occurrences
-      const rule = RRule.fromString(`DTSTART:${this.formatRRuleDate(dtstart)}\n${rruleStr}`);
-      const dates = rule.all((date, i) => i < 100); // Limit to 100
-
-      const occurrences = dates.map(d => {
-        const start = d.toISOString();
-        const end = new Date(d.getTime() + durationMs).toISOString();
-        return { start, end };
+      // Expanded in the series zone, as the worker will: 18:00 stays 18:00 local across DST.
+      const occurrences = expandRecurrence({
+        rrule: schedule.rrule,
+        dtstart: schedule.dtstart,
+        timeZone: this.timeZone,
+        ...(schedule.dtend ? { end: schedule.dtend } : { durationMs: 60 * 60 * 1000 }),
+        // One past the limit, to tell a series cut off at the limit from one that ends there.
+        limit: CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT + 1,
       });
-
-      this.previewOccurrences.set(occurrences);
-      this.loadingPreview.set(false);
-
-    } catch (error) {
-      this.previewError.set('Failed to generate preview. Please check your schedule settings.');
-      this.loadingPreview.set(false);
+      this.previewTruncated.set(occurrences.length > CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT);
+      this.previewOccurrences.set(occurrences
+        .slice(0, CreateSeriesWizardComponent.PREVIEW_DATE_LIMIT)
+        .map(({ start, end }) => ({ start, end })));
+    } catch (e) {
+      // Only a rule, date or duration core cannot read is the user's to fix; anything else is a bug,
+      // rethrown for the error handler after step 4 says something went wrong.
+      if (!(e instanceof RecurrenceError)) {
+        this.previewError.set('error.generic');
+        this.loadingPreview.set(false);
+        throw e;
+      }
+      this.previewError.set('error.recurrence_rule_unreadable');
     }
+    this.loadingPreview.set(false);
+    this.checkConflicts();
   }
 
-  private formatRRuleDate(date: Date): string {
-    return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  /** Runs the entity's conflict check over the previewed dates, with the template as createSeries() sends it. */
+  private checkConflicts(): void {
+    this.cancelConflictCheck();
+    const rpc = this.conflictRpc();
+    const occurrences = this.previewOccurrences();
+    if (!rpc || occurrences.length === 0) return;
+
+    let template: Record<string, unknown>;
+    try {
+      template = this.templateForApi();
+    } catch (e) {
+      if (!(e instanceof ValueTransformError)) throw e;
+      this.conflictState.set('failed');
+      return;
+    }
+
+    this.conflictState.set('checking');
+    this.conflictSub = this.recurringService.checkSeriesConflicts(rpc, template, occurrences)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: rows => {
+          this.conflicts.set(Array.isArray(rows) ? rows : []);
+          this.conflictState.set('done');
+        },
+        error: () => this.conflictState.set('failed')
+      });
   }
 
-  private getDurationMs(): number {
-    const schedule = this.scheduleValue();
-    if (!schedule.dtstart || !schedule.dtend) return 60 * 60 * 1000; // Default 1 hour
-    const start = parseDatetimeLocal(schedule.dtstart);
-    const end = parseDatetimeLocal(schedule.dtend);
-    if (!start || !end) return 60 * 60 * 1000;
-    return end.getTime() - start.getTime();
+  private cancelConflictCheck(): void {
+    this.conflictSub?.unsubscribe();
+    this.conflictSub = null;
+    this.conflicts.set([]);
+    this.conflictState.set('idle');
   }
 
   createSeries(): void {
     const schedule = this.scheduleValue();
     if (!this.infoForm.valid || !schedule.isValid) return;
+
+    let entityTemplate: Record<string, unknown>;
+    try {
+      entityTemplate = this.templateForApi();
+    } catch (e) {
+      if (!(e instanceof ValueTransformError)) throw e;
+      this.createError.set(e.message);
+      return;
+    }
 
     this.creating.set(true);
     this.createError.set(null);
@@ -605,11 +745,11 @@ export class CreateSeriesWizardComponent implements OnChanges {
       groupDescription: this.infoForm.value.description || undefined,
       groupColor: this.infoForm.value.color || undefined,
       entityTable: this.infoForm.value.entity_table,
-      entityTemplate: this.templateForm.value,
+      entityTemplate,
       rrule: schedule.rrule,
       dtstart: schedule.dtstart,
       duration: schedule.duration,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: this.timeZone,
       timeSlotProperty: this.timeSlotPropertyName(),
       expandNow: true,
       skipConflicts: true
@@ -621,12 +761,12 @@ export class CreateSeriesWizardComponent implements OnChanges {
         if (result.success) {
           this.created.emit(result);
         } else {
-          this.createError.set(result.message || 'Failed to create series');
+          this.createError.set(result.message || 'series.create_failed');
         }
       },
       error: (err) => {
         this.creating.set(false);
-        this.createError.set(err?.error?.message || 'Failed to create series');
+        this.createError.set(err?.error?.message || 'series.create_failed');
       }
     });
   }

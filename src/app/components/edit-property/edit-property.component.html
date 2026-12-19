@@ -294,18 +294,11 @@
     </div>
   }
 
-  @if (propType() == EntityPropertyType.TimeSlot) {
+  <!-- A RecurringTimeSlot (deprecated is_recurring flag) edits as one time slot; series are made in the
+       create-series wizard (v0.92.0). -->
+  @if (propType() == EntityPropertyType.TimeSlot || propType() == EntityPropertyType.RecurringTimeSlot) {
     <div role="group" [attr.aria-label]="prop().display_name">
       <app-edit-time-slot [formControl]="$any(form().controls[prop().column_name])" />
-    </div>
-  }
-
-  @if (propType() == EntityPropertyType.RecurringTimeSlot) {
-    <div role="group" [attr.aria-label]="prop().display_name">
-      <app-edit-recurring-time-slot
-        [formControl]="$any(form().controls[prop().column_name])"
-        [entityTable]="entityType()"
-      />
     </div>
   }
 
@@ -343,8 +336,17 @@
         @if (!uploadError()) {
           <div class="space-y-2">
             <!-- Success Message with Clear Button -->
-            <div class="alert alert-success text-sm flex justify-between items-center">
-              <span>{{ 'file.uploaded' | translate }}: {{ file.file_name }}</span>
+            <div class="alert text-sm flex justify-between items-center"
+                 [class.alert-success]="!isFileDeleted(file)"
+                 [class.alert-warning]="isFileDeleted(file)">
+              @if (isFileDeleted(file)) {
+                <div class="flex flex-col items-start gap-1" data-testid="deleted-file">
+                  <span>{{ file.file_name }}</span>
+                  <app-file-deleted-chip [file]="file" />
+                </div>
+              } @else {
+                <span>{{ 'file.uploaded' | translate }}: {{ file.file_name }}</span>
+              }
               <button
                 type="button"
                 class="btn btn-ghost btn-sm"
@@ -358,7 +360,7 @@
             </div>
 
             <!-- Thumbnail Preview for Images -->
-            @if (file.file_type.startsWith('image/')) {
+            @if (file.file_type.startsWith('image/') && !isFileDeleted(file)) {
               <div class="w-48 h-48 border rounded-lg p-1 bg-base-200">
                 <app-file-thumbnail
                   [file]="file"
@@ -405,7 +407,7 @@
   @if (propType() == EntityPropertyType.Payment) {
     <!-- Payment is display-only (not editable), show status badge -->
     <div role="group" [attr.aria-label]="prop().display_name">
-      <app-payment-badge [payment]="form().controls[prop().column_name].value"></app-payment-badge>
+      <app-payment-badge [payment]="form().controls[prop().column_name].value" [details]="true"></app-payment-badge>
     </div>
   }
 

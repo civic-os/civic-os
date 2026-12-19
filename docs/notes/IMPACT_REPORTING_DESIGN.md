@@ -1,6 +1,6 @@
 # Impact Reporting Design
 
-**Status**: Directional design. The dimensions and module registries (v0.85.0) and the `Dimension` property type (v0.86.0) are built, in issue #135; the measure engine, report packs and the rest are not scheduled.
+**Status**: Directional design. The dimensions and module registries (v0.85.0) and the `Dimension` property type (v0.86.0) are built, in issue #135; fill exemptions and `dimension_ancestors()` (v0.94.0, issues #228 and #229) are built. *Amended 2026-12-18:* core report helpers and a keyed report registry replace the measure engine (issue #298, replacing #235); the helpers, the registry and the stat card widget that reads it (issue #279) are built in v0.99.0 (Build amendments, 2026-12-18); report packs and the rest are not scheduled.
 **Date**: 2026-11-02
 **Audience**: Civic OS contributors building the Woven module line; integrators who will install report packs.
 
@@ -17,6 +17,8 @@ This design answers three questions:
 | Can the planned pair-install cross-module pattern apply to reporting? | Yes, with the same mechanism. A pair pack declares the modules it requires and installs only when all are present. Cost per unit of service (People Served + Money and Grants) is the first one. |
 
 The recommendation is a **registered-measure engine in core plus per-module and pair report packs in the Woven deployment line**. The engine is platform work; the packs are the "included changes" tier. The engine also resolves two existing gaps: the blocked stat-card widget and the funder report the accounting design defers.
+
+*Amended 2026-12-18:* core no longer generates report VIEWs. Packs and integrators write them, using core helpers for dimension closure, periods and suppression, and register them in a keyed report registry. That registry is what the stat card and chart read, and it holds their defaults. See Amendment (2026-12-18) under Design.
 
 ## Problem
 
@@ -41,8 +43,8 @@ The practical consequence: a small organization's report is a **table of outputs
 | Capability | State | Role in this design |
 |---|---|---|
 | Dashboards and chart widget (v0.61.0) | Built. Chart reads a pre-aggregated VIEW (`isSummaryView`), with `labelColumn`, `valueColumns`, `filters`, `orderBy`, `limit`. | Delivery surface for live reporting. Measure VIEWs are built to its contract so Phase 1 needs no widget changes. |
-| Stat card widget | Blocked: PostgREST has no GET aggregation; a `widget_aggregate()` RPC was proposed. | A registered measure materializes a one-row VIEW, which unblocks it without a generic aggregation RPC. |
-| Chart widgets over `security_invoker` VIEWs | Proven in instance configuration (`docs/notes/HHAP_SIZING_COMPARISON.md`). | Every report VIEW is `security_invoker`; RLS decides what a viewer's report contains. |
+| Stat card widget | Blocked: PostgREST has no GET aggregation; a `widget_aggregate()` RPC was proposed. | A registered measure materializes a one-row VIEW, which unblocks it without a generic aggregation RPC. *Amended 2026-12-18:* the card reads a registered report VIEW through registry keys (#279, #298). |
+| Chart widgets over `security_invoker` VIEWs | Proven in instance configuration (`docs/notes/HHAP_SIZING_COMPARISON.md`). | Every report VIEW is `security_invoker`; RLS decides what a viewer's report contains. *Amended 2026-12-18:* a registered VIEW may also run as its owner; the registry records which. |
 | De-identified VIEWs | Designed for one instance (deterministic research key, PII stripped, small-cell suppression). | Generalized as a report-pack output type in Phase 3. |
 | Accounting Attribution | Directional design. Owns `accounting.programs`, `accounting.funding_sources`, rate layer, and a deferred funder report "operational counts joined with cost by funding source." | The funder report is a pair pack over the measure engine. `accounting.programs` is replaced by registered dimension slots (see Dimensions). |
 | Document Templates | Designed. DOCX placeholders, loops and conditionals, PDF via Gotenberg, triggered by action or status transition. | Delivery surface for funder-format reports. A report definition is the context the template renders. |
@@ -60,10 +62,10 @@ The practical consequence: a small organization's report is a **table of outputs
 │ Delivery        dashboards · stat cards · Excel · DOCX/PDF · feed │
 ├──────────────────────────────────────────────────────────────────┤
 │ Report packs    per module · per module pair · per customer       │   Woven deployment line
-│                 (measure rows, VIEWs, widgets, templates)         │   ("included changes")
+│                 (report VIEWs, registrations, widgets, templates) │   ("included changes")
 ├──────────────────────────────────────────────────────────────────┤
-│ Measure engine  metadata.report_measures · generated VIEWs        │   Civic OS core
-│                 period bucketing · dimension rollup · breakdowns  │   (platform work)
+│ Report helpers  dimension closure · periods · suppression         │   Civic OS core
+│ and registry    metadata.report_views: keys, stat card defaults   │   (platform work)
 ├──────────────────────────────────────────────────────────────────┤
 │ Dimensions      metadata.dimensions registry (core) · tables      │   core registry,
 │                 registered by their owners: program · site ·      │   Woven tables
@@ -74,7 +76,7 @@ The practical consequence: a small organization's report is a **table of outputs
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-The engine never knows what a module is. It knows entities, columns, FKs to registered dimensions, and date columns. Packs are the only place where "enrollments count as people served" is stated.
+The engine never knows what a module is. It knows entities, columns, FKs to registered dimensions, and date columns. Packs are the only place where "enrollments count as people served" is stated. *Amended 2026-12-18:* the same holds for the helpers and registry that replace the engine; a pack states it in its own VIEW's SQL.
 
 ### Dimensions
 
@@ -105,7 +107,7 @@ Registration is the only contract. The owner of a dimension creates its table wh
 What registration gives the engine:
 
 - **Axes from FKs.** Every FK from any entity to a registered dimension table is a reporting axis, read from `schema_properties` with no per-measure configuration. A measure's entity with FKs to `programs` and `sites` is cut by both.
-- **Hierarchy.** `dimension_subtree(p_key TEXT, p_value_id BIGINT) RETURNS SETOF BIGINT` walks `parent_column` with a recursive CTE built by dynamic SQL. No `ltree`: trees are small and the extension question goes away.
+- **Hierarchy.** `dimension_subtree(p_key TEXT, p_value_id BIGINT) RETURNS SETOF BIGINT` walks `parent_column` down with a recursive CTE built by dynamic SQL, and `dimension_ancestors()` walks it up (v0.94.0, Build amendments 2026-12-17). No `ltree`: trees are small and the extension question goes away.
 - **Rollup columns.** Generated VIEWs carry the value and its ancestors (`program_id`, `program_l1_id`, `program_l2_id`) so a widget groups at any level with an ordinary `filters` entry.
 - **Defaults and ergonomics.** `default_value_id` is filled into an empty FK by a server-side trigger on each referencing table, so the Create page, import, MCP and SQL inserts all get it (amendment 2026-11-19, below); `hide_when_single` hides the dropdown for a one-program organization. Woven seeds a **General** program on install.
 - **A `Dimension` property type.** A FK whose target is a registered dimension renders as a hierarchical dropdown instead of a flat `ForeignKeyName` list. One generic type, keyed on the registry, replaces a Program-specific one. Clients detect it from the FK target against `schema_dimensions`, as they detect system types from `join_table` (v0.86.0).
@@ -141,6 +143,20 @@ Like the delete guard, this protects row data, not schema. It never refuses a ch
 - **Errors users can read.** *Built in v0.85.0.* The delete guard and the parent-cycle guard raise SQLSTATE `23514` with a message in PostgreSQL's check-violation form, naming `dimension_row_delete` and `tree_parent_cycle`, because the frontend finds a constraint name only in that text (PostgREST does not pass `CONSTRAINT` through). Both names have `metadata.constraint_messages` rows (`table_name = '*'`), and the `constraint_messages` view now translates every message through `metadata.t()` (source type `constraint_message`), so these two ship in the six core locales.
 - **Type precedence and one-row dimensions.** A column configured as Status or Category stays that type even when it references a registered table. `hide_when_single` hides the control on Create and Edit when the dimension has exactly one active row (the server fills it); Detail and List still show the value. *As built (v0.86.0):* the form sets the hidden field to that row itself, since the server fills only a registered default, and keeps the field visible when the record already holds a different value.
 
+#### Build amendments (2026-12-17)
+
+*Issues #228 and #229, built in v0.94.0.*
+
+- **A column may opt out of the default fill.** Some foreign keys to a dimension mean "unassigned" when empty: a staff task assigned to a person or a role, with an optional site, or a secondary program. The fill trigger made such a column impossible, and dropping the trigger by hand lasted only until the next registration. `metadata.dimension_fill_exemptions` (dimension key, schema, table, column) records the opt-out, and `set_dimension_fill_exempt(p_dimension_key, p_table_schema, p_table_name, p_column_name, p_exempt DEFAULT true)` writes it, with `register_dimension()`'s guard (`_is_db_admin()`, `public` only over the API, since it runs DDL as the definer). The registration loop skips an exempt column and drops a fill trigger already there, but only one that calls `metadata.dimension_default_fill`, so a hand-made trigger with the same name survives. Clearing an exemption re-installs the fill only where registration would; elsewhere the next registration does.
+- **No foreign key from the exemption to the registry.** A module that owns a column may need to exempt it before the module that owns the dimension registers it, or the dimension may be re-registered later. Keying on names, as the registry itself does, lets the exemption exist first and outlive any registration.
+- **NOT NULL columns are refused** (`22023`): an insert that left the column out would fail. A column made `NOT NULL` after its exemption keeps its fill, and `register_dimension()` raises a `NOTICE` instead of an error, so a stale mark left by another module never breaks an install. (Decision 15.)
+- **Read back through `schema_dimensions.fill_exempt_columns`** (`schema.table.column`, sorted, `'{}'` when none). Clients need it to leave the field empty: the Create and Edit forms skip both the default preselect and `hide_when_single` for an exempt column (core `isFillExempt()`), so the field starts empty, stays visible and offers None. A write moves `metadata.dimensions.updated_at`, which the properties cache version already follows, so open browsers pick it up on their next navigation.
+- **No interface element yet.** `compare_interface()` does not check exemptions (decision 16). An install script that depends on one calls the setter, which is idempotent, instead of asserting it.
+- **Reports must show the empty group on purpose.** The measure engine, when built, treats NULL on an exempt axis as its own group (labeled, for example, "Unassigned"), never drops it through an inner join, and leaves it out of rollup levels, since an empty value has no ancestors. *Amended 2026-12-18:* with no engine, a report VIEW does this itself: a `LEFT JOIN` to `dimension_closure()`, with the all-values row marked by the axis's `all_values_column`, because NULL already means Unassigned there.
+- **`dimension_ancestors(p_dimension_key TEXT, p_value_id BIGINT) RETURNS TABLE (value_id BIGINT, distance INT, parent_id BIGINT)`** is the upward counterpart of `dimension_subtree()`, for rollup until generated VIEWs carry rollup columns and for clients that show a value's path. Same rules: `SECURITY INVOKER`, retired values included, `CYCLE` plus a depth limit, `22023` for an unknown key, no rows for a missing value, the value alone for a flat dimension. It returns `parent_id` because RLS can hide an ancestor: the walk then stops, and a last row whose `parent_id` is not NULL tells the caller the path was cut rather than complete (decision 17).
+- **Scalar only.** One call costs about 1.3 ms, mostly planning the recursive query, so report SQL rolls up the distinct values it uses and joins the result back. A set-based variant (`dimension_ancestors(key, BIGINT[])`) waits for the measure engine, which will know its access pattern (decision 18). *Superseded 2026-12-18:* the set-based form is `dimension_closure()` (decision 21).
+- **Found while planning:** the staff-portal example registers `sites` with a default, and its `staff_tasks.assigned_to_site_id` was filled too, so a task assigned to a person also got Site A, and its routing trigger, which checks the site before the role, sent a task assigned to a role to everyone at Site A instead. The example now exempts the column (`22_staff_task_assigned_site_unfilled.sql`).
+
 The dimensions this design expects Woven to register:
 
 | Dimension | Owner | Table | Hierarchical |
@@ -149,9 +165,9 @@ The dimensions this design expects Woven to register:
 | `site` | People Served, when an organization has more than one location | `sites` | optional (region → site) |
 | `funding_source` | Money and Grants | `accounting.funding_sources` | no |
 
-Funding sources keep their accounting table because they carry budgets and periods; registering the same table as a dimension is additive and lets "people served by funder" be the same generated VIEW as "people served by program."
+Funding sources keep their accounting table because they carry budgets and periods; registering the same table as a dimension is additive and lets "people served by funder" be the same generated VIEW as "people served by program." (*Amended 2026-12-18:* a pack VIEW with one more axis, or a second registered report, rather than a generated VIEW.)
 
-**Period** is not a dimension. Every measure names the date column that places a row in time, and the engine buckets by month, quarter, calendar year and fiscal year (fiscal year start from `get_config('fiscal_year_start_month')`). Award periods are arbitrary date ranges, which are filters on the bucketed VIEW, not a bucket of their own.
+**Period** is not a dimension. Every measure names the date column that places a row in time, and the engine buckets by month, quarter, calendar year and fiscal year (fiscal year start from `get_config('fiscal_year_start_month')`). Award periods are arbitrary date ranges, which are filters on the bucketed VIEW, not a bucket of their own. *Amended 2026-12-18:* `report_periods()` does the bucketing, and a pack's VIEW chooses how a row falls into a bucket: by a date, by range overlap, or as a snapshot at the bucket's end.
 
 **Geography** ("families in one city versus the whole county") is not a dimension either. It comes from the address on the person or household record, normalized by People Served into city, county and ZIP columns, which the engine treats as breakdown columns.
 
@@ -186,7 +202,129 @@ PostgREST exposes only `public`, the metadata VIEWs describe `public` only, and 
 
 A `woven` schema may still earn its place for tables shared **between Woven modules but not general to Civic OS** (a `persons` table shared by People Served, Volunteers and Staff and Time). That decision belongs to the People Served design and carries the bridge-VIEW cost; nothing in this design needs it.
 
+### Amendment (2026-12-18): helpers and a report registry instead of the measure engine
+
+*Decided 2026-12-18, after reviewing the design against the Woven module designs. Replaces the measure engine (Measure registry below, decision 2) and the parts of Small-cell suppression, Permissions and Phasing that depend on it. Tracked in issue #298, which replaces #235.*
+
+**Why the engine goes.** A registered measure is one aggregate over one entity, placed in a period by one date column. That fits hours, spending and request counts, but most of the measures Woven's funders ask for first have a different shape:
+
+| Measure | Shape the engine cannot express |
+|---|---|
+| People served in a quarter | Enrollments are date ranges; a person counts in every period their range overlaps, not only the one their start date falls in. |
+| Active cases at period end | A snapshot at each bucket's end, which never sums over time. |
+| Days enrolled | The length of each range's intersection with the bucket. |
+| Budget against spending, cost per person served | A ratio of two measures, often from two modules (a bridge). |
+| Valued volunteer hours | Hours times a rate that changes over time. |
+| Money and Grants totals a role cannot list rows for | Aggregates over rows the viewer cannot read, which a `security_invoker` VIEW cannot return. |
+
+Packs would hand-write these anyway. Otherwise the registry would grow, one column at a time, into a query compiler that needs a core release for each new shape. Regenerating VIEWs after an organization changes its schema was the engine's other benefit, but it adds little: deployment automation re-applies every pack on every deploy (decision 8).
+
+**What core supplies instead.** Report VIEWs are ordinary SQL that packs and integrators write and own. Core supplies the parts that are hard to get right and the same everywhere:
+
+- **Dimension closure.** `dimension_closure(p_dimension_key TEXT) RETURNS TABLE (descendant_id BIGINT, ancestor_id BIGINT, depth INT)`. It returns one row per value and each of its ancestors, the value itself at depth 0. Like `dimension_ancestors()` it is `SECURITY INVOKER`, so a parent hidden by RLS cuts the path (decision 17). It includes retired values and refuses an unknown key with `22023`. Report SQL joins it and groups by `ancestor_id`, so `COUNT(DISTINCT person_id)` is unduplicated at every rollup level by construction. This answers decision 18 (decision 21).
+- **Periods.** `report_periods(p_bucket_kind TEXT, p_from DATE, p_to DATE) RETURNS TABLE (bucket_kind TEXT, bucket_start DATE, bucket_end DATE)`, with a half-open `[bucket_start, bucket_end)`. It takes `month`, `quarter`, `year` and `fiscal_year`; the fiscal year starts at the integrator config key `fiscal_year_start_month` (whole number 1 to 12, default 1, in the `reporting` group, seeded by the same migration as `report_min_cell_size`). Each measure shape is then a plain join condition:
+  - a dated event: `date >= bucket_start AND date < bucket_end`
+  - a range in the period: `daterange(start_date, end_date, '[]') && daterange(bucket_start, bucket_end)`
+  - active at period end: `start_date < bucket_end AND (end_date IS NULL OR end_date >= bucket_end)`
+
+  Per-grant years stay open question 3.
+- **Suppression.** The `report_min_cell_size` key and `metadata.report_min_cell_size()` stay exactly as decision 6 designed them. `report_cell_suppressed(p_cell_size BIGINT) RETURNS BOOLEAN` compares a cell's distinct-person count with the threshold. A report VIEW returns `NULL` and `is_suppressed = true` for such a cell, keeping the row, as Small-cell suppression describes.
+
+A pack VIEW for people served, by program and quarter:
+
+```sql
+CREATE VIEW public.report_people_served WITH (security_invoker = true) AS
+SELECT p.bucket_kind, p.bucket_start,
+       c.ancestor_id AS program_id,
+       COUNT(DISTINCT e.person_id) AS people_served
+FROM report_periods('quarter', DATE '2024-01-01', CURRENT_DATE) p
+JOIN enrollments e
+  ON daterange(e.start_date, e.end_date, '[]') && daterange(p.bucket_start, p.bucket_end)
+JOIN dimension_closure('program') c ON c.descendant_id = e.program_id
+GROUP BY GROUPING SETS ((p.bucket_kind, p.bucket_start, c.ancestor_id), (p.bucket_kind, p.bucket_start));
+```
+
+The all-programs row comes from the second grouping set, so its `program_id` is NULL. A NULL there is ambiguous on a fill-exempt axis, where NULL also means Unassigned. That is why the registry names a marker column for the all-values row (below), which a real pack VIEW adds with `GROUPING(c.ancestor_id) = 1`.
+
+**Functions inside a definer VIEW still run as the caller.** PostgreSQL checks the tables a non-invoker VIEW reads with its owner's rights, but a function it calls runs as the querying user. So `dimension_closure()` returns what the viewer can read, even in a VIEW that runs as its owner. Dimension tables are normally readable by every signed-in role. A pack that hides dimension rows and still wants a full rollup in an owner VIEW joins the dimension table itself.
+
+**The report registry.** The registry's purpose is to let a VIEW change without editing the widgets that read it. Widgets name keys, never a VIEW or its columns. The registry maps those keys to the VIEW and columns that are current, so a pack can do any of these and re-register without touching a dashboard:
+- rename a VIEW
+- split it in two
+- move a measure to another column
+- replace a hand-written VIEW with a generated one
+
+For each report the registry also holds the stat card's defaults. Pack authors set them for their packs, and integrators for their own VIEWs. An instance can change a default, and every card without an override follows.
+
+Three tables, all written only through the registration function:
+
+- **`metadata.report_views`**, one row per report:
+  - `report_key` (primary key), `view_name` (a VIEW in `public`), and `pack_key` (NULL for an integrator's own).
+  - `display_name` and `description`, translated through `metadata.t()` under source type `report_view`.
+  - `grain_columns TEXT[]`: the columns that make a row unique. The stat card's query pins every one of them, so it returns exactly one row.
+  - `period_column` and `bucket_kind_column`.
+  - `runs_as` (`invoker` or `owner`) and an optional `runs_as_reason`.
+  - Defaults: `default_measure_key`, `default_bucket_kind`, `default_period` (`current`, `previous` or `last_complete`), `default_comparison` (`none`, `prior_period` or `prior_year`), and `sort_order`.
+- **`metadata.report_view_measures`**, keyed `(report_key, measure_key)`:
+  - `column_name`, `display_name` (source type `report_view_measure`), `unit_label` and `format` (`number`, `money`, `percent` or `hours`).
+  - `additivity`, which tells charts and exports whether a total may be computed by summing:
+    - `additive` sums across axes and periods;
+    - `snapshot` sums across axis values but never across periods;
+    - `non_additive` (unduplicated counts, ratios) never sums.
+  - `cell_size_column` and `suppressed_column` when the VIEW suppresses cells.
+  - `trend` (`up_is_good`, `down_is_good` or `neutral`) for the card's comparison arrow, and `sort_order`.
+- **`metadata.report_view_axes`**, keyed `(report_key, axis_key)`:
+  - `column_name`, `display_name` (source type `report_view_axis`), and `dimension_key` (NULL for a plain breakdown such as county or age band).
+  - `is_demographic`.
+  - `rollup`: `includes_descendants` when a parent's row counts its subtree, or `leaf`.
+  - `all_values_column`: a boolean column true on the all-values row. A NULL axis value is not enough, because on a fill-exempt axis NULL means Unassigned (Build amendments, 2026-12-17).
+  - `default_pin`: the value the stat card pins when the widget does not; NULL means the all-values row.
+
+**Registration.** `register_report_view(p_report JSONB)` takes the whole report: its row, its measures and its axes. It replaces the stored rows, so pack scripts call it on every deployment, like `register_dimension()`.
+- It refuses, with `22023`, a VIEW that does not exist and a named column the VIEW lacks.
+- It reads `runs_as` from the VIEW's `security_invoker` option, so the record cannot disagree with the VIEW. An owner VIEW is accepted and nothing else is checked (decision 20). Such a VIEW still needs a line in the instance's view-security allowlist, which the guard test reads; the registry does not replace that file.
+- It creates no DDL, so the guard is `metadata._is_db_admin()`, and an admin JWT is safe on this path (decision 9's `row_filter` concern does not arise).
+- A re-registration that drops a measure or axis key that a widget config still names succeeds. It raises a `NOTICE` naming each dashboard and widget that uses the key (decision 23).
+- `unregister_report_view(p_report_key)` does the same for every widget that names the report.
+
+**Client view.** `schema_report_views` returns one row per report, with its measures and axes as JSON arrays and labels translated. Like `schema_dimensions.missing_columns`, it has a `missing_columns` field naming registered columns that the VIEW no longer has: a VIEW changed outside registration. Clients treat those measures and axes as missing. Registration and translations move a `reports` row in `schema_cache_versions`, so open browsers pick up a change on their next navigation.
+
+**Widgets.**
+- The stat card (#279) is configured as `{ "report": "people_served" }`. Overrides are optional: `measure`, `bucket`, `period`, `comparison`, `pins` (axis key to value) and `label`. From the registry and the overrides, the card builds one PostgREST query against the current VIEW (two with a comparison), pinning every grain column.
+- When a named report, measure or axis key no longer exists, the card shows a translated "This measure is no longer in this report" state instead of a load error. A dropped pin key is ignored, with a console warning.
+- The chart widget may name a `report` instead of an `entityKey` to get the same indirection. That is optional in phase 1.
+
+**What changes for packs.**
+- A pack script creates its VIEWs (`DROP VIEW`, then `CREATE VIEW`, repeating `WITH (security_invoker = true)` unless the VIEW is meant to run as its owner) and registers each one.
+- Woven may generate those VIEWs from a pack spec when it writes the pack. That generator belongs to the authoring tools, not to core, and it changes nothing at run time.
+- A bridge pack's VIEW reads both modules' published tables, never another pack's VIEWs, so either pack can reshape its VIEWs without breaking the bridge.
+- Pack versions and the domain version work as decision 8 describes.
+
+**Effect on the rest of this design.**
+- *Measure registry*: superseded, including `register_report_measure()`, the generated `_by_period` and `_breakdown` VIEWs, `row_filter` and `suggest_report_measures()`. Its rules for unduplicated counts, and the threat model and thresholds of Small-cell suppression, still describe what report VIEWs must do. Core now supplies helpers for them rather than generating the VIEWs.
+- *Small-cell suppression*: what it protects changes. A viewer of an owner VIEW sees aggregates over rows they cannot list, so for those VIEWs suppression protects live dashboards too, not only output that leaves the instance. Complementary suppression stays open question 4.
+- *Report definitions* (phase 2) reference `(report_key, measure_key)` pairs instead of `measure_keys`. Their own key becomes `definition_key`, so `report_key` names one thing only.
+- *Outcomes* stay deferred (decision 4). An outcome measure is a report VIEW over the indicator tables when they exist.
+- *Money and Grants* totals for roles that cannot list the rows may be an owner report VIEW instead of a template-level totals table. Woven decides which.
+
+#### Build amendments (2026-12-18)
+
+*Issues #298 and #279, built in v0.99.0 (migrations `v0-99-0-report-helpers`, `v0-99-0-report-registry` and `v0-99-0-report-translations`).*
+
+- **`report_periods()` checks its range.** It raises `22023` for a NULL argument, `p_from` after `p_to`, a span over 100 years or an unknown kind, and returns every bucket that intersects `[p_from, p_to]`, so the bucket holding `p_from` comes back even when `p_from` falls inside it. `year` and `fiscal_year` are separate kinds even when the fiscal year starts in January, so a card's period name follows the kind it asked for.
+- **`report_cell_suppressed()` never suppresses 0 or NULL.** An empty cell names nobody, and suppressing zeros would hide that a program served no one. `fiscal_year_start_month` and `report_min_cell_size` are not public keys; the `instance_config` update trigger checks both ranges.
+- **Every grain column must be accounted for.** Registration refuses (`22023`) a grain column that is not the period column, the bucket kind column, an axis column or an axis's `all_values_column`. The stat card pins every grain column but the period column, so a grain column the registry could not pin would return several rows per bucket and the card would show one at random.
+- **A suppressed column must be boolean**, and so must an `all_values_column`; registration checks the VIEW's column types, not only their names. Unknown fields at any level are refused, so a misspelled `all_value_column` fails at install instead of being dropped.
+- **One read per card, not two.** The design read the shown bucket and, with a comparison, the compared one. The card asks `rpc/report_periods` for three years of buckets of its kind, then reads the VIEW once with `period_column=in.(…)` over all of them, and core picks the cells. This also makes `last_complete` exact: the newest bucket that ended by today and has a row.
+- **Core owns the card's rules.** `planStatCard()`, `statCardWindow()`, `statCardQuery()`, `pickStatCardCells()` and `compareStatCardCells()` in `packages/core/src/reports/`, and `formatReportValue()` / `formatReportChange()` for the measure formats, so the MCP server or another client shows the same number. A `money` measure whose `unit_label` is an ISO 4217 code is shown in that currency; the registry holds no currency of its own.
+- **The registry is readable by everyone, including anonymous callers**, because a public dashboard's card reads it before the report. It holds labels and column names, nothing about the data; the report VIEW's own RLS still decides what each caller counts.
+- **A `reports_version` singleton, not `MAX(updated_at)`**, feeds the `reports` row of `schema_cache_versions`: unregistering deletes rows, which a maximum cannot see. Label translations move the `translations` row as before, and the app drops its report cache on either row.
+- **Not built in phase 1:** the chart widget's `report` key, the card's link to a filtered List page (a report row has no List page, and mapping a bucket and pins back to an entity's filters is not designed), and threshold colors on the value. Only the change badge is colored, by `trend`.
+- **Example.** The neighborhood-hub example registers `tool_borrowers` (`init-scripts/50_neh_lending_report.sql`): distinct borrowers (non-additive, suppressed below 5) and served reservations (additive) by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`, with an all-categories row, and a four-card "NEH Lending Impact" dashboard.
+
 ### Measure registry
+
+*Superseded 2026-12-18 by the amendment above; kept for its reasoning on unduplicated counts and suppression.*
 
 The generalizing device is a metadata table. A measure is a declared aggregate over one entity:
 
@@ -241,9 +379,9 @@ Suppression is primary only: each cell is judged alone. A suppressed value can b
 
 ### Report packs
 
-A report pack is a set of SQL statements installed with a module: measure registrations, any supporting VIEWs the measures read, a dashboard with widgets over the generated VIEWs, document templates, and translations for all of their labels. Packs are **instance content**, so they live in the Woven deployment line and are applied by deployment automation, never by core migrations (the "Instance-Specific Data Is Off-Limits" rule in `postgres/migrations/README.md`).
+A report pack is a set of SQL statements installed with a module: measure registrations, any supporting VIEWs the measures read, a dashboard with widgets over the generated VIEWs (*amended 2026-12-18:* the pack's own report VIEWs and their registrations, with widgets that name registry keys), document templates, and translations for all of their labels. Packs are **instance content**, so they live in the Woven deployment line and are applied by deployment automation, never by core migrations (the "Instance-Specific Data Is Off-Limits" rule in `postgres/migrations/README.md`).
 
-Each pack is an idempotent SQL script with an `install_report_pack('<pack_key>')` entry point that upserts its rows and re-creates its VIEWs, so re-running after a module upgrade is safe. Re-creating means `DROP VIEW` and `CREATE VIEW ... WITH (security_invoker = true)`, not `CREATE OR REPLACE VIEW`, which refuses to change a column's type after an organization widens a source column.
+Each pack is an idempotent SQL script with an `install_report_pack('<pack_key>')` entry point that upserts its rows and re-creates its VIEWs, so re-running after a module upgrade is safe. Re-creating means `DROP VIEW` and `CREATE VIEW ... WITH (security_invoker = true)` (or without it, for a VIEW meant to run as its owner, decision 20), not `CREATE OR REPLACE VIEW`, which refuses to change a column's type after an organization widens a source column.
 
 **Packs and the domain version.** *Decided 2026-11-06 (decision 8).* Install scripts record a schema decision and raise the domain version (`docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`), and a pack creates VIEWs, so it changes the schema too. Applying every pack on every deployment must not raise the version each time. Each pack therefore registers itself in `metadata.modules` with its own version (`module_key` `pack:<pack_key>`), records a decision and bumps the domain version only when it is absent or its registered version is older, and otherwise re-creates its VIEWs and upserts its rows without a decision.
 
@@ -329,15 +467,17 @@ What install scripts need besides the registry (a check of the elements they dep
 
 ### Permissions
 
-- Report VIEWs are `security_invoker`. A viewer's dashboard shows aggregates of rows they could list. There is no separate "reporting" permission in Phase 1.
-- Breakdown VIEWs over small populations can re-identify people. Packs mark demographic breakdown columns, and the generated VIEW suppresses cells below the instance's `report_min_cell_size` (default 5), not the widget. See Small-cell suppression under Measure registry.
+- Report VIEWs are `security_invoker`. A viewer's dashboard shows aggregates of rows they could list. There is no separate "reporting" permission in Phase 1. *Amended 2026-12-18:* a registered VIEW may run as its owner, to show totals over rows a role cannot list. `schema_report_views.runs_as` records it, and the instance's view-security allowlist names it (decision 20).
+- Breakdown VIEWs over small populations can re-identify people. Packs mark demographic breakdown columns, and the generated VIEW suppresses cells below the instance's `report_min_cell_size` (default 5), not the widget (*amended 2026-12-18:* the pack's VIEW, through `report_cell_suppressed()`). See Small-cell suppression under Measure registry.
 - De-identified exports are a dedicated entity with their own `read` permission, granted to an analyst role.
-- `register_dimension()`, `register_report_measure()` and `register_module()` are called by install scripts that run as the deployment role without a JWT. Their in-body guard is `metadata._is_db_admin()`, not `is_admin()`. See `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`. Report-definition writes are admin-only RPCs guarded by `is_admin()`. Both follow the function security rules.
+- `register_dimension()`, `register_report_measure()` (*amended 2026-12-18:* `register_report_view()`) and `register_module()` are called by install scripts that run as the deployment role without a JWT. Their in-body guard is `metadata._is_db_admin()`, not `is_admin()`. See `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`. Report-definition writes are admin-only RPCs guarded by `is_admin()`. Both follow the function security rules.
 - **DDL from definer functions.** *Decided 2026-11-06 (decision 9).* `_is_db_admin()` also admits an admin JWT over PostgREST (its first branch is `is_admin()`), and an application admin cannot otherwise run DDL. Two registry functions generate DDL as the function owner, so each limits what that path can reach:
-  - `register_report_measure()` concatenates `row_filter` SQL text into a VIEW definition. A non-NULL `row_filter` is accepted only from a session without a JWT that `_is_db_admin()` admits (a superuser or `CREATEROLE` login, through a `metadata._is_deployer()` helper with no `is_admin()` branch). Admins accepting suggestions on the Measures page send no filter. Without this, an application admin could inject DDL that runs as the owner.
+  - *Moot since 2026-12-18:* `register_report_view()` generates no DDL, so this limit has nothing left to guard. `register_report_measure()` concatenates `row_filter` SQL text into a VIEW definition. A non-NULL `row_filter` is accepted only from a session without a JWT that `_is_db_admin()` admits (a superuser or `CREATEROLE` login, through a `metadata._is_deployer()` helper with no `is_admin()` branch). Admins accepting suggestions on the Measures page send no filter. Without this, an application admin could inject DDL that runs as the owner.
   - `register_dimension()` installs triggers on the table it is given. Over the API it accepts only a base table that `schema_entities` lists or a table in a schema the framework owns for this purpose (`accounting`); identifiers are quoted with `%I` and only the fixed delete and parent guards are installed. *As built (v0.85.0): any base table in `public`; see Build amendments (API scope).*
 
 ### What the frontend needs
+
+*Amended 2026-12-18:* phase 1 needs the stat card (#279) reading `schema_report_views`, with its translated missing-key state. The Measures page and suggestions below are superseded by a **Report views** admin page, which lists registered reports with their pack, `runs_as`, missing columns and the widgets that use each key.
 
 Phase 1 needs no new widget types. Phase 2 needs:
 
@@ -353,26 +493,35 @@ Phase 1 needs no new widget types. Phase 2 needs:
 | 1 | How reports know what to cut by | A `metadata.dimensions` registry; owners create and register their own tables; axes derive from FKs. **Decided 2026-11-03.** | A fixed core `metadata.programs` table bridged to `public`: keeps hard FKs but bakes one nonprofit word into core and allows one hierarchy per instance. |
 | 1a | Accounting dimension slots | Two `(dimension_key, value_id)` slots validated by trigger, with a delete guard on registered tables; `account_id` and `funding_source_id` stay hard FKs. Proposed; amends the accounting design. | Keep `accounting.programs` with a hard FK: simpler SQL, but Money and Grants then owns the program vocabulary and the people verticals depend on it. |
 | 1b | Key type of registered dimension tables | `BIGINT`, checked by `register_dimension()`; `default_value_id`, the accounting slots and report filters are `BIGINT`. Follows the instance convention for `public` tables, so `programs`, `sites` and `accounting.funding_sources` need no exception. The accounting design's dimension tables change to match. **Decided 2026-11-05.** | `UUID`: ids cannot be enumerated and can be generated before insert, but the instance convention and the integrator examples use `BIGINT`, and a registry that accepted both would need a type column and two value columns per slot. |
-| 2 | Phase 1 data access | Generate `security_invoker` VIEWs per measure. **Accepted 2026-11-03.** | A generic `report_measure_values()` RPC. More flexible for ad hoc periods, but needs a new widget data source and reimplements RLS in the RPC. Add later. |
+| 2 | Phase 1 data access | Generate `security_invoker` VIEWs per measure. **Accepted 2026-11-03; superseded 2026-12-18 by decision 19.** | A generic `report_measure_values()` RPC. More flexible for ad hoc periods, but needs a new widget data source and reimplements RLS in the RPC. Add later. |
 | 3 | Where packs live | Woven deployment line, applied by automation. **Accepted 2026-11-02.** | Core migrations. Violates the instance-content rule and ties every instance to Woven's module vocabulary. |
 | 4 | Outcomes in Phase 1 | No; outputs and demographics only. **Open**: not yet decided. | Ship indicator and measurement tables now. Doubles the People Served schema before a customer has asked for outcome tracking in the product. |
 | 5 | Module registry scope | Table plus two functions, no dependency resolution | A full module system. Premature with zero modules installed anywhere. |
 | 6 | Small-cell suppression threshold | Integrator config key `report_min_cell_size`, default 5, minimum 1 (1 turns suppression off), read at query time through a definer helper that falls back to 5. Cell size is the distinct count of `subject_column`. **Decided 2026-11-05.** | Fixed at 5: simpler, but some funders and evaluators require a higher threshold. A floor of 5 would stop an organization from weakening suppression, at the cost of exact small counts on staff-only instances. |
 | 7 | Hierarchy integrity | `register_dimension()` installs the generalized `tree_parent_guard` trigger (column names as trigger arguments, `USING CONSTRAINT = 'tree_parent_cycle'`), with no column list so the parent column can still be dropped, serialized per table by an advisory lock. The same trigger serves non-dimension trees (Tree List View design). **Decided 2026-11-05.** | A `CHECK` or exclusion constraint cannot see ancestors. An `ltree` path column would need maintenance triggers and the extension this design avoided. |
 | 8 | Pack versions | Packs register in `metadata.modules` as `pack:<pack_key>` with their own version, and record a decision and raise the domain version only when absent or older; otherwise they re-create VIEWs and upsert rows silently. **Decided 2026-11-06.** | A separate pack registry: `module_installed()` never sees packs, but a second table with the same shape and a second version check for interface `module` elements. |
-| 9 | DDL from definer functions | `register_report_measure()` accepts a non-NULL `row_filter` only from a deployer session (`metadata._is_deployer()`); `register_dimension()` over the API installs its fixed guards only on listed `public` tables or framework schemas. **Decided 2026-11-06.** | `_is_db_admin()` alone: simpler, but an application admin could inject DDL that runs as the function owner. |
+| 9 | DDL from definer functions | *The `row_filter` half is moot since 2026-12-18 (decision 19).* `register_report_measure()` accepts a non-NULL `row_filter` only from a deployer session (`metadata._is_deployer()`); `register_dimension()` over the API installs its fixed guards only on listed `public` tables or framework schemas. **Decided 2026-11-06.** | `_is_db_admin()` alone: simpler, but an application admin could inject DDL that runs as the function owner. |
 | 10 | Where `default_value_id` is filled | A `BEFORE INSERT` trigger on each referencing table, installed and refreshed by `register_dimension()`; a retired default is skipped. **Decided 2026-11-19.** | The Create page only: no DDL on referencing tables, but import, MCP and SQL inserts get no default. A column `DEFAULT`: simple, but static, so it ignores later default changes and retirements. |
 | 11 | Deleting dimension rows | Refused for every row; rows are retired through a required `active_column`. **Decided 2026-11-19.** | Refuse only rows referenced by accounting slots: allows cleanup of mistakes, but protects nothing until accounting exists. |
 | 12 | Changing the default | `set_dimension_default()` RPC; admin UI deferred. **Decided 2026-11-19.** | Re-run `register_dimension()` with a new default: works, but couples a data change to a registration that also installs triggers. |
 | 13 | How clients recognize a Dimension | From the FK target against the registry (`schema_dimensions`), like system types; no column on `schema_properties`, no contract hash change. **Decided 2026-11-20**, superseding a `dimension_key` column in the hash (2026-11-19). | A derived `schema_properties.dimension_key`: one fewer request, but a derived column the other FK-target types do not need, and a one-time hash change on every instance. |
 | 14 | Sibling order of dimension rows | `register_dimension(p_sort_column)`, a `sort_order` column by convention, else label; requested from PostgREST. **Decided 2026-11-20.** | A separate `set_dimension_sort_column()` setter: keeps the v0.85.0 signature, but adds a function where a registration parameter is the natural place while v0.85.0 is deployed nowhere. Alphabetical only: no setting, but the tree select and the tree list would disagree. |
+| 15 | Exempting a `NOT NULL` column | Refused by `set_dimension_fill_exempt()`; a column made `NOT NULL` later keeps its fill with a `NOTICE`. **Decided 2026-12-17.** | Allow it and let inserts fail: honors the mark, but turns a missing value into an error far from its cause. |
+| 16 | Exemptions in `compare_interface()` | Not now; install scripts call the idempotent setter. **Decided 2026-12-17.** | A new interface element: lets a script detect an exemption removed by hand, at the cost of a new element kind before any module needs it. |
+| 17 | `dimension_ancestors()` under RLS | Returns `parent_id`, so a cut path is visible. **Decided 2026-12-17.** | A `SECURITY DEFINER` walk: always complete, but reveals ancestors the caller cannot read. Value ids only: simpler, but a cut path looks complete. |
+| 18 | Set-based ancestors | Scalar only, with the cost documented. **Decided 2026-12-17; superseded 2026-12-18 by decision 21.** | An array variant now: fewer calls for report SQL, but its shape should follow the measure engine, which is not built. |
+| 19 | How report VIEWs are made | Packs and integrators write them, with core helpers for dimension closure, periods and suppression, and register them; core generates no VIEW. **Decided 2026-12-18**, superseding decision 2. | The measure engine: one declaration per measure and VIEWs regenerated by core, but it cannot express range, snapshot, ratio or rate measures without growing into a query compiler. No core support at all: least core work, but every pack re-implements rollup, periods and suppression, and widgets bind to VIEW and column names. |
+| 20 | Owner (definer) report VIEWs | Allowed. Registration records `runs_as` from the VIEW and checks nothing; the instance's view-security allowlist still names the VIEW. **Decided 2026-12-18.** | Invoker only: one rule, but totals over rows a role cannot list (Money and Grants) would need a separate totals table. Require a reason or an allowlist entry at registration: more friction for the same outcome, since the guard test already enforces the allowlist. |
+| 21 | Set-based rollup | `dimension_closure(key)` returning (descendant, ancestor, depth), `SECURITY INVOKER`. **Decided 2026-12-18**, superseding decision 18. | An array form of `dimension_ancestors()`: same data, but report SQL joins a closure more naturally than it unnests arrays. |
+| 22 | What widgets name | Registry keys (`report`, `measure`, axis keys for `pins`), never a VIEW or a column. The registry holds the stat card's defaults (measure, bucket, period, comparison, pins), set by pack authors or integrators; a widget config holds only overrides. **Decided 2026-12-18.** | VIEW and column names in the widget config, as the chart widget takes today: no registry, but every VIEW change means editing each dashboard that uses it. |
+| 23 | A re-registration drops a key a widget uses | Succeed, and raise a `NOTICE` naming each dashboard and widget; the widget shows a translated "no longer in this report" state. **Decided 2026-12-18.** | Refuse the registration: no broken card, but a pack upgrade would then fail on any instance whose dashboards use the old key, blocking the deploy. |
 
 ## Phasing
 
 | Phase | Scope | Depends on |
 |---|---|---|
-| 1 | `metadata.dimensions`, `register_dimension()` with delete and parent-cycle guards, `dimension_subtree()` and the `Dimension` property type; Woven `programs` table registered as `program`; `metadata.modules` and guards; interface comparison and the install path for domain version (`docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`); `metadata.report_measures` with VIEW generation and small-cell suppression (`report_min_cell_size`); `people_served` and `volunteers` packs; dashboards over generated VIEWs; Excel export of report VIEWs | People Served module schema; chart widget (built); instance config store (built); Domain Version (built) |
-| 2 | Report definitions; stat card widget with targets; Measures and Reports admin pages; `suggest_report_measures()`; `money_grants` pack and the first pair pack (cost per unit of service) | Accounting Attribution Phase 1; Instance config store |
+| 1 | `metadata.dimensions`, `register_dimension()` with delete and parent-cycle guards, `dimension_subtree()` and the `Dimension` property type; Woven `programs` table registered as `program`; `metadata.modules` and guards; interface comparison and the install path for domain version (`docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md`); ~~`metadata.report_measures` with VIEW generation~~ (*amended 2026-12-18, #298:* `dimension_closure()`, `report_periods()`, `report_cell_suppressed()`, the report registry with stat card defaults, `schema_report_views`, and the stat card widget (#279)) and small-cell suppression (`report_min_cell_size`); `people_served` and `volunteers` packs; dashboards over registered report VIEWs; Excel export of report VIEWs | People Served module schema; chart widget (built); instance config store (built); Domain Version (built) |
+| 2 | Report definitions; stat card targets (*amended 2026-12-18:* the card itself moves to phase 1); Report views and Reports admin pages (~~Measures page~~, ~~`suggest_report_measures()`~~, superseded 2026-12-18); `money_grants` pack and the first pair pack (cost per unit of service) | Accounting Attribution Phase 1; Instance config store |
 | 3 | Document-template delivery and scheduled rendering; de-identified export pattern; `staff_time` and remaining pair packs | Document Template system; Staff and Time module |
 | 4 | Outcome indicators sub-module and its pair pack; generic measure RPC for ad hoc queries | Customer demand |
 
@@ -387,7 +536,7 @@ Phase 1 needs no new widget types. Phase 2 needs:
 
 1. Does the accounting design accept replacing `accounting.programs` and `program_id` with two registry-validated dimension slots, with the QuickBooks Class mapping read through `external_id_column`?
 2. Which demographic columns does People Served normalize (city, county, ZIP are certain; age band, household size, race and ethnicity categories need the module's data design)?
-3. Fiscal year: an instance config key, or a per-dimension-value column for organizations whose grants run on the funder's year?
+3. Fiscal year: an instance config key, or a per-dimension-value column for organizations whose grants run on the funder's year? *2026-12-18:* `report_periods()` reads a new instance key, `fiscal_year_start_month`. Per-grant years remain open, and a report definition's `range` covers them meanwhile.
 4. ~~Small-cell suppression threshold: fixed at 5, or a config key?~~ Answered 2026-11-05: config key `report_min_cell_size`, default 5 (decision 6). Still open: should the engine add complementary suppression, and how far? Within one breakdown group (dimension value, bucket, breakdown column) the usual fix also suppresses the next-smallest cell. That does not close subtraction across bucket kinds, rollup levels or overlapping `range` periods (see Small-cell suppression). Since suppression protects output that leaves the instance, a narrower answer may be enough: apply complementary suppression and a single bucket kind only in document and export renderings, and leave live dashboards primary-only.
 5. How many accounting slots: two fixed, or a slot count read from the registry at migration time?
 6. Should the accounting module and Money and Grants converge into one design, and with registered dimensions, can accounting move into `public` instead of its own schema? (Future research, outside this design.)

@@ -1,7 +1,7 @@
 # Guided Form System Design
 
-**Status**: Design — revised, implementation ready
-**Version target**: TBD (next minor after 0.42.x)
+**Status**: Implemented (v0.48.0; amended through v0.90.0)
+**Version target**: v0.48.0
 
 ## Overview
 
@@ -690,8 +690,48 @@ $$;
 ```
 
 This trigger is created dynamically per workflow parent table when `lock_on_submit = TRUE`.
-Step tables inherit the lock indirectly: since their parent FK uses `ON DELETE CASCADE`,
-updates to step records are allowed only if the parent is not submitted.
+
+**Step tables** (v0.89.1, issue #178). The trigger covers the parent table only. Step tables are
+locked through their row-level security instead: when the form has `lock_on_submit = TRUE`, the
+owner write policies `add_guided_form_step()` creates (`gf_child_insert`, `gf_child_update`,
+`gf_child_delete`) also require the parent's `submitted_at` to be NULL, so the owner of a submitted
+form can read its step rows but can no longer insert, change or delete them. Before v0.89.1 these
+policies checked only that the caller owned the parent, and this section wrongly said the step
+tables inherited the lock; the owner could change a submitted form's step rows through the API
+(the UI hid the Edit buttons).
+
+- Policies, not a trigger, because the RBAC policies (`gf_child_rbac_*`) must stay as they are: a
+  role with `update` or `delete` on the parent can still correct a submitted form, as it can on the
+  parent itself. A trigger would block staff too.
+- `metadata._guided_form_step_owner_policies()` builds the three policies in one place. It is called
+  by `add_guided_form_step()` and by the v0.89.1 migration, which rebuilds them on every existing
+  step table of a locked form that still carries all three generated policies. A table whose
+  generated policies an instance replaced is left alone, with a NOTICE.
+- The locked policies name the parent's `submitted_at`, which Postgres resolves when the policy is
+  created. A parent without the column (an install that adds it in a later script, as
+  neighborhood-hub did) made `CREATE POLICY` fail, and the function's exception handler then
+  returned `success = false` and undid the whole step, RLS included, leaving the step table open.
+  See "The parent's `submitted_at`" below; since v0.90.0 the failure raises instead (Amendment: the
+  setup functions raise on failure).
+- Like the parent trigger, the lock is fixed when the step is added. Changing
+  `metadata.guided_forms.lock_on_submit` afterwards does not rebuild the policies.
+- Junction tables that hang off a step table get no generated policies. The integrator writes
+  them, and repeats the `submitted_at IS NULL` condition there
+  (`docs/INTEGRATOR_GUIDE.md`, Guided Forms, What the submission lock covers).
+
+**The parent's `submitted_at`** (v0.89.1). Every guided form needs it, not only locked ones:
+`submit_guided_form()` always sets it, the parent lock trigger reads it, and the locked step
+policies name it. Before v0.89.1 core added the parent's status column but left `submitted_at` to
+the integrator, so a parent without it registered fine and failed only when a user submitted (the
+lock trigger even skipped such tables at runtime, so the lock silently did nothing).
+
+- `register_guided_form()` adds a hidden `submitted_at TIMESTAMPTZ` to a parent that lacks it, after
+  its checks, so a refused registration adds nothing. An existing column keeps its properties row.
+- `add_guided_form_step()` does the same, for forms registered before v0.89.1.
+- The migration adds no columns to instance tables. It raises a NOTICE for every existing form whose
+  parent lacks the column, and the policy rebuild skips such parents.
+- An install script that adds the column after registering must use `ADD COLUMN IF NOT EXISTS`
+  (neighborhood-hub's script 14 was changed for this).
 
 ---
 
@@ -1618,6 +1658,55 @@ This is desired behavior — old workflows that are never touched remain valid, 
 must comply with current rules.
 
 ---
+
+## Amendment: the setup functions raise on failure (v0.90.0)
+
+`register_guided_form()`, `add_guided_form_step()`, `add_guided_form_step_condition()`,
+`rebuild_guided_form_triggers()` and `grant_guided_form_permissions()` are install-time functions:
+only setup scripts call them, nothing in the app, core or the MCP server does. Until v0.90.0 the first
+four ended in `EXCEPTION WHEN OTHERS` and returned `{success: false, message}`, and
+`grant_guided_form_permissions()` returned it for an unknown form, so a mistyped key granted nothing. Scripts call them with a bare `SELECT` and never read the
+result, so a refused call was silent, and the handler's subtransaction undid whatever the call had
+done before failing:
+
+- In #192 a parent without `submitted_at` made `CREATE POLICY` fail inside `add_guided_form_step()`.
+  The rollback took the step's `ENABLE ROW LEVEL SECURITY` with it, neighborhood-hub's script 05
+  carried on, and two step tables shipped without RLS. Only CI's "every table has RLS" test noticed.
+- `examples/neighborhood-hub/init-scripts/33b_neh_fix_event_details_step.sql` exists to repair an
+  earlier case: the admin guard refused the call on a managed database (the guard's
+  `RAISE` was caught like any other error), and the step was never added.
+- The opposite failure also existed: `register_guided_form()` added the parent's status column and
+  only then returned `success = false` for a non-`BIGINT` key, so a refused registration left a
+  column behind.
+
+Since v0.90.0 each failure raises with a SQLSTATE (`42501` not an admin, `42P01` missing table,
+`22023` other bad input, `23505` duplicate; table in `docs/INTEGRATOR_GUIDE.md`, Guided Forms,
+Setup errors), and every check runs before the first DDL statement. A script run with
+`ON_ERROR_STOP` stops at the failing call, and the transaction's rollback removes everything the
+call did.
+
+- **Duplicates raise too.** Re-running a setup call for an existing form or step is not made an
+  idempotent no-op: a silent no-op would hide a script that drifted from what the database holds
+  (a step re-added with another table or order). Setup runs once; a script that must re-run guards
+  the call itself.
+- **Explicit pre-checks instead of `WHEN unique_violation`.** The old handler labeled every unique
+  violation as "already exists", including the `(guided_form_key, step_order)` one, so a taken
+  order was reported as a duplicate step key. The checks for the form key, the step key, the step
+  order (naming the step that holds it) and a menu heading under the step table's key now run first;
+  any other unique violation surfaces with its own constraint name.
+- **`rebuild_guided_form_triggers()` gets the admin guard.** It is `SECURITY DEFINER`, was granted
+  to `authenticated` and had no guard (the v0.76.5 audit missed it), so any signed-in user could
+  make it drop and recreate triggers on every form's parent table under `ACCESS EXCLUSIVE` locks.
+  It now admits `metadata._is_db_admin()`, like the other setup functions.
+- **`add_guided_form_step_condition()` stays `SECURITY INVOKER`.** `authenticated` has only `SELECT`
+  on `metadata.guided_form_step_conditions`, so over the API it was always refused, admins included;
+  the refusal was hidden behind `success = false` and is now a plain `42501`. Conditions are written
+  by the deployment role. Opening it to admin JWTs would mean a definer function with a guard, which
+  nothing has asked for.
+- **Why the status and category admin RPCs keep `success = false`.** Those ten functions are called
+  by the admin pages, which read `success` and show `message` next to the field the admin edited.
+  That is a UI contract with a reader. The setup functions have no reader: the caller is a script,
+  and the only signal a script acts on is an error.
 
 ## Lock Bypass for Integrator RPCs (design spike, not scheduled)
 

@@ -90,6 +90,18 @@
     "table_name": "reservation_requests"
   },
   {
+    "column_name": null,
+    "constraint_name": "record_link_account_has_record",
+    "error_message": "An account with this email address already has a record here.",
+    "table_name": "*"
+  },
+  {
+    "column_name": null,
+    "constraint_name": "record_link_duplicate_email",
+    "error_message": "Another record that is not linked to an account already uses this email address.",
+    "table_name": "*"
+  },
+  {
     "column_name": "agreed_to_terms",
     "constraint_name": "sponsorship_application_agreed_check",
     "error_message": "Please agree to the sponsorship terms",

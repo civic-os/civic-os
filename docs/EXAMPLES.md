@@ -69,6 +69,7 @@ Every example groups its sidebar with `metadata.menu_nodes` (v0.81.0+) in one in
 | StoryMap | `07_storymap_menu_layout.sql` | One heading with a nested roster, and a root entity under Data |
 | Neighborhood Hub | `46_neh_menu_layout.sql` | Five program headings beside nodes that earlier scripts hid; the layout never writes `is_hidden`, so they stay hidden |
 | Neighborhood Hub | `47_neh_menu_dashboards.sql` | Dashboards in the menu (v0.83.0): the Tool Lending heading opens the NEH Staff dashboard, and NEH Borrower and NEH Admin sit under it as dashboard nodes. The staff and admin dashboards are role-gated, so testuser and anonymous visitors get a plain Tool Lending heading with only NEH Borrower under it |
+| Neighborhood Hub | `50_neh_lending_report.sql` | A report dashboard in the menu (v0.99.0): NEH Lending Impact, shown to admins and the NEH staff roles, sits under Tool Lending after NEH Admin |
 | Client Intake | `32_menu_layout.sql` | A heading over the entity of the same name (keyed `clients_group`, the entity labeled All Clients), nested consent records, a collapsed Reports heading over five report views, and hidden nodes from earlier scripts |
 
 The sidebar does not filter by permission: every role sees the same tree, and what each linked page shows is still decided by grants and RLS.
@@ -234,7 +235,7 @@ docker-compose up -d --build  # PostgREST auto-fetches JWKS from Keycloak
 - **Schema Decisions (ADR)** (architecture rationale)
 - **Full-text search** (staff members and incident reports)
 - **Custom dashboards** (Staff Portal personal view, Admin Overview)
-- **Dimensions** (v0.86.0: `sites` is the registered `site` dimension, so every `site_id` is a tree select with a default site and sites are retired, not deleted; `21_sites_dimension.sql`)
+- **Dimensions** (v0.86.0: `sites` is the registered `site` dimension, so every `site_id` is a tree select with a default site and sites are retired, not deleted; `21_sites_dimension.sql`; v0.94.0 exempts a task's Assigned to Site from the default fill, `22_staff_task_assigned_site_unfilled.sql`)
 - Auto-generated document checklists per staff member based on role
 - Denormalized fields with trigger-based sync
 
@@ -306,7 +307,8 @@ docker-compose up -d
 - **Status workflows** — borrower approval (pending/approved/rejected) and tool condition (in-service/maintenance/retired)
 - **Email notifications** — borrower approval and tool reservation notifications
 - **MEK workflow** — multi-entity coordination with training records and census block groups
-- **Nested dimension** (v0.86.0) — `tool_categories` is the registered `tool_category` dimension with up to three levels (Hand Tools › Digging & Soil › Shovels), so a tool type's Category is a searchable tree select ordered by `sort_order`, and a category's Parent field refuses cycles; `48_neh_tool_category_dimension.sql` reverses the earlier move into the Category system (31) with a superseding schema decision
+- **Nested dimension** (v0.86.0) — `tool_categories` is the registered `tool_category` dimension with up to three levels (Hand Tools › Digging & Soil › Shovels), so a tool type's Category is a searchable tree select ordered by `sort_order`, and a category's Parent field refuses cycles; `48_neh_tool_category_dimension.sql` reverses the earlier move into the Category system (31) with a superseding schema decision, and `49_neh_tool_categories_rls.sql` gives the table the RLS policies every other NEH table has
+- **Report and stat cards** (v0.99.0) — `50_neh_lending_report.sql` builds `report_tool_borrowers`, a `security_invoker` VIEW of distinct borrowers and served reservations per month, quarter and fiscal year, per tool category (rolled up to its ancestors through `dimension_closure()`) and for all categories, with borrower counts from 1 to 4 suppressed through `report_cell_suppressed()`. It registers the VIEW as report `tool_borrowers` and adds the NEH Lending Impact dashboard, whose four `stat_card` widgets name the report, measure, bucket and comparison by key, one of them pinned to the Hand Tools category. The mock data generator creates no tool lines on reservations, so the cards read 0 until reservations with tools are approved
 
 **Key tables:** `tool_categories`, `tool_types`, `tool_instances`, `borrowers`, `tool_reservations`, `projects`, `parcels`, `building_use_requests`, `building_use_event_details`, `building_use_room_preferences`
 

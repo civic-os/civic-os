@@ -41,6 +41,12 @@ export interface SchemaEntityTable {
     // Explicit column names that tell the frontend how to search
     fulltext_search_column?: string | null,    // tsvector column for FTS (wfts operator)
     substring_search_column?: string | null,   // column for ILIKE substring search (pg_trgm)
+    // Recurring conflict check (v0.92.0): a function in public the create-series wizard calls,
+    // (p_template jsonb, p_occurrences tstzrange[]), to list a new series' overlaps
+    recurring_conflict_rpc?: string | null,
+    // Turned off (v0.100.0): false when an admin or the deployment role turned the entity off.
+    // Only admins and the deployment role receive off entities; absent on older servers (enabled).
+    is_enabled?: boolean,
 }
 
 /** @consumer app */
@@ -71,8 +77,73 @@ export interface FileReference {
     thumbnail_status: 'pending' | 'processing' | 'completed' | 'failed' | 'not_applicable';
     thumbnail_error?: string;
     property_name?: string;  // Column name of entity property referencing this file (v0.39.0)
+    /** Who uploaded the file (`civic_os_users.id`); that user and admins may delete it (v0.97.0). */
+    created_by?: string | null;
     created_at: string;
     updated_at: string;
+    /** Static assets only: direct URLs and public-read objects (v0.88.0). */
+    is_public?: boolean;
+    /**
+     * URLs from `public.files` (v0.88.0): direct for a public file, signed and valid at least 15 minutes
+     * otherwise, NULL while a thumbnail does not exist or the instance has no S3 signing config.
+     * Read them with {@link fileDisplayUrl}; never build a URL from the keys.
+     */
+    url?: string | null;
+    thumb_small_url?: string | null;
+    thumb_medium_url?: string | null;
+    thumb_large_url?: string | null;
+    /** A signed URL that downloads under file_name. Not embedded: fetch the row when the user downloads. */
+    download_url?: string | null;
+    /**
+     * Soft delete (v0.97.0): set when the file was deleted. The row stays; its URLs are NULL and the worker
+     * deletes the objects (at once for reason `deleted`, after a grace period otherwise).
+     */
+    deleted_at?: string | null;
+    /** Key of the reason, a `file_deleted_reason` category: `deleted`, `unreferenced`, `retention`, or an instance's. */
+    deleted_reason_key?: string | null;
+    /** The reason's name, translated. */
+    deleted_reason?: string | null;
+    /** The reason's description, translated. */
+    deleted_reason_description?: string | null;
+    /** When the worker deleted the file's objects; NULL while they are kept. */
+    objects_purged_at?: string | null;
+}
+
+/**
+ * True when the file was deleted (v0.97.0): it has no URLs, and the display shows a "Deleted" chip.
+ *
+ * @consumer app
+ */
+export function isFileDeleted(file: Pick<FileReference, 'deleted_at'> | null | undefined): boolean {
+    return !!file?.deleted_at;
+}
+
+/** A display size: a thumbnail, or the original. */
+type FileDisplaySize = 'small' | 'medium' | 'large' | 'original';
+
+const FILE_URL_ORDER: Record<FileDisplaySize, readonly ('thumb_small_url' | 'thumb_medium_url' | 'thumb_large_url' | 'url')[]> = {
+    small: ['thumb_small_url', 'thumb_medium_url', 'thumb_large_url', 'url'],
+    medium: ['thumb_medium_url', 'thumb_large_url', 'url'],
+    large: ['thumb_large_url', 'url'],
+    original: ['url'],
+};
+
+/**
+ * The URL to show a file at a size: that thumbnail, else the next larger one, else the original.
+ * Null when the file has none (no signing config, not yet a record, or deleted).
+ *
+ * @consumer app
+ */
+export function fileDisplayUrl(
+    file: Pick<FileReference, 'url' | 'thumb_small_url' | 'thumb_medium_url' | 'thumb_large_url' | 'deleted_at'> | null | undefined,
+    size: FileDisplaySize,
+): string | null {
+    if (!file || isFileDeleted(file)) return null;
+    for (const field of FILE_URL_ORDER[size]) {
+        const value = file[field];
+        if (value) return value;
+    }
+    return null;
 }
 
 /** @consumer app */
@@ -314,6 +385,9 @@ export interface PaymentValue {
     total_refunded: number;  // Sum of succeeded refund amounts
     refund_count: number;    // Number of succeeded refunds
     pending_refund_count: number;  // Number of pending refunds
+    // Latest refund by creation time (v0.93.0); a later successful refund clears it
+    last_refund_failed: boolean;      // The latest refund failed
+    last_refund_error: string | null; // Its error; null without payment_refunds:read
 }
 
 /**
@@ -995,19 +1069,19 @@ export interface SeriesMembership {
 }
 
 /**
- * Conflict info returned by preview_recurring_conflicts RPC.
- * Shows which occurrences have conflicts before creating a series.
- * Added in v0.19.0.
+ * One overlap a new recurring series would have, as the entity's conflict check returns it: the function named in
+ * `metadata.entities.recurring_conflict_rpc` (`SchemaEntityTable.recurring_conflict_rpc`), called by the
+ * create-series wizard with the template and the occurrence ranges. `occurrence_index` is 1-based into the ranges
+ * sent. `entity_type` and `entity_id` name the overlapping record when it can be linked, else both are null.
+ * Added in v0.92.0, replacing `ConflictInfo` from the dropped `preview_recurring_conflicts()`.
  *
  * @consumer app
  */
-export interface ConflictInfo {
+export interface SeriesConflict {
     occurrence_index: number;
-    occurrence_start: string;
-    occurrence_end: string;
-    has_conflict: boolean;
-    conflicting_id?: number;
-    conflicting_display?: string;
+    display_name: string;
+    entity_type: string | null;
+    entity_id: string | null;
 }
 
 /**

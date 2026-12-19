@@ -21,6 +21,7 @@ import { RouterLink } from '@angular/router';
 import { menuBranchKeys } from '@civic-os/core';
 import type { MenuEntry, MenuTarget } from '@civic-os/core';
 import { TranslatePipe } from '../../pipes/translate.pipe';
+import { ContrastTextDirective } from '../../directives/contrast-text.directive';
 import { SIDEBAR_SECTION_KEYS, SidebarOpenStateService } from './sidebar-open-state.service';
 
 export { MENU_OPEN_STORAGE_KEY } from './sidebar-open-state.service';
@@ -110,7 +111,7 @@ export function menuEntryLink(entry: MenuEntry): (string | number)[] | undefined
   // The host must be the <ul> itself (see above), which an element selector cannot express.
   // eslint-disable-next-line @angular-eslint/component-selector
   selector: 'ul[appSidebarMenu]',
-  imports: [NgTemplateOutlet, RouterLink, TranslatePipe],
+  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, ContrastTextDirective],
   templateUrl: './sidebar-menu.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

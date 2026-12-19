@@ -10,6 +10,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import type { PostgRESTClient } from '../postgrest-client.js';
 import type { SchemaCache } from '../schema-cache.js';
+import { turnedOffSuffix } from '../formatters/entity.js';
 
 export function registerListEntities(
   server: McpServer,
@@ -73,7 +74,7 @@ export function registerListEntities(
         if (e.supports_recurring) features.push('recurring');
         if (e.guided_form_key) features.push('guided form');
 
-        let line = `- **${e.display_name}** (\`${e.table_name}\`)`;
+        let line = `- **${e.display_name}** (\`${e.table_name}\`)${turnedOffSuffix(e)}`;
         if (e.description) line += ` — ${e.description}`;
         line += `\n  Permissions: ${perms}`;
         if (features.length > 0) line += ` | Features: ${features.join(', ')}`;

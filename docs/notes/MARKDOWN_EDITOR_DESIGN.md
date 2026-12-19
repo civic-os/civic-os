@@ -1,6 +1,6 @@
 # Markdown Editor Design Notes
 
-> **Status**: Future feature — not yet implemented. This document captures requirements and constraints for when we build an admin-facing markdown editor.
+> **Status**: Partly superseded by the Markdown property type (v0.70.0, `docs/notes/MARKDOWN_TYPE_DESIGN.md`), whose TipTap editor covers `Markdown` columns. Authoring editors for static text and dashboard widgets, and a video toolbar, are not built. This document captures requirements and constraints for when we build an admin-facing markdown editor.
 
 ## Context
 

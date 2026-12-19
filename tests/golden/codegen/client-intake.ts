@@ -10,7 +10,7 @@ import { defineQuery as defineCoreQuery } from '@civic-os/core';
 
 export const DOMAIN_VERSION = '0.0.0' as const;
 export const FRAMEWORK_VERSION = '__MASKED__' as const;
-export const SCHEMA_HASH = 'sha256:93a4ad8284c4b594221a36e8d841d57b358bef89c9b6519574e84c1976efd559' as const;
+export const SCHEMA_HASH = 'sha256:7b66583d79fc1927fed592c379b8baab72afcec045a4807e245f6b5a671fba34' as const;
 
 export interface Database {
   entities: {
@@ -68,6 +68,15 @@ export interface Database {
           thumbnail_status: string;
           thumbnail_error: string | null;
           created_at: string;
+          is_public: boolean;
+          url: string | null;
+          thumb_small_url: string | null;
+          thumb_medium_url: string | null;
+          thumb_large_url: string | null;
+          deleted_at: string | null;
+          deleted_reason_key: string | null;
+          deleted_reason: string | null;
+          deleted_reason_description: string | null;
         } | null;
         method_id: {
           id: number;
@@ -276,7 +285,9 @@ export interface Database {
       Statuses: ClientsStatusKey;
       Actions: {
         activate: { params: {} };
+        create_account: { params: {} };
         deactivate: { params: {} };
+        invite_to_sign_in: { params: {} };
         reactivate: { params: {} };
         record_consent: { params: { p_evidence?: string; p_expires_date?: string; p_granted_date: string; p_method_id: number } };
         refer: { params: { p_partner_id: number; p_referral_date: string; p_referral_type_id: number } };

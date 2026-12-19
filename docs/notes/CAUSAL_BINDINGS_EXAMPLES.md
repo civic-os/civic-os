@@ -96,7 +96,7 @@ Paid ──→ Refunded      (manual process)
 
 | From | To | RPC | Display Name | Notes |
 |------|----|-----|-------------|-------|
-| Pending | Paid | — | Pay | Multiple pathways: Stripe `sync_reservation_payment_status` trigger OR `record_cash/check/money_order/cashapp_payment` RPCs |
+| Pending | Paid | — | Pay | Multiple pathways: card payment through the payment event handler `handle_reservation_payment_event` (v0.93.0) OR `record_cash/check/money_order/cashapp_payment` RPCs |
 | Pending | Waived | `waive_all_reservation_payments` | Waive | Bulk operation: waives ALL pending payments for a reservation |
 | Pending | Cancelled | — | Cancel | No direct RPC — side effect of `cancel_reservation_request` on parent |
 | Paid | Refunded | — | Refund | Currently manual (Stripe refund trigger was removed in v0.18) |
@@ -127,13 +127,9 @@ Paid ──→ Refunded      (manual process)
 | `any` | — | `update_can_waive_fees` | Update parent waive fees eligibility | AFTER: recalculates parent's can_waive_fees |
 | `any` | — | `update_can_record_payment` | Update manual payment eligibility | BEFORE: sets can_record_payment = (status is Pending) |
 
-### Property Change Triggers: `payments.transactions.status` (cross-schema)
+### Payment Event Handler (v0.93.0)
 
-| Change Type | Value | Function | Display Name | Effect |
-|-------------|-------|----------|-------------|--------|
-| `any` | — | `sync_reservation_payment_status` | Sync Stripe payment status to reservation | AFTER: on `succeeded` → updates to Paid; on `failed`/`canceled` → clears transaction link |
-
-**Design note:** This trigger is on `payments.transactions` (not in `public` schema). The `table_name` stores `'transactions'` unqualified. A future `schema_name` column would clarify this.
+Card payments and refunds no longer reach the reservation through a trigger on `payments.transactions` (`sync_reservation_payment_status`, dropped by `34_mpra_payment_event_handler.sql`, which also removes its property change trigger row). Core calls the entity's `payment_event_rpc`, `handle_reservation_payment_event`: on `payment_succeeded` it sets Paid, the payment method and date, and auto-secures the reservation; on `payment_failed`/`payment_canceled` it clears the transaction link; on `refund_succeeded` it marks a fully refunded payment Refunded or notes a partial refund; on `refund_failed` it adds a staff note. The handler is not a causal binding: it is listed on the entity, not in `metadata.property_change_triggers`.
 
 ---
 

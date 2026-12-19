@@ -1,8 +1,8 @@
 {
   "example": "neighborhood-hub",
-  "baseSha": "6ca5b34153f7ace110ba835a566c9aeb4cf027f5",
-  "exampleTree": "9ff8a8f6860b7f029fbb1008171057218ac7edbb",
-  "migrationsTree": "a1741575ed4a98cebd263813765b560af37e5f8e",
+  "baseSha": "7f0ed091923d03814daa827956e541ec87137bd6",
+  "exampleTree": "bd8ac3e1324af954d17de4d025e223bdc7cd7997",
+  "migrationsTree": "c315f62e68693ce9f4e98196ed2e7148adaf8891",
   "appSourceDirty": false,
   "clockT0": "2026-10-20T09:30:00-04:00",
   "timezone": "America/New_York",

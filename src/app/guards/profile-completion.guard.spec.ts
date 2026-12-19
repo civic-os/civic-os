@@ -6,7 +6,8 @@
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
-import { profileCompletionGuard } from './profile-completion.guard';
+import { firstValueFrom } from 'rxjs';
+import { profileCompletionGuard, REFRESH_WAIT_MS } from './profile-completion.guard';
 import { ProfileService, ProfileExtension } from '../services/profile.service';
 import { AuthService } from '../services/auth.service';
 
@@ -32,7 +33,8 @@ describe('profileCompletionGuard', () => {
             profileComplete: false
         };
         mockAuthService = {
-            authenticated: vi.fn().mockName("AuthService.authenticated")
+            authenticated: vi.fn().mockName("AuthService.authenticated"),
+            userRefreshed: signal(true)
         };
 
         TestBed.configureTestingModule({
@@ -139,6 +141,46 @@ describe('profileCompletionGuard', () => {
         const result$ = runGuard('/view/issues');
         result$.subscribe((result: boolean) => {
             expect(result).toBe(true);
+        });
+    });
+
+    describe('sign-in refresh (v0.95.0)', () => {
+        afterEach(() => vi.useRealTimers());
+
+        it('waits for the sign-in refresh before reading the extensions', async () => {
+            mockAuthService.authenticated.mockReturnValue(true);
+            mockAuthService.userRefreshed.set(false);
+            mockProfileService.getProfileExtensions.mockReturnValue(of([
+                makeExtension({ is_required: true, has_record: true })
+            ]));
+
+            const result = firstValueFrom(runGuard('/view/issues'));
+            await Promise.resolve();
+            TestBed.tick();
+            expect(mockProfileService.getProfileExtensions).not.toHaveBeenCalled();
+
+            mockAuthService.userRefreshed.set(true);
+            TestBed.tick();
+            expect(await result).toBe(true);
+            expect(mockProfileService.getProfileExtensions).toHaveBeenCalledTimes(1);
+            expect(mockProfileService.profileComplete).toBe(true);
+        });
+
+        it('checks anyway when the refresh does not return in time', async () => {
+            vi.useFakeTimers();
+            mockAuthService.authenticated.mockReturnValue(true);
+            mockAuthService.userRefreshed.set(false);
+            const missing = makeExtension({ is_required: true, has_record: false });
+            mockProfileService.getProfileExtensions.mockReturnValue(of([missing]));
+
+            const result = firstValueFrom(runGuard('/view/issues'));
+            TestBed.tick();
+            await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS - 1);
+            expect(mockProfileService.getProfileExtensions).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+            expect(await result).toBe(true);
+            expect(mockProfileService.incompleteRequired()).toEqual([missing]);
         });
     });
 });

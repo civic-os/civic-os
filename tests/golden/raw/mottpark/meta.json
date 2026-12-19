@@ -126,6 +126,12 @@
       "file": "schema_dimensions",
       "method": "GET",
       "path": "schema_dimensions"
+    },
+    {
+      "consumer": "core schema-client getReports() (frontend stat card widget, v0.99.0)",
+      "file": "schema_report_views",
+      "method": "GET",
+      "path": "schema_report_views"
     }
   ],
   "example": "mottpark",
@@ -338,6 +344,15 @@
         "column_name"
       ]
     },
+    "schema_report_views": {
+      "note": "row order preserved as returned; order within runs tied on serverKeys is canonicalized and is not contract",
+      "orderSource": "server",
+      "serverKeys": [
+        "sort_order",
+        "report_key"
+      ],
+      "tieKeys": []
+    },
     "static_text": {
       "note": "no defined order from server or consumer; sorted by tieKeys",
       "orderSource": "natural-key",
@@ -380,6 +395,7 @@
   "variants": {
     "anon": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "sponsorship_tier",
         "tshirt_size",
         "vendor_type",
@@ -389,6 +405,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.sponsorship_tier.json",
         "rpc.get_categories_for_entity.tshirt_size.json",
         "rpc.get_categories_for_entity.vendor_type.json",
@@ -423,6 +440,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -442,6 +460,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.sponsorship_tier": 200,
         "rpc.get_categories_for_entity.tshirt_size": 200,
         "rpc.get_categories_for_entity.vendor_type": 200,
@@ -476,6 +495,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -484,6 +504,7 @@
     },
     "testadmin": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "sponsorship_tier",
         "tshirt_size",
         "vendor_type",
@@ -493,6 +514,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.sponsorship_tier.json",
         "rpc.get_categories_for_entity.tshirt_size.json",
         "rpc.get_categories_for_entity.vendor_type.json",
@@ -527,6 +549,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -547,6 +570,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.sponsorship_tier": 200,
         "rpc.get_categories_for_entity.tshirt_size": 200,
         "rpc.get_categories_for_entity.vendor_type": 200,
@@ -581,6 +605,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -589,6 +614,7 @@
     },
     "testeditor": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "sponsorship_tier",
         "tshirt_size",
         "vendor_type",
@@ -598,6 +624,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.sponsorship_tier.json",
         "rpc.get_categories_for_entity.tshirt_size.json",
         "rpc.get_categories_for_entity.vendor_type.json",
@@ -632,6 +659,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -652,6 +680,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.sponsorship_tier": 200,
         "rpc.get_categories_for_entity.tshirt_size": 200,
         "rpc.get_categories_for_entity.vendor_type": 200,
@@ -686,6 +715,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -694,6 +724,7 @@
     },
     "testmanager": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "sponsorship_tier",
         "tshirt_size",
         "vendor_type",
@@ -703,6 +734,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.sponsorship_tier.json",
         "rpc.get_categories_for_entity.tshirt_size.json",
         "rpc.get_categories_for_entity.vendor_type.json",
@@ -737,6 +769,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -757,6 +790,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.sponsorship_tier": 200,
         "rpc.get_categories_for_entity.tshirt_size": 200,
         "rpc.get_categories_for_entity.vendor_type": 200,
@@ -791,6 +825,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,
@@ -799,6 +834,7 @@
     },
     "testuser": {
       "categoryEntityTypes": [
+        "file_deleted_reason",
         "sponsorship_tier",
         "tshirt_size",
         "vendor_type",
@@ -808,6 +844,7 @@
         "categories.json",
         "constraint_messages.json",
         "photo_gallery_config.json",
+        "rpc.get_categories_for_entity.file_deleted_reason.json",
         "rpc.get_categories_for_entity.sponsorship_tier.json",
         "rpc.get_categories_for_entity.tshirt_size.json",
         "rpc.get_categories_for_entity.vendor_type.json",
@@ -842,6 +879,7 @@
         "schema_menu_nodes.json",
         "schema_properties.json",
         "schema_properties.mcp.json",
+        "schema_report_views.json",
         "static_text.json",
         "status_transitions.json",
         "statuses.json",
@@ -862,6 +900,7 @@
         "categories": 200,
         "constraint_messages": 200,
         "photo_gallery_config": 200,
+        "rpc.get_categories_for_entity.file_deleted_reason": 200,
         "rpc.get_categories_for_entity.sponsorship_tier": 200,
         "rpc.get_categories_for_entity.tshirt_size": 200,
         "rpc.get_categories_for_entity.vendor_type": 200,
@@ -896,6 +935,7 @@
         "schema_menu_nodes": 200,
         "schema_properties": 200,
         "schema_properties.mcp": 200,
+        "schema_report_views": 200,
         "static_text": 200,
         "status_transitions": 404,
         "statuses": 200,

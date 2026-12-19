@@ -1,6 +1,6 @@
 # User Profile Extension System — Design Notes
 
-> Added in v0.65.0, refactored in v0.65.2
+> Added in v0.65.0, refactored in v0.65.2, record linking added in v0.95.0
 
 ## Problem
 
@@ -50,6 +50,15 @@ The `user_fk_column` in the config table tells the framework which column is the
 **Why `canActivateChild` wrapper route?** — Adding `profileCompletionGuard` to every individual route would be error-prone and noisy. A single wrapper parent route with `canActivateChild` protects all child routes. The `/profile` route sits outside the wrapper to prevent redirect loops.
 
 **Why fail-open on guard errors?** — If the API fails (network error, PostgREST down), blocking navigation would lock users out entirely. Since security enforcement happens at the RLS layer (not the UI guard), failing open is the safe default.
+
+### Amendment: Record Linking (v0.95.0)
+
+Extensions gain `link_email_column`. Naming the record's email column links unlinked records to accounts with the same verified address, at sign-in and when a record is saved, and installs per-table triggers and a partial unique index. Two consequences for this system:
+
+- **The guard waits for the sign-in refresh.** `refresh_current_user()` now links records, so a guard check that ran before it returned would ask a just-linked user to create a second record. `AuthService.userRefreshed` turns true when the refresh returns (or fails), the guard waits for it (failing open after 5 seconds), and `ProfileService` drops its cache at that moment.
+- **The user column must be nullable** on a linked table, since a staff-created record has no account yet. Tables with `NOT NULL` user columns, such as the borrower example above, cannot opt in.
+
+Admins unlink and move linked records from the profile page (`/profile/:id`) and review problems and history in User Management. See `docs/notes/RECORD_LINKING_DESIGN.md` for the design.
 
 ### Security Model
 

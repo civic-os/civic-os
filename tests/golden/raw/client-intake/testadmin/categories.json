@@ -6,7 +6,7 @@
     "description": null,
     "display_name": "Verbal",
     "entity_type": "consent_method",
-    "id": 23,
+    "id": 26,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -17,7 +17,7 @@
     "description": null,
     "display_name": "Written",
     "entity_type": "consent_method",
-    "id": 24,
+    "id": 27,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -28,7 +28,7 @@
     "description": null,
     "display_name": "Portal",
     "entity_type": "consent_method",
-    "id": 25,
+    "id": 28,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -39,7 +39,7 @@
     "description": null,
     "display_name": "None",
     "entity_type": "consent_state",
-    "id": 26,
+    "id": 29,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -50,7 +50,7 @@
     "description": null,
     "display_name": "Pending",
     "entity_type": "consent_state",
-    "id": 27,
+    "id": 30,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -61,7 +61,7 @@
     "description": null,
     "display_name": "Active",
     "entity_type": "consent_state",
-    "id": 28,
+    "id": 31,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -72,7 +72,7 @@
     "description": null,
     "display_name": "Expired",
     "entity_type": "consent_state",
-    "id": 29,
+    "id": 32,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -83,8 +83,41 @@
     "description": null,
     "display_name": "Revoked",
     "entity_type": "consent_state",
-    "id": 30,
+    "id": 33,
     "sort_order": 5,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "deleted",
+    "color": "#6B7280",
+    "created_at": "__MASKED__",
+    "description": "Deleted by its owner or an administrator. Its contents were removed right away.",
+    "display_name": "Deleted",
+    "entity_type": "file_deleted_reason",
+    "id": 1,
+    "sort_order": 1,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "unreferenced",
+    "color": "#9CA3AF",
+    "created_at": "__MASKED__",
+    "description": "Replaced or removed from its record, or its record was deleted. Its contents are removed after a grace period, and the file is restored if a record uses it again before then.",
+    "display_name": "No longer used",
+    "entity_type": "file_deleted_reason",
+    "id": 2,
+    "sort_order": 2,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "retention",
+    "color": "#7C3AED",
+    "created_at": "__MASKED__",
+    "description": "Removed under a records retention policy. Its contents are removed after a grace period.",
+    "display_name": "Retention period ended",
+    "entity_type": "file_deleted_reason",
+    "id": 3,
+    "sort_order": 3,
     "updated_at": "__MASKED__"
   },
   {
@@ -94,7 +127,7 @@
     "description": null,
     "display_name": "Male",
     "entity_type": "gender",
-    "id": 1,
+    "id": 4,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -105,7 +138,7 @@
     "description": null,
     "display_name": "Female",
     "entity_type": "gender",
-    "id": 2,
+    "id": 5,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -116,7 +149,7 @@
     "description": null,
     "display_name": "Non-Binary",
     "entity_type": "gender",
-    "id": 3,
+    "id": 6,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -127,7 +160,7 @@
     "description": null,
     "display_name": "Prefer Not to Say",
     "entity_type": "gender",
-    "id": 4,
+    "id": 7,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -138,7 +171,7 @@
     "description": null,
     "display_name": "Very Helpful",
     "entity_type": "helpfulness",
-    "id": 9,
+    "id": 12,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -149,7 +182,7 @@
     "description": null,
     "display_name": "Somewhat Helpful",
     "entity_type": "helpfulness",
-    "id": 10,
+    "id": 13,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -160,7 +193,7 @@
     "description": null,
     "display_name": "Not Helpful",
     "entity_type": "helpfulness",
-    "id": 11,
+    "id": 14,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -171,7 +204,7 @@
     "description": null,
     "display_name": "Could Not Make Contact",
     "entity_type": "helpfulness",
-    "id": 12,
+    "id": 15,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -182,7 +215,7 @@
     "description": null,
     "display_name": "Enrolled in Services",
     "entity_type": "outcome",
-    "id": 18,
+    "id": 21,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -193,7 +226,7 @@
     "description": null,
     "display_name": "Received Information",
     "entity_type": "outcome",
-    "id": 19,
+    "id": 22,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -204,7 +237,7 @@
     "description": null,
     "display_name": "Referred Elsewhere",
     "entity_type": "outcome",
-    "id": 20,
+    "id": 23,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -215,7 +248,7 @@
     "description": null,
     "display_name": "No Action Taken",
     "entity_type": "outcome",
-    "id": 21,
+    "id": 24,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -226,7 +259,7 @@
     "description": null,
     "display_name": "Other",
     "entity_type": "outcome",
-    "id": 22,
+    "id": 25,
     "sort_order": 5,
     "updated_at": "__MASKED__"
   },
@@ -237,7 +270,7 @@
     "description": null,
     "display_name": "Organization",
     "entity_type": "partner_type",
-    "id": 5,
+    "id": 8,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -248,7 +281,7 @@
     "description": null,
     "display_name": "Individual",
     "entity_type": "partner_type",
-    "id": 6,
+    "id": 9,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -259,7 +292,7 @@
     "description": null,
     "display_name": "Warm",
     "entity_type": "referral_type",
-    "id": 7,
+    "id": 10,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -270,7 +303,7 @@
     "description": null,
     "display_name": "Info",
     "entity_type": "referral_type",
-    "id": 8,
+    "id": 11,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -281,7 +314,7 @@
     "description": null,
     "display_name": "Same Day",
     "entity_type": "time_to_contact",
-    "id": 13,
+    "id": 16,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -292,7 +325,7 @@
     "description": null,
     "display_name": "1-2 Days",
     "entity_type": "time_to_contact",
-    "id": 14,
+    "id": 17,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -303,7 +336,7 @@
     "description": null,
     "display_name": "3-5 Days",
     "entity_type": "time_to_contact",
-    "id": 15,
+    "id": 18,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -314,7 +347,7 @@
     "description": null,
     "display_name": "More Than 5 Days",
     "entity_type": "time_to_contact",
-    "id": 16,
+    "id": 19,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -325,7 +358,7 @@
     "description": null,
     "display_name": "Unable to Make Contact",
     "entity_type": "time_to_contact",
-    "id": 17,
+    "id": 20,
     "sort_order": 5,
     "updated_at": "__MASKED__"
   }

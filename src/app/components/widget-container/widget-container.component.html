@@ -27,7 +27,18 @@
     }
 
     <!-- Success State: Render widget component dynamically -->
-    @if (!hasError() && widgetComponent()) {
+    @if (!hasError() && entityUnavailable()) {
+      <div class="p-4">
+      <app-empty-state
+        icon="block"
+        [title]="'entity.unavailable_title' | translate"
+        [message]="'entity.widget_unavailable_message' | translate"
+        alertType="warning">
+      </app-empty-state>
+      </div>
+    }
+
+    @if (!hasError() && !entityUnavailable() && widgetComponent()) {
       <div class="widget-content">
         <!-- NgComponentOutlet dynamically creates the widget component -->
         <ng-container

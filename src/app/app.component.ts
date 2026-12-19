@@ -188,7 +188,7 @@ export class AppComponent implements AfterViewInit {
 
   public hasStaticAssetPermission = computed(() => this.staticAssets.hasStaticAssetAccess());
 
-  public hasFilePermission = this.auth.permission('files', 'read');
+  public hasFilePermission = computed(() => this.auth.isAdmin() || this.auth.permission('files', 'read')());
 
   public hasGalleryAdminPermission = computed(() => this.auth.isAdmin());
 

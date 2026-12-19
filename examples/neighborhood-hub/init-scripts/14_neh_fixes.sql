@@ -126,7 +126,7 @@ SET display_name = EXCLUDED.display_name;
 
 -- 5a. Add submitted_at column (required by submit_guided_form RPC)
 --     building_use_requests and mek_requests already have it; tool_reservations was missed.
-ALTER TABLE tool_reservations ADD COLUMN submitted_at TIMESTAMPTZ;
+ALTER TABLE tool_reservations ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
 
 -- 5b. Step 1: Hide "notes" and "site_review_completed" from create form
 --     These are staff-managed fields, not borrower inputs.

@@ -130,6 +130,22 @@ func (w *UserProvisionWorker) Work(ctx context.Context, job *river.Job[Provision
 		return fmt.Errorf("failed to mark completed: %w", err)
 	}
 
+	// 10. Link the record a staff member created this account from, if any
+	// (provision_record_person()). The account exists either way, so a failure
+	// is logged and never fails the job. An account someone registered earlier
+	// without verifying the address proves nothing about who holds it, so the
+	// record stays unlinked: it links at sign-in once the address is verified.
+	var linked int
+	if !shouldLinkProvisionedRecord(existingUser) {
+		log.Printf("[Job %d] Not linking a record: the existing account's email is not verified", job.ID)
+	} else if err := w.dbPool.QueryRow(ctx,
+		`SELECT metadata.link_provisioned_record($1::bigint)`, provisionID,
+	).Scan(&linked); err != nil {
+		log.Printf("[Job %d] Warning: failed to link the provisioned record: %v", job.ID, err)
+	} else if linked > 0 {
+		log.Printf("[Job %d] Linked %d record(s) to the new account", job.ID, linked)
+	}
+
 	duration := time.Since(startTime)
 	log.Printf("[Job %d] User %s provisioned successfully in %v (Keycloak ID: %s)",
 		job.ID, req.Email, duration, keycloakUserID)
@@ -352,6 +368,13 @@ func (w *UserProvisionWorker) handleError(ctx context.Context, provisionID int64
 
 // formatPublicDisplayName formats "First Last" -> "First L."
 // Mirrors the PostgreSQL format_public_display_name() function
+// shouldLinkProvisionedRecord reports whether a record may be linked to the
+// account a provisioning job used: one it created (CreateUser marks the email
+// verified), or an existing account whose email Keycloak has verified.
+func shouldLinkProvisionedRecord(existing *KeycloakUser) bool {
+	return existing == nil || existing.EmailVerified
+}
+
 func formatPublicDisplayName(firstName, lastName string) string {
 	firstName = strings.TrimSpace(firstName)
 	lastName = strings.TrimSpace(lastName)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -123,6 +124,21 @@ type fakeReconcileDB struct {
 	states        map[string]bool
 	stateIDs      []string
 	uploadsPurged int
+
+	galleriesDeleted int
+	galleryErr       error
+	galleryLimit     int
+	calls            []string // order of the gallery and mark steps
+
+	marked      int
+	markErr     error
+	markLimit   int
+	toPurge     []fileToPurge
+	purgeErr    error
+	purgeGrace  time.Duration
+	purgedOK    bool // MarkFilePurged's answer; the zero value reports a changed row
+	purgedErr   error
+	purgedCalls []string // "id original"
 }
 
 func (f *fakeReconcileDB) UnclaimedReferences(context.Context, int) ([]unclaimedReference, error) {
@@ -142,6 +158,25 @@ func (f *fakeReconcileDB) StagedFileStates(_ context.Context, ids []string) (map
 }
 func (f *fakeReconcileDB) DeleteStaleUploadRequests(context.Context, time.Duration) (int, error) {
 	return f.uploadsPurged, nil
+}
+
+func (f *fakeReconcileDB) DeleteOrphanedGalleries(_ context.Context, limit int) (int, error) {
+	f.galleryLimit = limit
+	f.calls = append(f.calls, "galleries")
+	return f.galleriesDeleted, f.galleryErr
+}
+func (f *fakeReconcileDB) MarkUnreferencedFiles(_ context.Context, limit int) (int, error) {
+	f.markLimit = limit
+	f.calls = append(f.calls, "mark")
+	return f.marked, f.markErr
+}
+func (f *fakeReconcileDB) FilesToPurge(_ context.Context, grace time.Duration, _ int) ([]fileToPurge, error) {
+	f.purgeGrace = grace
+	return f.toPurge, f.purgeErr
+}
+func (f *fakeReconcileDB) MarkFilePurged(_ context.Context, id, original string) (bool, error) {
+	f.purgedCalls = append(f.purgedCalls, id+" "+original)
+	return f.purgedOK, f.purgedErr
 }
 
 type fakeObjectStore struct {
@@ -170,7 +205,10 @@ func (s *fakeObjectStore) Copy(_ context.Context, _ string, from, to string) err
 }
 func (s *fakeObjectStore) Delete(_ context.Context, _ string, key string) error {
 	s.ops = append(s.ops, "delete "+key)
-	delete(s.objects, key)
+	if s.failOn[key] {
+		return errors.New("delete failed")
+	}
+	delete(s.objects, key) // a key already gone deletes without error, as on S3
 	return nil
 }
 func (s *fakeObjectStore) ListStaged(context.Context, string, int) ([]stagedObject, error) {
@@ -354,6 +392,106 @@ func TestQuietTickAndUploadRequests(t *testing.T) {
 	}
 }
 
+// Deleted files (issue #165, v0.97.0)
+// ---------------------------------------------------------------------------
+
+func purgeFixture() fileToPurge {
+	return fileToPurge{FileID: fid, Bucket: "b", Keys: fileKeys{
+		Original: "Issue/42/" + fid + "/original.png",
+		Small:    "Issue/42/" + fid + "/thumb-small.webp",
+		Large:    "Issue/42/" + fid + "/thumb-large.webp",
+	}}
+}
+
+func TestPurgeDeletesEveryKeyThenRecordsThePurge(t *testing.T) {
+	f := purgeFixture()
+	// The large thumbnail is already gone: a missing key counts as deleted.
+	store := newFakeStore(f.Keys.Original, f.Keys.Small, "Issue/42/other/original.png")
+	db := &fakeReconcileDB{toPurge: []fileToPurge{f}, purgedOK: true, marked: 2}
+	c := newCron(db, store)
+	st := c.RunTick(context.Background())
+	if st != (tickStats{MarkedUnreferenced: 2, Purged: 1}) {
+		t.Fatalf("stats = %+v", st)
+	}
+	if db.markLimit != markUnreferencedBatch {
+		t.Errorf("mark limit = %d", db.markLimit)
+	}
+	if db.purgeGrace != c.ttl {
+		t.Errorf("purge grace = %s, want the orphan TTL %s", db.purgeGrace, c.ttl)
+	}
+	if got := store.keys(); !reflect.DeepEqual(got, []string{"Issue/42/other/original.png"}) {
+		t.Errorf("objects = %v", got)
+	}
+	if want := []string{fid + " " + f.Keys.Original}; !reflect.DeepEqual(db.purgedCalls, want) {
+		t.Errorf("purge recorded as %v, want %v", db.purgedCalls, want)
+	}
+}
+
+func TestOrphanedGalleriesAreDeletedBeforeTheMark(t *testing.T) {
+	// A deleted gallery's images lose their junction rows, so the same tick must mark them.
+	db := &fakeReconcileDB{galleriesDeleted: 2, marked: 3}
+	st := newCron(db, newFakeStore()).RunTick(context.Background())
+	if st != (tickStats{GalleriesDeleted: 2, MarkedUnreferenced: 3}) {
+		t.Fatalf("stats = %+v", st)
+	}
+	if want := []string{"galleries", "mark"}; !reflect.DeepEqual(db.calls, want) {
+		t.Errorf("step order = %v, want %v", db.calls, want)
+	}
+	if db.galleryLimit != orphanedGalleryBatch {
+		t.Errorf("gallery limit = %d", db.galleryLimit)
+	}
+}
+
+func TestGalleryDeleteFailureDoesNotStopTheMark(t *testing.T) {
+	db := &fakeReconcileDB{galleryErr: errors.New("boom"), marked: 1}
+	st := newCron(db, newFakeStore()).RunTick(context.Background())
+	if st != (tickStats{MarkedUnreferenced: 1, Errors: 1}) {
+		t.Fatalf("stats = %+v", st)
+	}
+}
+
+func TestFailedDeleteLeavesThePurgeUnrecorded(t *testing.T) {
+	f := purgeFixture()
+	store := newFakeStore(f.Keys.Original, f.Keys.Small, f.Keys.Large)
+	store.failOn[f.Keys.Small] = true
+	db := &fakeReconcileDB{toPurge: []fileToPurge{f}, purgedOK: true}
+	st := newCron(db, store).RunTick(context.Background())
+	if st != (tickStats{PurgeFailed: 1}) {
+		t.Fatalf("stats = %+v", st)
+	}
+	if len(db.purgedCalls) != 0 {
+		t.Errorf("purge recorded after a failed delete: %v", db.purgedCalls)
+	}
+	// The next tick, with the store working again, deletes the rest and records the purge.
+	delete(store.failOn, f.Keys.Small)
+	if st := newCron(db, store).RunTick(context.Background()); st.Purged != 1 {
+		t.Fatalf("retry stats = %+v", st)
+	}
+	if got := store.keys(); len(got) != 0 {
+		t.Errorf("objects left = %v", got)
+	}
+}
+
+func TestPurgeOfAChangedRowIsNotCounted(t *testing.T) {
+	f := purgeFixture()
+	db := &fakeReconcileDB{toPurge: []fileToPurge{f}, purgedOK: false}
+	if st := newCron(db, newFakeStore()).RunTick(context.Background()); st != (tickStats{}) {
+		t.Errorf("stats = %+v", st)
+	}
+	db = &fakeReconcileDB{toPurge: []fileToPurge{f}, purgedErr: errors.New("boom")}
+	if st := newCron(db, newFakeStore()).RunTick(context.Background()); st != (tickStats{Errors: 1}) {
+		t.Errorf("stats = %+v", st)
+	}
+}
+
+func TestMarkAndPurgeErrorsDoNotStopTheTick(t *testing.T) {
+	db := &fakeReconcileDB{markErr: errors.New("mark"), purgeErr: errors.New("purge"), uploadsPurged: 1}
+	st := newCron(db, newFakeStore()).RunTick(context.Background())
+	if st != (tickStats{Errors: 2, UploadRequestsDeleted: 1}) {
+		t.Errorf("stats = %+v", st)
+	}
+}
+
 func TestDisabledCronNeverStarts(t *testing.T) {
 	c := &FileReconcileCron{interval: 0}
 	c.Start(context.Background())
@@ -361,4 +499,35 @@ func TestDisabledCronNeverStarts(t *testing.T) {
 		t.Error("a disabled cron started its goroutine")
 	}
 	c.Stop()
+}
+
+// tickCountingDB counts ticks; the goroutine is its only caller, the test reads the counter.
+type tickCountingDB struct {
+	fakeReconcileDB
+	ticks atomic.Int64
+}
+
+func (f *tickCountingDB) UnclaimedReferences(ctx context.Context, n int) ([]unclaimedReference, error) {
+	f.ticks.Add(1)
+	return f.fakeReconcileDB.UnclaimedReferences(ctx, n)
+}
+
+// Issue #204: Stop closed c.done and then set it to nil while the goroutine read the field
+// on every loop, a data race; a goroutine that read the nil channel kept ticking forever.
+func TestFileReconcileStopDuringTick(t *testing.T) {
+	db := &tickCountingDB{fakeReconcileDB: fakeReconcileDB{states: map[string]bool{}}}
+	c := newCron(&db.fakeReconcileDB, newFakeStore())
+	c.db = db
+	c.interval = time.Millisecond
+	c.Start(context.Background())
+	for db.ticks.Load() < 5 {
+		time.Sleep(time.Millisecond)
+	}
+	c.Stop()
+	time.Sleep(20 * time.Millisecond) // a tick already running ends
+	after := db.ticks.Load()
+	time.Sleep(50 * time.Millisecond)
+	if got := db.ticks.Load(); got != after {
+		t.Errorf("the cron ticked %d more times after Stop", got-after)
+	}
 }

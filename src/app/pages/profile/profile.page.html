@@ -262,7 +262,7 @@
         <div class="collapse collapse-arrow bg-base-200" [id]="'ext-' + ext.table_name">
           <input type="checkbox" [checked]="ext.has_record" [attr.aria-label]="ext.display_name" />
           <div class="collapse-title font-medium">
-            {{ ext.display_name }}
+            <span [id]="'ext-name-' + ext.table_name">{{ ext.display_name }}</span>
             @if (ext.has_record) {
               <span appContrastText class="badge badge-success badge-sm ms-2">{{ 'profile.complete' | translate }}</span>
             } @else if (ext.is_required) {
@@ -286,12 +286,28 @@
                       </div>
                     }
                   </div>
-                  @if (isOwnProfile() || auth.hasPermission(ext.table_name, 'update')) {
-                    <button type="button" class="btn btn-sm btn-outline mt-4" (click)="navigateToEditExtension(ext.table_name, record['id'])">
-                      <span class="material-symbols-outlined text-sm" aria-hidden="true">edit</span>
-                      {{ 'action.edit' | translate }}
-                    </button>
-                  }
+                  <div class="flex flex-wrap gap-2 mt-4">
+                    @if (isOwnProfile() || auth.hasPermission(ext.table_name, 'update')) {
+                      <button type="button" class="btn btn-sm btn-outline" (click)="navigateToEditExtension(ext.table_name, record['id'])">
+                        <span class="material-symbols-outlined text-sm" aria-hidden="true">edit</span>
+                        {{ 'action.edit' | translate }}
+                      </button>
+                    }
+                    @if (canChangeLink(ext)) {
+                      <button type="button" class="btn btn-sm btn-outline"
+                              [attr.aria-describedby]="'ext-name-' + ext.table_name"
+                              (click)="startUnlink(ext, record['id'])">
+                        <span class="material-symbols-outlined text-sm" aria-hidden="true">link_off</span>
+                        {{ 'record_links.unlink' | translate }}
+                      </button>
+                      <button type="button" class="btn btn-sm btn-outline"
+                              [attr.aria-describedby]="'ext-name-' + ext.table_name"
+                              (click)="startMove(ext, record['id'])">
+                        <span class="material-symbols-outlined text-sm" aria-hidden="true">swap_horiz</span>
+                        {{ 'record_links.move' | translate }}
+                      </button>
+                    }
+                  </div>
                 }
               } @else {
                 <div class="flex justify-center py-4">
@@ -335,3 +351,50 @@
     </div>
   }
 </div>
+
+<!-- Admin link changes (v0.95.0) -->
+@if (movePicking(); as picking) {
+  <app-fk-search-modal
+    [isOpen]="true"
+    joinTable="civic_os_users"
+    [currentValue]="targetUserId()"
+    [title]="'record_links.move_pick_title' | translate:{ name: picking.ext.display_name }"
+    (confirmed)="onMoveTargetPicked($event)"
+    (closed)="movePicking.set(null)">
+  </app-fk-search-modal>
+}
+
+@if (pendingLinkChange(); as change) {
+  <cos-modal
+    [isOpen]="true"
+    (closed)="cancelLinkChange()"
+    size="sm"
+    [label]="(change.kind === 'unlink' ? 'record_links.unlink_title' : 'record_links.move_title') | translate">
+    <h3 class="font-bold text-lg mb-2">
+      {{ (change.kind === 'unlink' ? 'record_links.unlink_title' : 'record_links.move_title') | translate }}
+    </h3>
+    @if (change.kind === 'unlink') {
+      <p class="mb-2">{{ 'record_links.unlink_confirm' | translate:{ name: change.ext.display_name, user: userRecord()?.display_name || '' } }}</p>
+    } @else {
+      <p class="mb-2">{{ 'record_links.move_confirm' | translate:{ name: change.ext.display_name, user: userRecord()?.display_name || '', target: change.targetName || '' } }}</p>
+    }
+    <p class="text-sm opacity-70 mb-4">{{ 'record_links.change_recorded' | translate }}</p>
+    @if (linkChangeError()) {
+      <div class="alert alert-error mb-4" role="alert">
+        <span class="material-symbols-outlined" aria-hidden="true">error</span>
+        <span>{{ linkChangeError() }}</span>
+      </div>
+    }
+    <div class="cos-modal-action">
+      <button type="button" class="btn btn-primary" [disabled]="linkChangeBusy()" (click)="confirmLinkChange()">
+        @if (linkChangeBusy()) {
+          <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+        }
+        {{ (change.kind === 'unlink' ? 'record_links.unlink' : 'record_links.move') | translate }}
+      </button>
+      <button type="button" class="btn btn-ghost" [disabled]="linkChangeBusy()" (click)="cancelLinkChange()">
+        {{ 'action.cancel' | translate }}
+      </button>
+    </div>
+  </cos-modal>
+}

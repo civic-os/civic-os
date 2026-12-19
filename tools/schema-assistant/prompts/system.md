@@ -184,6 +184,10 @@ SELECT register_dimension('program', 'Program', 'public', 'programs',
 
 FK columns to a dimension are `BIGINT` (`program_id BIGINT REFERENCES public.programs(id)`), indexed like any FK. Siblings sort by a `sort_order` column when the table has one, else by label; `p_sort_column := 'rank'` on `register_dimension()` names another column.
 
+When an empty FK to a dimension means "unassigned" (an optional secondary program, a site on a record assigned some other way), keep the column nullable and exempt it from the default fill: `SELECT set_dimension_fill_exempt('program', 'public', 'enrollments', 'secondary_program_id');` (before or after registration; re-registration keeps it).
+
+Do not generate report VIEWs or `register_report_view()` calls (v0.99.0): reports are written by report packs and integrators against `report_periods()`, `dimension_closure()` and `report_cell_suppressed()`, as `docs/INTEGRATOR_GUIDE.md` (Reports) describes. If the request asks for counts or totals on a dashboard, say so and leave it out of the schema.
+
 ## RLS Policy Pattern (4 policies per table)
 
 ```sql
@@ -218,6 +222,8 @@ GRANT USAGE ON SEQUENCE public.work_orders_id_seq TO web_anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.invoices TO authenticated;
 GRANT USAGE ON SEQUENCE public.invoices_id_seq TO authenticated;
 ```
+
+**Payments**: never write a trigger on `payments.transactions` or `payments.refunds`. To update a record when its payment or refund succeeds or fails, write a function `public.<name>(p_event jsonb)` and name it in `metadata.entities.payment_event_rpc` (v0.93.0). Only the deployment role may set that column, so put the registration (`INSERT INTO metadata.entities (table_name, payment_event_rpc) ... ON CONFLICT (table_name) DO UPDATE SET payment_event_rpc = EXCLUDED.payment_event_rpc`) in a separate statement and flag it for review.
 
 ## Permission Registration Pattern
 
@@ -322,6 +328,10 @@ INSERT INTO metadata.menu_nodes (node_key, node_kind, target_key, display_name, 
 VALUES ('work_orders', 'entity', 'work_orders', 'Work Orders', 'operations', 10),
        ('inspections', 'entity', 'inspections', 'Inspections', 'operations', 20);
 ```
+
+## Turning an Entity Off (v0.100.0)
+
+To take an entity away from everyone but admins without dropping its table (an optional part of a template, a feature still being tested, a retired module), call `SELECT set_entity_enabled('<table>', false);` and `true` to turn it back on. Never write `metadata.entities.is_enabled` directly and never pass it to `upsert_entity_metadata()` (it has no such parameter). An off entity leaves the app, the menu and MCP for non-admins and `has_permission()` refuses it; rows, grants and definer code stay. It does not stop ownership-only policies or tables without RLS, and a registered dimension cannot be turned off. In install SQL, turn an entity off only in the same script that creates its table, so a re-run never undoes an organization's choice. A hidden menu node (above) only removes the sidebar link.
 
 ## Instance Configuration Keys (v0.79.0)
 

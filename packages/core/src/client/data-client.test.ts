@@ -394,7 +394,8 @@ const GOLDEN = {
    "path": "Issue",
    "headers": {
     "Content-Type": "application/json",
-    "Prefer": "return=representation"
+    "Prefer": "return=representation",
+    "X-Civic-OS-Import": "1"
    },
    "body": [
     {

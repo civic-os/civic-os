@@ -1,7 +1,9 @@
 # =============================================================================
 # Build Stage
 # =============================================================================
-FROM golang:1.26-alpine AS builder
+# Builder pinned to the runtime stage's Alpine release, so the CGO binary is
+# built against the same musl it runs with (issue #199).
+FROM golang:1.26-alpine3.22 AS builder
 
 # Install build dependencies for CGO (required by pgx)
 RUN apk add --no-cache \

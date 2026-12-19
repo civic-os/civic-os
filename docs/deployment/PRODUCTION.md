@@ -39,7 +39,7 @@ Civic OS uses a containerized architecture with five main components:
 3. **Migrations** - Sqitch-based database schema migrations (runs before PostgREST)
 4. **PostgreSQL** - Database with PostGIS extensions
 5. **Consolidated Worker** - Go microservice combining:
-   - S3 presigned URL generation for file uploads
+   - S3 settings published for in-database URL signing (v0.88.0), thumbnails
    - Thumbnail generation for images and PDFs
    - File reconcile: moves files staged on Create pages to their record's folder and deletes unreferenced ones (v0.87.0)
    - Email/SMS notification delivery
@@ -239,7 +239,8 @@ MAP_DEFAULT_ZOOM=13
 # S3 / File Storage Configuration
 # (Required for v0.10.0+ file upload features)
 # ======================================
-# Public-facing S3 endpoint (used by frontend for downloads)
+# Browser-facing S3 endpoint, path-style: the base of every upload and file URL the database signs
+# (v0.88.0: the consolidated worker publishes it with the key pair at startup)
 S3_PUBLIC_ENDPOINT=https://s3.yourdomain.com
 S3_BUCKET=civic-os-files-prod
 
@@ -257,6 +258,12 @@ THUMBNAIL_MAX_WORKERS=5  # Concurrent workers (tune based on CPU/memory)
 # unreferenced staged files after the TTL. Needs s3:DeleteObject in the worker's IAM policy.
 FILE_RECONCILE_INTERVAL=5m  # Go duration; 0 disables
 FILE_ORPHAN_TTL=168h        # at least 1h
+
+# Recurring series (v0.89.0): bounded series expand to their end (capped), open-ended ones
+# on a rolling horizon; the sweep queues missing future dates of active series.
+RECURRING_SERIES_HORIZON_DAYS=180
+RECURRING_SERIES_MAX_DAYS=730
+RECURRING_SWEEP_INTERVAL=6h  # Go duration; 0 disables
 
 # ======================================
 # Notification Configuration
@@ -474,7 +481,7 @@ spec:
     spec:
       containers:
       - name: postgres
-        image: postgis/postgis:17-3.5-alpine
+        image: postgis/postgis:17-3.7-alpine
         env:
         - name: POSTGRES_DB
           value: civic_os_prod
@@ -573,7 +580,7 @@ spec:
 
 ### Step 7: Deploy Consolidated Worker
 
-The consolidated worker handles file storage (S3 presigning + thumbnails), notifications, user provisioning, and optionally payment processing. If using payments, add the Stripe environment variables below.
+The consolidated worker handles file storage (thumbnails, file reconcile, publishing the S3 settings the database signs URLs with), notifications, user provisioning, and optionally payment processing. If using payments, add the Stripe environment variables below.
 
 **consolidated-worker-deployment.yaml:**
 ```yaml
@@ -865,9 +872,58 @@ docker-compose -f docker-compose.prod.yml up migrations
 docker-compose -f docker-compose.prod.yml up -d postgrest frontend
 ```
 
+#### Upgrading to v0.97.0 (deleted files)
+
+A deleted file now keeps its `metadata.files` row and the consolidated worker deletes its objects. The reconcile tick also marks every claimed file that no foreign key holds `unreferenced` (a file replaced or cleared on an Edit page, or one whose record was deleted) and deletes its objects `FILE_ORPHAN_TTL` later (default 7 days). Before v0.97.0 such files were kept forever, so the first tick after the upgrade marks every one of them the instance has ever had. On an instance with years of uploads:
+
+1. Deploy the worker with `FILE_RECONCILE_INTERVAL=0` (staged uploads from Create pages wait unclaimed meanwhile, so keep this window short).
+2. Run `consolidated-worker file-reconcile --dry-run` in the worker image. It prints how many orphaned photo galleries a tick would delete, how many files it would mark unreferenced (their images included) and how many deleted files' objects are due now, in a transaction it rolls back.
+3. If the count is unexpected, check what holds those files (an integrator column without a foreign key to `metadata.files(id)` is not seen), and add the foreign key or keep the job off. Otherwise restore the interval. Until the purge, clearing `deleted_at` and `deleted_reason_id` on a row undoes the mark (`docs/development/FILE_STORAGE.md`, Deleting Files).
+
+`delete_file_record()` no longer deletes the row: an SPA loaded before the upgrade keeps working against it.
+
+#### Upgrading to v0.91.0 (PostgreSQL 17.12, CVE-2026-6460)
+
+The database image moves from `postgis/postgis:17-3.5-alpine` (PostgreSQL 17.11) to `17-3.7-alpine` (17.12, PostGIS 3.7), which fixes CVE-2026-6460, and migration `v0-91-0-revoke-public-temp` revokes `TEMPORARY` on the database from `PUBLIC`. Civic OS does not need the new image, but the CVE does: upgrade any self-hosted database to 17.12 or later. On an existing volume, follow `docs/notes/CVE_2026_6460_RESPONSE.md` (Upgrading an Existing Database). In short:
+
+1. Stop the application services, snapshot the volume, change the image, and restart `postgres` alone.
+2. As a superuser, update PostGIS in each database that has it (the runbook's block finds whether it lives in `postgis` or `public`). Without it the 3.7 library runs over the 3.5 catalog with no error.
+3. Only if the volume was created on a Debian (non-Alpine) image: reindex for the new glibc before anything writes. Alpine images need no reindex.
+4. Start the application and run migrations as usual. The revoke needs the database owner or a superuser; another role gets a failed deploy with the command to run. From v0.91.0 on, migrations that create temporary tables (several older ones do) also need the owner or a superuser: deploy as one.
+
+On a managed database, apply the provider's minor update to 17.12 or later (check with `SELECT version();`) and step 2; on DigitalOcean-created databases `PUBLIC` already lacks `TEMPORARY`, so the migration changes nothing.
+
+#### Upgrading to v0.89.0 (recurring series sweep)
+
+The consolidated worker now expands bounded recurring series to their end (at most `RECURRING_SERIES_MAX_DAYS`, default 730 days) and open-ended ones `RECURRING_SERIES_HORIZON_DAYS` ahead (default now 180, was 90), and starts a sweep (every `RECURRING_SWEEP_INTERVAL`, default `6h`) that queues the missing future dates of every active series. Its first tick runs at startup and inserts records unattended, so on instances with recurring series:
+
+1. Deploy the worker with `RECURRING_SWEEP_INTERVAL=0`.
+2. Run `docker compose run --rm --no-deps consolidated-worker ./consolidated-worker recurring-sweep --dry-run` (Kubernetes: the same command in a one-off pod from the worker image). It prints each series it would extend and the dates. End or pause any series that should not grow (for example one that overlaps a newer schedule) before enabling the sweep.
+3. Remove the override (or set `6h`) and restart the worker.
+
+The sweep never creates an occurrence before today or on a date that already has one (cancelled included), and skips paused, `needs_attention` and ended series. Migration `v0-89-0-rrule-until-local` changes how new series end dates are written (`UNTIL=<date>T235959`, no `Z`); existing rules keep their meaning. Rollback: `RECURRING_SWEEP_INTERVAL=0` stops the sweep; occurrences it created are ordinary records.
+
+#### Upgrading to v0.88.0 (signed file URLs, private files)
+
+Files become private: the database signs every upload and read URL with the S3 key pair the consolidated worker publishes at startup, and RLS decides who gets a URL. Static assets stay public. See `docs/development/FILE_STORAGE.md` (Signed URLs and Private Files).
+
+1. **Before upgrading: CORS.** Add `GET` and `HEAD` to the bucket's CORS rule for the app's origin (keep `PUT`). The static-assets cropper loads images into a canvas. On DigitalOcean Spaces this is in the Space's settings (`infrastructure/vps/README.md`, step 6).
+2. **Upgrade** (migrations, then the worker and frontend, together). Old objects keep `public-read` and keep working at their old URLs; new uploads of non-public files are private. A browser tab opened before the upgrade can still upload through the deprecated RPC shims. Between the migrations and the new worker's first start the database has no S3 settings: uploads are refused (`file_storage_not_configured`) and the new frontend shows file placeholders (an older frontend still shows images, since the objects are still public), so roll the worker out with the migrations.
+3. **Check:**
+   - The worker log shows `[S3Config] published s3 config: changed [...]` (or `unchanged` on a later restart).
+   - `/admin/config` → File storage shows all five values as Set.
+   - As a normal user and signed out, images and PDFs load, downloads save under the file's name, and an upload works. Network requests to the bucket carry `X-Amz-Signature`.
+   - If the log shows `not publishing S3 signing config` or a WARNING, fix the worker's `S3_*` variables and restart it. Until then file URLs are empty and uploads say file storage is not set up.
+4. **Make old objects private.** Run `docker compose run --rm --no-deps consolidated-worker /app/consolidated-worker privatize-acls --dry-run` (Kubernetes: `kubectl exec deploy/consolidated-worker -- /app/consolidated-worker privatize-acls --dry-run`), then without `--dry-run`. It walks this instance's own `metadata.files` rows, so on a bucket shared by several instances it touches only this instance's objects. It skips static assets and can be re-run; `--after <file id>` resumes where it stopped. The worker's key needs `s3:PutObjectAcl` (already required). Afterwards, an old unsigned URL to a private file returns 403.
+5. **Rollback:** `privatize-acls --acl public-read` puts the old ACL back; reverting the migrations needs the v0.87 worker (which signs uploads again).
+
+**Rotating the S3 key:** create the new key, put it in the deployment's secret store (`.env`, `civic-os-secrets`), restart the consolidated worker (it publishes within seconds), wait at least 20 minutes (the longest URL lifetime), then revoke the old key. After restoring a database backup, restart the worker so it publishes the current key. Dumps and backups now contain the storage secret: treat them as secrets.
+
+**Shared buckets:** instances that share a bucket and a key can sign URLs for each other's objects. Give each instance its own key limited to its bucket, or its own bucket, where the provider allows it.
+
 #### Upgrading to v0.87.0 (file reconcile)
 
-The consolidated worker starts a file reconcile job (every `FILE_RECONCILE_INTERVAL`, default `5m`). Before upgrading on AWS S3, add `s3:DeleteObject` on `arn:aws:s3:::<bucket>/*` to the worker's IAM policy (see `docs/development/FILE_STORAGE.md`, IAM Permissions); without it the job still claims files but cannot delete the staged copies or orphans, and logs each failure. The first ticks also repair files attached on Create pages before v0.86.5 (rows with `entity_id = ''`), and delete staged files no record references that are older than `FILE_ORPHAN_TTL` (default 7 days). To hold that cleanup back, set `FILE_RECONCILE_INTERVAL=0` and enable it later.
+The consolidated worker starts a file reconcile job (every `FILE_RECONCILE_INTERVAL`, default `5m`). Before upgrading on AWS S3, add `s3:DeleteObject` on `arn:aws:s3:::<bucket>/*` to the worker's IAM policy (see `docs/development/FILE_STORAGE.md`, IAM Permissions); without it the job still claims files but cannot delete the staged copies or orphans, and logs each failure. The first ticks also repair files attached on Create pages before v0.87.0 (rows with `entity_id = ''`), and delete staged files no record references that are older than `FILE_ORPHAN_TTL` (default 7 days). To hold that cleanup back, set `FILE_RECONCILE_INTERVAL=0` and enable it later.
 
 #### Upgrading to v0.76.9 from v0.76.8 or earlier (recurring schedules)
 
@@ -1197,7 +1253,8 @@ services:
 - **Strong passwords** (32+ characters, random)
 - **SSL/TLS connections** to PostgreSQL
 - **Row-Level Security** enabled on all tables
-- **Regular security updates** to PostgreSQL
+- **Regular security updates** to PostgreSQL: apply minor releases promptly (pull the image and restart; the data directory is unchanged)
+- **No temporary objects for non-owner roles**: v0.91.0 revokes `TEMPORARY` from `PUBLIC` on the Civic OS database; as a superuser, revoke it on the cluster's other databases too. See `docs/notes/CVE_2026_6460_RESPONSE.md`
 
 ### 3. Application Security
 
@@ -1331,7 +1388,7 @@ docker stats
 
 **Consolidated Worker Resource Tuning:**
 
-The consolidated worker combines S3 presigning, thumbnail generation, and notifications in a single service. Resources scale primarily with `THUMBNAIL_MAX_WORKERS` (image processing is CPU/memory intensive).
+The consolidated worker combines thumbnail generation, file reconcile and notifications in a single service. Resources scale primarily with `THUMBNAIL_MAX_WORKERS` (image processing is CPU/memory intensive).
 
 **Resource Formula:**
 ```

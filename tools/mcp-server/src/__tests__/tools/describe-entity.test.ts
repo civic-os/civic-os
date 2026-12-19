@@ -182,6 +182,25 @@ describe('describe_entity tool', () => {
     expect(text).toContain('work_orders');
   });
 
+  it('marks a turned-off entity in the title and says only admins can use it', async () => {
+    const entity = makeEntity({ display_name: 'Archive', table_name: 'archive', is_enabled: false });
+    registerDescribeEntity(server, makeMockClient(), makeMockCache(entity), makeMockResolver(entity));
+
+    const text = (await callTool(server, 'describe_entity', { entity: 'archive' })).content[0].text;
+
+    expect(text).toContain('# Archive (`archive`) (turned off)');
+    expect(text).toContain('only admins can see and use it');
+  });
+
+  it('does not mark an enabled entity', async () => {
+    const entity = makeEntity({ is_enabled: true });
+    registerDescribeEntity(server, makeMockClient(), makeMockCache(entity), makeMockResolver(entity));
+
+    const text = (await callTool(server, 'describe_entity', { entity: 'clients' })).content[0].text;
+
+    expect(text).not.toContain('turned off');
+  });
+
   it('includes entity description when present', async () => {
     const entity = makeEntity({ description: 'Tracks all work order lifecycle' });
     const cache = makeMockCache(entity);

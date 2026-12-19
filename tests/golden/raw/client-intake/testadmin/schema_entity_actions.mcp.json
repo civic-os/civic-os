@@ -417,6 +417,62 @@
     "visibility_condition": null
   },
   {
+    "action_name": "invite_to_sign_in",
+    "button_style": "primary",
+    "can_execute": true,
+    "confirmation_message": "Email this client an invitation to sign in?",
+    "default_navigate_to": null,
+    "default_success_message": "Invitation sent.",
+    "description": "Email the client a link to sign in and see their record",
+    "disabled_tooltip": "Add an email address to invite this client.",
+    "display_name": "Invite to Sign In",
+    "enabled_condition": {
+      "field": "email",
+      "operator": "is_not_null"
+    },
+    "icon": "forward_to_inbox",
+    "id": 15,
+    "parameters": [],
+    "refresh_after_action": true,
+    "requires_confirmation": true,
+    "rpc_function": "invite_client",
+    "show_on_detail": true,
+    "sort_order": 30,
+    "table_name": "clients",
+    "visibility_condition": {
+      "field": "user_id",
+      "operator": "is_null"
+    }
+  },
+  {
+    "action_name": "create_account",
+    "button_style": "secondary",
+    "can_execute": true,
+    "confirmation_message": "Create an account for this client? They get a welcome email to set a password.",
+    "default_navigate_to": null,
+    "default_success_message": "The account is being created.",
+    "description": "Create the client's account now and link this record to it",
+    "disabled_tooltip": "Add an email address to create an account.",
+    "display_name": "Create Account",
+    "enabled_condition": {
+      "field": "email",
+      "operator": "is_not_null"
+    },
+    "icon": "person_add",
+    "id": 16,
+    "parameters": [],
+    "refresh_after_action": true,
+    "requires_confirmation": true,
+    "rpc_function": "create_client_account",
+    "show_on_detail": true,
+    "sort_order": 31,
+    "table_name": "clients",
+    "visibility_condition": {
+      "field": "user_id",
+      "operator": "is_null"
+    }
+  },
+  {
     "action_name": "request_consent",
     "button_style": "secondary",
     "can_execute": true,

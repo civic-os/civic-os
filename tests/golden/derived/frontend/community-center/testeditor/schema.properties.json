@@ -29,7 +29,10 @@
       {"column": "updated_at", "columnSpan": 1, "defaultValue": null, "select": "updated_at", "selectForEdit": "=", "selectForList": "=", "type": "DateTimeLocal", "typeId": 6},
       {"column": "entity_type", "columnSpan": 2, "defaultValue": null, "select": "entity_type", "selectForEdit": "=", "selectForList": "=", "type": "TextLong", "typeId": 2},
       {"column": "entity_id", "columnSpan": 2, "defaultValue": null, "select": "entity_id", "selectForEdit": "=", "selectForList": "=", "type": "TextLong", "typeId": 2},
-      {"column": "entity_display_name", "columnSpan": 2, "defaultValue": null, "select": "entity_display_name", "selectForEdit": "=", "selectForList": "=", "type": "TextLong", "typeId": 2}
+      {"column": "entity_display_name", "columnSpan": 2, "defaultValue": null, "select": "entity_display_name", "selectForEdit": "=", "selectForList": "=", "type": "TextLong", "typeId": 2},
+      {"column": "last_refund_failed", "columnSpan": 1, "defaultValue": false, "select": "last_refund_failed", "selectForEdit": "=", "selectForList": "=", "type": "Boolean", "typeId": 3},
+      {"column": "last_refund_error", "columnSpan": 2, "defaultValue": null, "select": "last_refund_error", "selectForEdit": "=", "selectForList": "=", "type": "TextLong", "typeId": 2},
+      {"column": "entity_event_error", "columnSpan": 2, "defaultValue": null, "select": "entity_event_error", "selectForEdit": "=", "selectForList": "=", "type": "TextLong", "typeId": 2}
     ],
     "reservation_requests": [
       {"column": "display_name", "columnSpan": 1, "defaultValue": null, "select": "display_name", "selectForEdit": "=", "selectForList": "=", "type": "TextShort", "typeId": 1},
@@ -71,7 +74,7 @@
         "column": "payment_transaction_id",
         "columnSpan": 1,
         "defaultValue": null,
-        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
         "selectForEdit": "=",
         "selectForList": "=",
         "type": "Payment",
@@ -108,7 +111,7 @@
       {"column": "color", "columnSpan": 1, "defaultValue": null, "select": "color", "selectForEdit": "=", "selectForList": "=", "type": "Color", "typeId": 13},
       {"column": "capacity", "columnSpan": 1, "defaultValue": null, "select": "capacity", "selectForEdit": "=", "selectForList": "=", "type": "IntegerNumber", "typeId": 8},
       {"column": "hourly_rate", "columnSpan": 1, "defaultValue": null, "select": "hourly_rate", "selectForEdit": "=", "selectForList": "=", "type": "Money", "typeId": 7},
-      {"column": "active", "columnSpan": 1, "defaultValue": false, "select": "active", "selectForEdit": "=", "selectForList": "=", "type": "Boolean", "typeId": 3},
+      {"column": "active", "columnSpan": 1, "defaultValue": true, "select": "active", "selectForEdit": "=", "selectForList": "=", "type": "Boolean", "typeId": 3},
       {"column": "created_at", "columnSpan": 1, "defaultValue": null, "select": "created_at", "selectForEdit": "=", "selectForList": "=", "type": "DateTimeLocal", "typeId": 6},
       {"column": "updated_at", "columnSpan": 1, "defaultValue": null, "select": "updated_at", "selectForEdit": "=", "selectForList": "=", "type": "DateTimeLocal", "typeId": 6},
       {"column": "civic_os_text_search", "columnSpan": 1, "defaultValue": null, "select": "civic_os_text_search", "selectForEdit": "=", "selectForList": "=", "type": "Unknown", "typeId": 0}
@@ -123,6 +126,7 @@
       "display_name:TextLong",
       "effective_status:TextLong",
       "entity_display_name:TextLong",
+      "entity_event_error:TextLong",
       "entity_id:TextLong",
       "entity_type:TextLong",
       "error_message:TextLong",
@@ -130,6 +134,8 @@
       "fee_percent:DecimalNumber",
       "fee_refundable:Boolean",
       "id:TextShort",
+      "last_refund_error:TextLong",
+      "last_refund_failed:Boolean",
       "max_refundable:DecimalNumber",
       "pending_refund_count:IntegerNumber",
       "processing_fee:DecimalNumber",

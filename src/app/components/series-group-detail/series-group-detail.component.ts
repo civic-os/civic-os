@@ -43,6 +43,9 @@ import { SchemaService } from '../../services/schema.service';
 import { DataService } from '../../services/data.service';
 import { parseDatetimeLocal, dateInTimeZone } from '../../utils/date.utils';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
+import { BROWSER_TIME_ZONE } from '../../sdk/time-zone';
+import { templateControlValue, templateProperties, templateValidators, templateValuesForApi } from '../../utils/series-template';
+import { ValueTransformError } from '@civic-os/core';
 
 /** Resolved template value with display info */
 interface ResolvedValue {
@@ -239,6 +242,11 @@ type EditTab = 'info' | 'schedule' | 'template';
                           <span class="inline-block max-w-[180px] truncate align-middle" [title]="resolved.display">
                             {{ resolved.display }}
                           </span>
+                        }
+                        @if (prop.type === EntityPropertyType.Status) {
+                          <p class="text-xs text-base-content/60 mt-1 mb-0" data-testid="template-status-note">
+                            {{ 'series.template_status_note' | translate }}
+                          </p>
                         }
                       </td>
                     </tr>
@@ -500,26 +508,46 @@ type EditTab = 'info' | 'schedule' | 'template';
           <!-- Template Tab -->
           @if (editTab() === 'template') {
             <div class="space-y-4">
-              <p class="text-sm text-base-content/70">
-                Check properties to include in template. Unchecked properties use database defaults.
+              <!-- #206: the worker inserts only the template's keys, so an unchecked column gets its
+                   default or NULL, and a checked blank one is saved as NULL. Unchecking a stored key
+                   removes it from the template; existing records keep their values (#219). -->
+              <p class="text-sm text-base-content/70" data-testid="template-help">
+                {{ 'series.template_help' | translate }}
               </p>
               @for (prop of allEditableProperties(); track prop.column_name) {
-                <div class="flex items-start gap-3">
-                  <label class="cursor-pointer mt-8">
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-sm"
-                      [checked]="isPropertyIncluded(prop.column_name)"
-                      (change)="togglePropertyInclusion(prop.column_name)"
-                    />
-                  </label>
-                  <div class="flex-1" [class.opacity-50]="!isPropertyIncluded(prop.column_name)">
-                    <app-edit-property
-                      [property]="prop"
-                      [formGroup]="templateFormGroup()"
-                      [class.pointer-events-none]="!isPropertyIncluded(prop.column_name)"
-                    ></app-edit-property>
+                <div [attr.data-template-row]="prop.column_name">
+                  <div class="flex items-start gap-3">
+                    <!-- Named by aria-label; a wrapping <label> would have no text of its own. -->
+                    <div class="mt-8">
+                      <input
+                        type="checkbox"
+                        class="checkbox checkbox-sm"
+                        [attr.aria-label]="('a11y.include_in_template' | translate) + ': ' + prop.display_name"
+                        [attr.aria-describedby]="isRequiredWithoutDefault(prop) && !isPropertyIncluded(prop.column_name) ? 'template-required-' + prop.column_name : null"
+                        [checked]="isPropertyIncluded(prop.column_name)"
+                        (change)="togglePropertyInclusion(prop.column_name)"
+                      />
+                    </div>
+                    <div class="flex-1" [class.opacity-50]="!isPropertyIncluded(prop.column_name)">
+                      <app-edit-property
+                        [property]="prop"
+                        [formGroup]="templateFormGroup()"
+                        [class.pointer-events-none]="!isPropertyIncluded(prop.column_name)"
+                      ></app-edit-property>
+                    </div>
                   </div>
+                  <!-- Outside the dimmed field, so it stays readable. The live region exists before
+                       the warning does, so unchecking the box announces it. -->
+                  @if (isRequiredWithoutDefault(prop)) {
+                    <div aria-live="polite" class="ms-8">
+                      @if (!isPropertyIncluded(prop.column_name)) {
+                        <div class="alert alert-warning py-2 mt-2 text-sm" [id]="'template-required-' + prop.column_name">
+                          <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+                          <span>{{ 'series.template_required_warning' | translate: { field: prop.display_name } }}</span>
+                        </div>
+                      }
+                    </div>
+                  }
                 </div>
               }
             </div>
@@ -591,6 +619,8 @@ export class SeriesGroupDetailComponent implements OnChanges {
   private recurringService = inject(RecurringService);
   private schemaService = inject(SchemaService);
   private dataService = inject(DataService);
+  /** The zone template date-times are shown and read in (#216). */
+  private timeZone = inject(BROWSER_TIME_ZONE);
 
   @Input() group?: SeriesGroup;
   @Input() loading = false;
@@ -692,20 +722,24 @@ export class SeriesGroupDetailComponent implements OnChanges {
       const template = this.currentVersion()?.entity_template || {};
       const templateKeys = new Set(Object.keys(template));
 
-      // All editable properties for this entity (for edit modal)
-      // Include show_on_edit OR show_on_create since templates define initial values
-      const allEditable = properties.filter((p: SchemaEntityProperty) =>
-        p.table_name === entityTable &&
-        p.column_name !== timeSlotProp &&  // Time slot managed by recurrence system
-        (p.show_on_edit !== false || p.show_on_create !== false)
-      );
+      // Properties a template can hold, as given: a checked field is merged into the template and
+      // written to existing records, so a NOT NULL column stays required (uncheck it to leave it out)
+      const templatable = templateProperties(properties, entityTable, timeSlotProp, { defaultsOptional: false });
+      // The edit modal leaves out Status: template updates never change it
+      // (update_series_template and split_series_from_date keep the stored value)
+      const allEditable = templatable.filter(p => p.type !== EntityPropertyType.Status);
       this.allEditableProperties.set(allEditable);
 
       // Track which properties are currently in the template
       this.includedInTemplate.set(templateKeys);
+      // Opened before the properties arrived: its form has no controls, and each field's editor
+      // would throw "Cannot find control" and stop the rows after it from rendering.
+      if (this.showEditModal()) {
+        this.buildTemplateForm();
+      }
 
-      // For read-only display, only show properties that ARE in the template
-      const inTemplate = allEditable.filter(p => templateKeys.has(p.column_name));
+      // For read-only display, only show properties that ARE in the template (Status included)
+      const inTemplate = templatable.filter(p => templateKeys.has(p.column_name));
       this.templateProperties.set(inTemplate);
 
       // Resolve embedded types (FK, User, Status)
@@ -1032,35 +1066,68 @@ export class SeriesGroupDetailComponent implements OnChanges {
   }
 
   /**
+   * True when leaving the property out of the template makes every occurrence fail to save: the
+   * column is NOT NULL and has no default, so the worker's insert gets NULL for it (#206).
+   */
+  isRequiredWithoutDefault(prop: SchemaEntityProperty): boolean {
+    return prop.is_nullable === false && !prop.column_default;
+  }
+
+  /**
    * Toggle whether a property is included in the template.
    */
   togglePropertyInclusion(columnName: string): void {
     const current = this.includedInTemplate();
     const updated = new Set(current);
+    const control = this.templateFormGroup().get(columnName);
     if (updated.has(columnName)) {
       updated.delete(columnName);
+      control?.disable();
     } else {
       updated.add(columnName);
+      control?.enable();
     }
     this.includedInTemplate.set(updated);
   }
 
   /**
-   * Get template values, filtered to only include checked properties.
-   * Unchecked properties are excluded from the template (will use DB defaults).
+   * The checked fields' values as the API stores them (#216): date-times as UTC instants read in
+   * the browser's zone. Unchecked fields are disabled, so the form's value leaves them out and new
+   * occurrences get the column's default, or NULL when it has none; a checked blank field is sent
+   * as NULL (#206). Throws ValueTransformError for a date-time that is not one.
    */
   private getFilteredTemplateValue(): Record<string, any> {
-    const allValues = this.templateFormGroup().value;
-    const included = this.includedInTemplate();
-    const filtered: Record<string, any> = {};
+    return templateValuesForApi(this.templateFormGroup().value, this.allEditableProperties(), this.timeZone, { dropBlank: false });
+  }
 
-    for (const [key, value] of Object.entries(allValues)) {
-      if (included.has(key)) {
-        filtered[key] = value;
-      }
+  /**
+   * Keys the stored template holds that the editor shows unchecked: the server merges the new
+   * template into the stored one, so these must be named to leave it (#219). Keys the editor does
+   * not show (Status, the time slot, columns no longer editable) are never removed from here.
+   */
+  private uncheckedTemplateKeys(): string[] {
+    const stored = Object.keys(this.currentVersion()?.entity_template || {});
+    const editable = new Set(this.allEditableProperties().map(p => p.column_name));
+    return stored.filter(key => editable.has(key) && !this.isPropertyIncluded(key));
+  }
+
+  /**
+   * Build the template editor's form: a control for every editable property, filled from the
+   * current version's template, and the include checkboxes from its keys.
+   */
+  private buildTemplateForm(): void {
+    const template = this.currentVersion()?.entity_template || {};
+    const included = new Set(Object.keys(template));
+    const group: Record<string, FormControl> = {};
+    for (const prop of this.allEditableProperties()) {
+      // A stored instant is shown as wall clock in the browser's zone; only checked fields validate.
+      group[prop.column_name] = new FormControl(
+        { value: templateControlValue(prop, template[prop.column_name] ?? null, this.timeZone), disabled: !included.has(prop.column_name) },
+        templateValidators(prop)
+      );
     }
-
-    return filtered;
+    this.templateFormGroup.set(new FormGroup(group));
+    this.includedInTemplate.set(included);
   }
 
   openEditModal(tab: EditTab): void {
@@ -1097,18 +1164,7 @@ export class SeriesGroupDetailComponent implements OnChanges {
         isValid: !!dtstart && !!dtend
       });
 
-      // Build reactive FormGroup for ALL editable properties
-      // Pre-populate with existing template values where they exist
-      const template = cv?.entity_template || {};
-      const templateKeys = new Set(Object.keys(template));
-      const group: Record<string, FormControl> = {};
-      for (const prop of this.allEditableProperties()) {
-        group[prop.column_name] = new FormControl(template[prop.column_name] ?? null);
-      }
-      this.templateFormGroup.set(new FormGroup(group));
-
-      // Initialize inclusion state from existing template
-      this.includedInTemplate.set(templateKeys);
+      this.buildTemplateForm();
 
       this.editTab.set(tab);
       this.showEditModal.set(true);
@@ -1166,6 +1222,27 @@ export class SeriesGroupDetailComponent implements OnChanges {
   saveEdit(): void {
     if (!this.group) return;
 
+    // Determine what needs updating
+    const tab = this.editTab();
+    const effectiveFrom = this.editForm.effectiveFrom;
+
+    // The template tab saves only when every checked field is valid; the errors show under them.
+    let removeKeys: string[] = [];
+    let newTemplate: Record<string, any> | undefined;
+    if (tab === 'template') {
+      const form = this.templateFormGroup();
+      form.markAllAsTouched();
+      if (form.invalid) return;
+      try {
+        newTemplate = this.getFilteredTemplateValue();
+      } catch (e) {
+        if (!(e instanceof ValueTransformError)) throw e;
+        this.editError.set(e.message);
+        return;
+      }
+      removeKeys = this.uncheckedTemplateKeys();
+    }
+
     this.saving.set(true);
     this.editError.set(null);
 
@@ -1173,15 +1250,9 @@ export class SeriesGroupDetailComponent implements OnChanges {
     const seriesId = cv?.series_id;
     const schedule = this.editScheduleValue();
 
-    // Determine what needs updating
-    const tab = this.editTab();
-    const effectiveFrom = this.editForm.effectiveFrom;
-
     // Check if we need to split the series
     if (effectiveFrom && seriesId && (tab === 'schedule' || tab === 'template')) {
       // Use split_series_from_date for dated changes
-      // Get template values from reactive FormGroup (used by EditPropertyComponent)
-      const newTemplate = tab === 'template' ? this.getFilteredTemplateValue() : undefined;
       const dtstart = schedule.dtstart || cv?.dtstart || '';
 
       this.recurringService.splitSeries({
@@ -1189,7 +1260,8 @@ export class SeriesGroupDetailComponent implements OnChanges {
         splitDate: effectiveFrom,
         newDtstart: dtstart,
         newDuration: schedule.duration,
-        newTemplate
+        newTemplate,
+        removeKeys
       }).pipe(
         tap(result => {
           if (!result.success) {
@@ -1250,11 +1322,10 @@ export class SeriesGroupDetailComponent implements OnChanges {
       );
     }
 
-    // Update template if on template tab
-    // Get filtered template values (only checked properties)
-    if (tab === 'template' && seriesId) {
+    // Update template if on template tab (only checked properties)
+    if (newTemplate && seriesId) {
       updates.push(
-        this.recurringService.updateSeriesTemplate(seriesId, this.getFilteredTemplateValue())
+        this.recurringService.updateSeriesTemplate(seriesId, newTemplate, true, removeKeys)
       );
     }
 

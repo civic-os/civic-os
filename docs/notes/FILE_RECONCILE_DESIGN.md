@@ -1,6 +1,6 @@
 # File Reconcile: Staged Uploads, Claiming and Orphan Cleanup
 
-**Status**: built (issue #141). Step 0 (Create pages save the staged file's id) and step 1 (the `_new` staging key) in v0.86.5; steps 2 to 4 (the reconcile job) in v0.87.0, with the changes recorded in Amendments after build.
+**Status**: built (issue #141). Steps 0 to 4 in v0.87.0 (step 0, Create pages save the staged file's id; step 1, the `_new` staging key; steps 2 to 4, the reconcile job), with the changes recorded in Amendments after build.
 **Decided with the maintainer (2026-11-24)**: stage uploads made before a record exists under `_new`, then move them to the record's folder from a periodic reconcile job, which also deletes files nothing references. Per-table triggers were the rejected alternative (see Alternatives). The open questions were settled the same day (see Decisions).
 
 ## Problem
@@ -22,15 +22,15 @@ A file attached on a Create page is uploaded before its record exists, so `EditP
 
 ## Design
 
-### Step 0: Create pages save the file's id (built, v0.86.5)
+### Step 0: Create pages save the file's id (built, v0.87.0)
 
-Every later step finds a staged file through the foreign key of the record that saved it, so that key must be set. Before v0.86.5 it never was: the Create page showed File, FileImage and FilePDF inputs (its renderables come from `propsForCreate`, which keeps them, since v0.17.0), but `recordEditor` left those properties out of the create form, so the upload's id had no form field to land in (`EditPropertyComponent` writes it with `form.get(column)?.setValue`, a no-op without a control). The user saw "Uploaded", the save succeeded, and the record's file column stayed NULL.
+Every later step finds a staged file through the foreign key of the record that saved it, so that key must be set. Before v0.87.0 it never was: the Create page showed File, FileImage and FilePDF inputs (its renderables come from `propsForCreate`, which keeps them, since v0.17.0), but `recordEditor` left those properties out of the create form, so the upload's id had no form field to land in (`EditPropertyComponent` writes it with `form.get(column)?.setValue`, a no-op without a control). The user saw "Uploaded", the save succeeded, and the record's file column stayed NULL.
 
 `recordEditor` now keeps file properties in the create form, as edit always has, and `transformValuesForApi` maps a file object to its id in both modes. A required file column is now required on Create too. An untouched file field is sent as `null`, like any other empty field.
 
-### Step 1: staging key (built, v0.86.5)
+### Step 1: staging key (built, v0.87.0)
 
-When `entity_id` is empty, the presign worker writes `{entity_type}/_new/{file_id}/original.{ext}`. `entity_id` stays `''` in `metadata.files`: the empty id remains the "unclaimed" marker, so no migration is needed and existing rows keep their meaning. Uploads on Create pages work against RustFS, and production stops creating id-less prefixes.
+When `entity_id` is empty, the presign worker writes `{entity_type}/_new/{file_id}/original.{ext}` (since v0.88.0 the database issues uploads and `request_file_upload()` computes the same key in SQL; there is no presign worker). `entity_id` stays `''` in `metadata.files`: the empty id remains the "unclaimed" marker, so no migration is needed and existing rows keep their meaning. Uploads on Create pages work against RustFS, and production stops creating id-less prefixes.
 
 ### Step 2: discover references (SQL, migration; built, v0.87.0)
 
@@ -63,7 +63,7 @@ The same tick deletes what nothing will claim, oldest first, in batches:
 - **Stray objects.** Objects under `{type}/_new/` whose file row is claimed or gone, older than the TTL: delete them. This finishes interrupted moves.
 - **Stale upload requests.** `metadata.file_upload_requests` rows older than 24 hours, as the table comment already promises but nothing does.
 
-Deleting objects for rows removed by `delete_file_record()` (claimed files) is a separate change, issue #165: it needs a tombstone, because the row is gone.
+Deleting objects for rows removed by `delete_file_record()` (claimed files) is a separate change, issue #165: it needs a tombstone, because the row is gone. Built in v0.97.0 without a tombstone (see Amendment: deleted files).
 
 ### Migration and configuration
 
@@ -118,3 +118,11 @@ Building steps 2 to 4 changed these points. Each closes a gap found while buildi
    - Go unit tests cover the key mapping, the configuration and the copy, claim and delete sequence over fakes.
    - The legacy `{type}//{file}` repair is covered by the Go and SQL tests only, because RustFS refuses such keys.
 
+## Amendment: deleted files (v0.97.0, issue #165)
+
+Decision 3 deferred deleting claimed files' objects to #165, assuming a tombstone because the row would be gone. Instead the row stays: `delete_file_record()` became a soft delete (`deleted_at`, `deleted_by`, a `file_deleted_reason` category), and the tick gained two steps between the orphan delete and the `_new/` sweep:
+
+- **Mark unreferenced** (`metadata.mark_unreferenced_files()`): claimed files more than a day old, uploaded for a file or PhotoGallery column that no longer holds them and that no foreign key to `metadata.files` holds, are marked deleted with reason `unreferenced`. This covers a replaced or cleared file and the files of a deleted record.
+- **Purge** (`metadata.files_to_purge()`, `mark_file_purged()`): restores `unreferenced` files referenced again, then deletes the objects of deleted files (reason `deleted` at once, every other reason after `FILE_ORPHAN_TTL`) and stamps `objects_purged_at` when every key is gone.
+
+Unclaimed staged orphans are still hard deleted (step 4 above). `consolidated-worker file-reconcile` runs one tick. See `docs/notes/FILE_DELETE_DESIGN.md`.

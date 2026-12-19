@@ -155,15 +155,16 @@ export default tseslint.config(
     },
   },
   {
-    // @civic-os/core is framework-agnostic with zero dependencies: relative
-    // imports only (no @angular/*, rxjs, node: builtins, or other packages).
+    // @civic-os/core is framework-agnostic: relative imports, plus its one
+    // runtime dependency rrule (scripts/check-boundaries.mjs,
+    // CORE_RUNTIME_DEPENDENCIES); no @angular/*, rxjs, node: builtins, or other packages.
     files: ['packages/core/src/**/*.ts'],
     ignores: ['packages/core/src/**/*.test.ts', 'packages/core/src/**/*.test-d.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [
           ...AGPL_IMPORT_PATTERNS,
-          { regex: '^(?!\\.\\.?/)', message: '@civic-os/core may import only relative paths (no @angular/*, rxjs, node: builtins, or other packages).' },
+          { regex: '^(?!\\.\\.?/|rrule$)', message: '@civic-os/core may import only relative paths and rrule (no @angular/*, rxjs, node: builtins, or other packages).' },
         ],
       }],
     },

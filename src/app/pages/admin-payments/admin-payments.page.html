@@ -33,10 +33,11 @@
       <!-- Status Filter -->
       <div class="form-control">
         <div class="label py-1">
-          <span class="label-text font-semibold">Status</span>
+          <span class="label-text font-semibold" id="payments-status-filter-label">Status</span>
         </div>
         <select
           class="select select-bordered select-sm"
+          aria-labelledby="payments-status-filter-label"
           [ngModel]="statusFilter()"
           (ngModelChange)="onStatusFilterChange($event)">
           @for (option of statusOptions; track option.value) {
@@ -56,6 +57,7 @@
             class="input input-bordered input-sm w-36"
             [ngModel]="dateFrom()"
             (ngModelChange)="onDateFromChange($event)"
+            [attr.aria-label]="'a11y.filter_start_date' | translate:{ field: ('payment.badge.subject' | translate) }"
             title="From date" />
           <span class="text-base-content/50">-</span>
           <input
@@ -63,6 +65,7 @@
             class="input input-bordered input-sm w-36"
             [ngModel]="dateTo()"
             (ngModelChange)="onDateToChange($event)"
+            [attr.aria-label]="'a11y.filter_end_date' | translate:{ field: ('payment.badge.subject' | translate) }"
             title="To date" />
         </div>
       </div>
@@ -173,6 +176,21 @@
                   } @else {
                     <span class="text-base-content/40">-</span>
                   }
+                  @if (payment.entity_event_error) {
+                    <div class="text-xs text-warning mt-1" data-testid="entity-event-error">
+                      <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">warning</span>
+                      Record not updated: {{ payment.entity_event_error }}
+                    </div>
+                  }
+                  @if (handlerErrorPaymentIds().has(payment.id)) {
+                    <button type="button"
+                      class="link link-primary text-xs mt-1 text-start block"
+                      data-testid="handler-errors-button"
+                      [id]="'handler-errors-button-' + payment.id"
+                      (click)="openHandlerErrorsModal(payment)">
+                      Handler errors
+                    </button>
+                  }
                 </td>
                 <!-- Status -->
                 <td>
@@ -180,6 +198,17 @@
                     <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">{{ getStatusIcon(payment.effective_status) }}</span>
                     {{ getStatusLabel(payment.effective_status) }}
                   </div>
+                  @if (payment.last_refund_failed) {
+                    <div class="flex flex-col mt-1 text-xs" data-testid="refund-failed">
+                      <span appContrastText class="badge badge-error badge-sm gap-1 h-auto">
+                        <span class="material-symbols-outlined text-xs" aria-hidden="true">error</span>
+                        Refund failed
+                      </span>
+                      @if (payment.last_refund_error) {
+                        <span class="text-error mt-0.5">{{ payment.last_refund_error }}</span>
+                      }
+                    </div>
+                  }
                 </td>
                 <!-- Amount -->
                 <td class="text-end font-mono">
@@ -187,11 +216,13 @@
                 </td>
                 <!-- Refund -->
                 <td>
-                  @if (payment.refund_count > 0 || payment.pending_refund_count > 0) {
+                  @if (payment.refund_count > 0 || payment.pending_refund_count > 0 || payment.last_refund_failed) {
                     <div class="flex flex-col text-sm">
-                      <span class="text-error font-medium">
-                        -{{ payment.total_refunded | currency:payment.currency:'symbol':'1.2-2' }}
-                      </span>
+                      @if (payment.total_refunded > 0) {
+                        <span class="text-error font-medium">
+                          -{{ payment.total_refunded | currency:payment.currency:'symbol':'1.2-2' }}
+                        </span>
+                      }
                       @if (payment.effective_status === 'partially_refunded') {
                         <span class="text-xs text-success font-medium">
                           Net: {{ payment.amount - payment.total_refunded | currency:payment.currency:'symbol':'1.2-2' }}
@@ -200,7 +231,11 @@
                       <button type="button"
                         class="link link-primary text-xs mt-1 text-start"
                         (click)="openRefundHistoryModal(payment)">
-                        {{ payment.refund_count }} refund{{ payment.refund_count !== 1 ? 's' : '' }}
+                        @if (payment.refund_count === 0 && payment.pending_refund_count === 0) {
+                          Refund history
+                        } @else {
+                          {{ payment.refund_count }} refund{{ payment.refund_count !== 1 ? 's' : '' }}
+                        }
                         @if (payment.pending_refund_count > 0) {
                           <span class="text-warning">({{ payment.pending_refund_count }} pending)</span>
                         }
@@ -347,6 +382,90 @@
             Issue Refund
           }
         </button>
+      </div>
+    }
+  </cos-modal>
+
+  <!-- Handler Errors Modal -->
+  <cos-modal [isOpen]="showHandlerErrorsModal() && !!handlerErrorsPayment()" (closed)="closeHandlerErrorsModal()" size="lg" [label]="'a11y.handler_errors' | translate">
+    @if (handlerErrorsPayment()) {
+      <h3 class="font-bold text-lg mb-2">Handler errors</h3>
+      <p class="text-sm text-base-content/60 mb-4">
+        {{ handlerErrorsPayment()!.description }}
+        @if (handlerErrorsPayment()!.entity_display_name) {
+          &middot; {{ handlerErrorsPayment()!.entity_display_name }}
+        }
+      </p>
+      <p class="text-sm mb-4">
+        Errors from the record's payment event handler. The payment itself was recorded. A later event of the
+        same kind resolves an error; dismiss one after repairing the record by hand.
+      </p>
+
+      @if (handlerErrorsError()) {
+        <div role="alert" class="alert alert-error mb-4 text-sm" data-testid="handler-errors-error">
+          <span class="material-symbols-outlined" aria-hidden="true">error</span>
+          <span>{{ handlerErrorsError() }}</span>
+        </div>
+      }
+
+      @if (handlerErrorsLoading()) {
+        <div class="flex justify-center py-8">
+          <span class="loading loading-spinner loading-md" aria-hidden="true"></span>
+        </div>
+      } @else if (handlerErrors().length === 0) {
+        <div class="text-center py-8 text-base-content/60">
+          No handler errors found
+        </div>
+      } @else {
+        <ul class="flex flex-col gap-3" data-testid="handler-errors-list">
+          @for (failure of handlerErrors(); track failure.id) {
+            <li class="border border-base-300 rounded-lg p-3 text-sm" data-testid="handler-error">
+              <div class="flex flex-wrap justify-between gap-2">
+                <span class="font-semibold">
+                  <code class="text-xs bg-base-200 px-1 rounded font-mono">{{ failure.event }}</code>
+                  <span class="text-base-content/60 font-normal ms-1">{{ failure.created_at | date:'short' }}</span>
+                </span>
+                <span class="text-xs text-base-content/60">handler <code class="font-mono">{{ failure.handler }}</code></span>
+              </div>
+              <p class="text-error mt-1">{{ failure.error_message }}</p>
+              @if (failure.error_detail) {
+                <p class="text-xs text-base-content/60 mt-1 break-words">{{ failure.error_detail }}</p>
+              }
+              <!-- The status takes focus after a dismissal, since the Dismiss button it replaces is gone -->
+              <div class="flex flex-wrap items-center justify-between gap-2 mt-2" data-testid="handler-error-resolution">
+                @if (failure.resolution === 'superseded') {
+                  <span class="text-success text-xs" tabindex="-1" [id]="'handler-error-status-' + failure.id">
+                    <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">check_circle</span>
+                    Resolved: a later {{ failure.resolved_by_event }} was handled, {{ failure.resolved_at | date:'short' }}
+                  </span>
+                } @else if (failure.resolution === 'dismissed') {
+                  <span class="text-success text-xs" tabindex="-1" [id]="'handler-error-status-' + failure.id">
+                    <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">check_circle</span>
+                    Dismissed by {{ failure.resolved_by_name || 'a removed user' }}, {{ failure.resolved_at | date:'short' }}
+                  </span>
+                } @else {
+                  <span class="text-warning text-xs" tabindex="-1" [id]="'handler-error-status-' + failure.id">
+                    <span class="material-symbols-outlined text-xs align-middle me-1" aria-hidden="true">warning</span>
+                    Unresolved
+                  </span>
+                  <button type="button" class="btn btn-xs"
+                    data-testid="dismiss-handler-error"
+                    [disabled]="dismissingFailureId() !== null"
+                    (click)="dismissHandlerError(failure)">
+                    @if (dismissingFailureId() === failure.id) {
+                      <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
+                    }
+                    Dismiss
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+
+      <div class="cos-modal-action">
+        <button type="button" class="btn btn-sm" (click)="closeHandlerErrorsModal()">Close</button>
       </div>
     }
   </cos-modal>

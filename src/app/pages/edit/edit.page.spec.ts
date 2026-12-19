@@ -106,7 +106,8 @@ describe('EditPage', () => {
         };
         mockAuthService = {
             login: vi.fn().mockName("AuthService.login"),
-            authenticated: signal(false)
+            authenticated: signal(false),
+            userRefreshed: signal(false)
         };
         mockRouter = {
             navigate: vi.fn().mockName("Router.navigate"),
@@ -217,6 +218,21 @@ describe('EditPage', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    describe('entity missing from the schema (v0.100.0)', () => {
+        it('asks a signed-out visitor to sign in, and tells a signed-in user the entity is not available', () => {
+            // A turned-off or unknown entity: schema_entities leaves it out, so there is no row and no handle
+            mockSchemaService.getEntity.mockReturnValue(of(undefined));
+            fixture.detectChanges();
+            const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+            expect(text()).not.toContain('Not available');
+
+            mockAuthService.authenticated.set(true);
+            fixture.detectChanges();
+            expect(text()).toContain('Not available');
+            expect(text()).toContain('may be turned off, renamed or removed');
+        });
     });
 
     describe('Observable Chain Integration', () => {

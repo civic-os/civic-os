@@ -6,8 +6,9 @@
 
 /**
  * Emits a docker compose override that lets an example stack run on the ALT Docker
- * slot: every container_name is reset (so it cannot collide with a stack on the standard
- * slot) and every published host port is shifted by +30000.
+ * slot (project sdk-golden-alt-<example>, as scripts/golden/capture-all.sh --alt names it):
+ * every container_name is reset (so it cannot collide with a stack on the standard slot) and
+ * every published host port is shifted by +30000.
  *
  *   node scripts/golden/alt-ports-override.mjs <example> > override.yml
  *
@@ -21,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 const example = process.argv[2];
 if (!example) { console.error('usage: alt-ports-override.mjs <example>'); process.exit(2); }
 const dir = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'), 'examples', example);
-const cfg = JSON.parse(execFileSync('docker', [ 'compose', ...(process.env.ENV_FILE ? ['--env-file', process.env.ENV_FILE] : []), '-p', `sdk-alt-${example}`, 'config', '--format', 'json'], {
+const cfg = JSON.parse(execFileSync('docker', [ 'compose', ...(process.env.ENV_FILE ? ['--env-file', process.env.ENV_FILE] : []), '-p', `sdk-golden-alt-${example}`, 'config', '--format', 'json'], {
   cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
 }));
 

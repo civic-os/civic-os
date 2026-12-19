@@ -513,6 +513,8 @@ const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export const READ_ONLY_RPCS = new Set([
   'admin_get_user_bulk_subscriptions',
+  'check_clubhouse_request_conflicts', // examples/mottpark only (recurring_conflict_rpc)
+  'check_reservation_request_conflicts', // examples/community-center only (recurring_conflict_rpc)
   'get_borrowers_for_reservation', // examples/neighborhood-hub only
   'get_categories_for_entity',
   'get_category_entity_types',
@@ -538,7 +540,6 @@ export const READ_ONLY_RPCS = new Set([
   'get_translations_for_locale',
   'get_user_bulk_subscriptions',
   'is_admin',
-  'preview_recurring_conflicts',
 ]);
 
 /** True for a POST to exactly `/rpc/<name>` where `name` is in READ_ONLY_RPCS. Matches the URL's pathname only. */

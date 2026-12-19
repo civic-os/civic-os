@@ -1,12 +1,45 @@
 [
   {
+    "category_key": "deleted",
+    "color": "#6B7280",
+    "created_at": "__MASKED__",
+    "description": "Deleted by its owner or an administrator. Its contents were removed right away.",
+    "display_name": "Deleted",
+    "entity_type": "file_deleted_reason",
+    "id": 1,
+    "sort_order": 1,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "unreferenced",
+    "color": "#9CA3AF",
+    "created_at": "__MASKED__",
+    "description": "Replaced or removed from its record, or its record was deleted. Its contents are removed after a grace period, and the file is restored if a record uses it again before then.",
+    "display_name": "No longer used",
+    "entity_type": "file_deleted_reason",
+    "id": 2,
+    "sort_order": 2,
+    "updated_at": "__MASKED__"
+  },
+  {
+    "category_key": "retention",
+    "color": "#7C3AED",
+    "created_at": "__MASKED__",
+    "description": "Removed under a records retention policy. Its contents are removed after a grace period.",
+    "display_name": "Retention period ended",
+    "entity_type": "file_deleted_reason",
+    "id": 3,
+    "sort_order": 3,
+    "updated_at": "__MASKED__"
+  },
+  {
     "category_key": "individual_100",
     "color": "#94A3B8",
     "created_at": "__MASKED__",
     "description": null,
     "display_name": "Individual — $100",
     "entity_type": "sponsorship_tier",
-    "id": 1,
+    "id": 4,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -17,7 +50,7 @@
     "description": null,
     "display_name": "Corporate — $250",
     "entity_type": "sponsorship_tier",
-    "id": 2,
+    "id": 5,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -28,7 +61,7 @@
     "description": null,
     "display_name": "Corporate — $500",
     "entity_type": "sponsorship_tier",
-    "id": 3,
+    "id": 6,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -39,7 +72,7 @@
     "description": null,
     "display_name": "Corporate — $1,000",
     "entity_type": "sponsorship_tier",
-    "id": 4,
+    "id": 7,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -50,7 +83,7 @@
     "description": null,
     "display_name": "Presenting Sponsor — $2,500",
     "entity_type": "sponsorship_tier",
-    "id": 5,
+    "id": 8,
     "sort_order": 5,
     "updated_at": "__MASKED__"
   },
@@ -61,7 +94,7 @@
     "description": null,
     "display_name": "Custom Amount",
     "entity_type": "sponsorship_tier",
-    "id": 6,
+    "id": 9,
     "sort_order": 6,
     "updated_at": "__MASKED__"
   },
@@ -72,7 +105,7 @@
     "description": null,
     "display_name": "In-Kind Gift",
     "entity_type": "sponsorship_tier",
-    "id": 7,
+    "id": 10,
     "sort_order": 7,
     "updated_at": "__MASKED__"
   },
@@ -83,7 +116,7 @@
     "description": null,
     "display_name": "S",
     "entity_type": "tshirt_size",
-    "id": 10,
+    "id": 13,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -94,7 +127,7 @@
     "description": null,
     "display_name": "M",
     "entity_type": "tshirt_size",
-    "id": 11,
+    "id": 14,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -105,7 +138,7 @@
     "description": null,
     "display_name": "L",
     "entity_type": "tshirt_size",
-    "id": 12,
+    "id": 15,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   },
@@ -116,7 +149,7 @@
     "description": null,
     "display_name": "XL",
     "entity_type": "tshirt_size",
-    "id": 13,
+    "id": 16,
     "sort_order": 4,
     "updated_at": "__MASKED__"
   },
@@ -127,7 +160,7 @@
     "description": null,
     "display_name": "2XL",
     "entity_type": "tshirt_size",
-    "id": 14,
+    "id": 17,
     "sort_order": 5,
     "updated_at": "__MASKED__"
   },
@@ -138,7 +171,7 @@
     "description": null,
     "display_name": "3XL",
     "entity_type": "tshirt_size",
-    "id": 15,
+    "id": 18,
     "sort_order": 6,
     "updated_at": "__MASKED__"
   },
@@ -149,7 +182,7 @@
     "description": null,
     "display_name": "Retail Vendor",
     "entity_type": "vendor_type",
-    "id": 8,
+    "id": 11,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -160,7 +193,7 @@
     "description": null,
     "display_name": "Nonprofit / Resource Group",
     "entity_type": "vendor_type",
-    "id": 9,
+    "id": 12,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -171,7 +204,7 @@
     "description": null,
     "display_name": "Yes",
     "entity_type": "worth_it",
-    "id": 16,
+    "id": 19,
     "sort_order": 1,
     "updated_at": "__MASKED__"
   },
@@ -182,7 +215,7 @@
     "description": null,
     "display_name": "No",
     "entity_type": "worth_it",
-    "id": 17,
+    "id": 20,
     "sort_order": 2,
     "updated_at": "__MASKED__"
   },
@@ -193,7 +226,7 @@
     "description": null,
     "display_name": "Other",
     "entity_type": "worth_it",
-    "id": 18,
+    "id": 21,
     "sort_order": 3,
     "updated_at": "__MASKED__"
   }

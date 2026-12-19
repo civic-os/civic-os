@@ -618,13 +618,13 @@
             "authorization": "Bearer <present>"
           },
           "body": {
-            "group_type": "20"
+            "group_type": "23"
           },
           "status": "2xx",
           "n": 1,
           "raw": [
             {
-              "body": "{\"group_type\":\"20\"}",
+              "body": "{\"group_type\":\"23\"}",
               "url": "/building_use_requests?id=eq.<building_use_requests:1>"
             }
           ]
@@ -756,7 +756,7 @@
             "contact_title": null,
             "estimated_attendees": "40",
             "group_name": "Harness Garden Club",
-            "group_type": "20",
+            "group_type": "23",
             "mission_description": null,
             "time_slot": "[2031-06-14T14:00:00.000Z,2031-06-14T17:00:00.000Z)",
             "website": null
@@ -765,7 +765,7 @@
           "n": 1,
           "raw": [
             {
-              "body": "{\"group_name\":\"Harness Garden Club\",\"group_type\":\"20\",\"borrower_id\":null,\"contact_name\":\"Rosa Delgado\",\"contact_title\":null,\"contact_phone\":null,\"contact_email\":\"rosa.delgado@example.org\",\"website\":null,\"mission_description\":null,\"time_slot\":\"[2031-06-14T14:00:00.000Z,2031-06-14T17:00:00.000Z)\",\"estimated_attendees\":\"40\"}",
+              "body": "{\"group_name\":\"Harness Garden Club\",\"group_type\":\"23\",\"borrower_id\":null,\"contact_name\":\"Rosa Delgado\",\"contact_title\":null,\"contact_phone\":null,\"contact_email\":\"rosa.delgado@example.org\",\"website\":null,\"mission_description\":null,\"time_slot\":\"[2031-06-14T14:00:00.000Z,2031-06-14T17:00:00.000Z)\",\"estimated_attendees\":\"40\"}",
               "url": "/building_use_requests?id=eq.<building_use_requests:1>"
             }
           ]

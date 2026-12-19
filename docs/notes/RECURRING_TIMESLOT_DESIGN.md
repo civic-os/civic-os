@@ -50,7 +50,7 @@ Users must manually create each occurrence, which is tedious and error-prone.
 │                         Angular Frontend                             │
 ├─────────────────────────────────────────────────────────────────────┤
 │  SeriesGroupManagementPage        │  RecurrenceRuleEditorComponent  │
-│  RecurringTimeSlotEditComponent   │  ConflictPreviewComponent       │
+│  CreateSeriesWizardComponent      │  SeriesGroupDetailComponent     │
 │  ExceptionEditorComponent         │  SeriesVersionTimelineComponent │
 │  TimeSlotCalendarComponent (+rrule plugin)                          │
 └───────────────────────────┬─────────────────────────────────────────┘
@@ -59,7 +59,7 @@ Users must manually create each occurrence, which is tedious and error-prone.
 ┌─────────────────────────────────────────────────────────────────────┐
 │                    PostgREST API / RPCs                              │
 ├─────────────────────────────────────────────────────────────────────┤
-│  preview_recurring_conflicts()    │  create_recurring_series()      │
+│  entity's recurring_conflict_rpc  │  create_recurring_series()      │
 │  cancel_series_occurrence()       │  reschedule_occurrence()        │
 │  split_series_from_date()         │  delete_series_with_instances() │
 │  update_series_template()         │  expand_series_instances()      │
@@ -171,7 +171,7 @@ CREATE TABLE metadata.time_slot_series (
   -- Examples:
   --   "FREQ=WEEKLY;BYDAY=MO,WE,FR"
   --   "FREQ=MONTHLY;BYMONTHDAY=15;COUNT=12"
-  --   "FREQ=DAILY;INTERVAL=2;UNTIL=20251231T235959Z"
+  --   "FREQ=DAILY;INTERVAL=2;UNTIL=20251231T235959"  (end of that local day, v0.89.0)
   rrule TEXT NOT NULL,
 
   -- Series anchor point
@@ -342,6 +342,8 @@ If UUID support is needed in the future, a migration can add a parallel `entity_
 ### DoS Prevention
 
 RRULE strings must be validated before storage to prevent denial-of-service attacks. A malicious RRULE like `FREQ=SECONDLY;INTERVAL=1` could generate millions of instances.
+
+> **As built:** `validate_rrule()` rejects a missing or unknown `FREQ` and the sub-hourly `SECONDLY` and `MINUTELY`. The `metadata.settings` table below was never created, so there is no occurrence-cap setting and no switch that requires `COUNT` or `UNTIL`. Expansion is bounded by the worker's `RECURRING_SERIES_MAX_DAYS` and `RECURRING_SERIES_HORIZON_DAYS` instead (Expansion Horizon, v0.89.0).
 
 **Validation Rules:**
 1. **Block sub-hourly frequencies**: Reject `SECONDLY` and `MINUTELY` (allow `HOURLY` and above)
@@ -676,20 +678,30 @@ func (w *ExpandRecurringSeriesWorker) Work(ctx context.Context, job *river.Job[E
 
 ### Expansion Horizon
 
-#### Default Horizon
+#### Expansion Targets (v0.89.0)
 
-- **Creation time**: Expand 90 days ahead (configurable via `RECURRING_SERIES_HORIZON_DAYS` env var, default 90)
-- **Maximum "until never" limit**: 2 years ahead (prevents runaway expansion)
+Each expansion job expands up to a target the worker computes from the rule, never less than the `expand_until` it was queued with:
+
+- **Bounded series** (`COUNT` or `UNTIL`): to the rule's last occurrence, at most `RECURRING_SERIES_MAX_DAYS` ahead (default 730). A horizon set above the cap wins, so a bounded series is never expanded less far than an open-ended one.
+- **Open-ended series**: a rolling horizon of `RECURRING_SERIES_HORIZON_DAYS` ahead (default 180, was 90).
+
+`expanded_until` becomes the rule's last local date when the rule ran out, else the target date, and is written with `GREATEST`, so a job never lowers it. A job may carry a lower bound (`from`, a local date): the sweep sets it so a job never creates occurrences before today. Before v0.89.0 the worker ignored the horizon setting and every series stopped at its creation date + 90 days, because nothing extended it.
 
 #### Configuration
 
-```
-Configured via environment variable on the consolidated worker:
-- `RECURRING_SERIES_HORIZON_DAYS=90` (default, in docker-compose)
-- SQL functions accept `p_expand_horizon_days INTEGER DEFAULT 90` parameter for per-call override
-```
+Environment variables on the consolidated worker:
 
-**Admin Option: Disable "Until Never"**
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `RECURRING_SERIES_HORIZON_DAYS` | 180 | Rolling horizon for open-ended series |
+| `RECURRING_SERIES_MAX_DAYS` | 730 | Cap for bounded series |
+| `RECURRING_SWEEP_INTERVAL` | `6h` | Sweep period (Go duration, `0` disables) |
+
+The SQL functions still queue their creation and reschedule jobs with `expand_until = today + p_expand_horizon_days` (default 90); the worker raises that to its target.
+
+**Admin Option: Disable "Until Never"** (not built)
+
+> Not built: `metadata.settings` does not exist, and the editor always offers "Never". Kept as a design target.
 
 For organizations that need strict booking limits, administrators can disable infinite series:
 
@@ -705,48 +717,21 @@ When disabled, the Recurrence Rule Editor component will:
 - Require either "After X occurrences" or "On date" end condition
 - Validate RRULE contains either COUNT or UNTIL clause before submission
 
-#### Scheduled Expansion Task (River Job)
+#### Recurring Sweep (v0.89.0)
 
-> **Note**: The periodic scheduled expansion below is a design-phase concept not yet implemented. Current expansion is on-demand via River jobs triggered by series creation/modification.
+`RecurringSweepCron` (`services/consolidated-worker-go/recurring_sweep.go`) runs at startup and every `RECURRING_SWEEP_INTERVAL`, a Go ticker like `FileReconcileCron`. For each series it reads:
 
-A River periodic job maintains expansion horizons for all active series:
+1. Skip it unless `status = 'active'` and `effective_until` is unset or not before today (paused, `needs_attention` and ended series are never extended).
+2. Plan the dates from today (local dates in the series zone) to the expansion target, minus every date that has an instance row. Cancelled and `conflict_skipped` rows are tombstones, so a cancelled date never comes back; deleting an occurrence's record leaves its instance row (`cleanup_orphaned_instances()` marks it cancelled; without that trigger the row stays as it was), so a deleted date never comes back either. Deleting the instance row itself (the API allows it with `time_slot_instances:delete`; the app never does) frees the date, and the sweep fills it again. The plan ignores `expanded_until`: `expand_series_instances()` raises it when it queues its job, so a job that failed for good leaves dates missing below it, and the sweep fills them.
+3. If any date is left, queue `expand_recurring_series` with `{series_id, expand_until: target, from}`. The sweep only queues; the job inserts the records with the same conflict handling as at creation.
 
-```go
-// services/consolidated-worker-go/jobs/maintain_series_expansion.go
+Two guards keep one expansion per series in flight. Jobs inserted from Go are unique per series among unfinished states (`river:"unique"` on `series_id`). The SQL functions insert their jobs directly, without a unique key, so the sweep's query also flags a series that has any unfinished `expand_recurring_series` job and reports it "already queued" instead of queueing. Two overlapping jobs could not double-book (each date's record and instance row insert in one transaction, under `unique_series_occurrence`), but the second would redo the work and log an insert error per date.
 
-type MaintainSeriesExpansionArgs struct {
-    // Empty - runs for all series needing expansion
-}
+`consolidated-worker recurring-sweep [--dry-run]` runs one tick and prints, per series, the dates it queued or would queue (`series 53: would queue 4 date(s) 2027-01-06..2027-01-27: ...`). With Docker Compose: `docker compose run --rm --no-deps consolidated-worker ./consolidated-worker recurring-sweep --dry-run`. `tests/functional/recurring-sweep-test.sh` covers the guards against a live stack.
 
-func (w *MaintainSeriesExpansionWorker) Work(ctx context.Context, job *river.Job[MaintainSeriesExpansionArgs]) error {
-    // 1. Find series approaching expansion horizon (within 30 days)
-    rows := db.Query(`
-        SELECT id, rrule, dtstart, duration, expanded_until, entity_table, entity_template
-        FROM metadata.time_slot_series
-        WHERE effective_until IS NULL  -- Only ongoing series
-          AND (expanded_until IS NULL OR expanded_until < NOW() + INTERVAL '30 days')
-    `)
+#### On-Demand Expansion (not built)
 
-    // 2. For each series, expand another 3 months
-    for rows.Next() {
-        var series SeriesRecord
-        rows.Scan(&series)
-
-        newHorizon := time.Now().AddDate(0, 3, 0)
-        expandSeries(series, newHorizon)
-    }
-
-    return nil
-}
-
-// Register as periodic job (runs weekly)
-riverClient.PeriodicJobs().Add(river.PeriodicJobConfig{
-    Schedule: "0 3 * * 0",  // Every Sunday at 3 AM
-    Job:      MaintainSeriesExpansionArgs{},
-})
-```
-
-#### On-Demand Expansion
+> Not built (#207). No calendar calls `expand_series_instances()`, and `RecurringService.expandSeriesInstances()` has no caller. The RPC exists (series owner or admin, since v0.76.5) and queues the same job as the sweep. Series reach their dates through creation, reschedules and the recurring sweep (Recurring Sweep above). The sketch below is the original design target.
 
 When the calendar navigates beyond the expanded range:
 
@@ -919,17 +904,13 @@ Verified by `tests/functional/recurring-series-split-test.sh`, which runs as `au
 
 ## Conflict Preview & Resolution
 
-> **Implementation Status (v0.38.5):**
-> - **Backend**: `preview_recurring_conflicts()` RPC and `ConflictPreviewComponent` exist and work.
-> - **edit-recurring-time-slot**: Conflict preview is wired up — users can click "Preview Schedule" to see conflicts before saving.
-> - **create-series-wizard**: **NOT YET IMPLEMENTED.** The wizard shows occurrence dates without conflict checking. Conflicts are enforced server-side via GIST exclusion constraints — conflicting slots are silently skipped at expansion time.
-> - **To wire it up**: Call `RecurringService.previewConflicts()` in the wizard's `loadPreview()` method and merge results into `previewOccurrences`. The RPC, service method, and UI component all exist; they just need to be connected. See `edit-recurring-time-slot.component.ts` for the working pattern.
+> **As built (v0.92.0):** the integrator names a conflict check per entity in `metadata.entities.recurring_conflict_rpc`, and the create wizard lists each date's overlapping records from it. The listing warns and never blocks creation. `preview_recurring_conflicts()`, `ConflictPreviewComponent` and the property-level editor that used them were removed. Dates that break an exclusion constraint on the entity itself are still skipped at expansion (`conflict_skipped`). See Amendment: integrator conflict check (v0.92.0). The rest of this section is the original design.
 
 ### The Conflict Problem
 
 When a user creates "every Monday 2-4pm for 6 months", some Mondays may already have conflicting bookings. The GIST exclusion constraint would reject the batch INSERT.
 
-### Solution: Preview Before Commit
+### Solution: Preview Before Commit (original design, dropped in v0.92.0)
 
 ```sql
 CREATE OR REPLACE FUNCTION preview_recurring_conflicts(
@@ -1035,7 +1016,8 @@ DECLARE
   v_result TEXT;
   v_until_str TEXT;
 BEGIN
-  v_until_str := to_char(p_until, 'YYYYMMDD') || 'T235959Z';
+  -- End of that local day, without Z (v0.89.0; before, 'T235959Z')
+  v_until_str := to_char(p_until, 'YYYYMMDD') || 'T235959';
 
   -- Remove existing UNTIL or COUNT (can't have both)
   v_result := regexp_replace(p_rrule, ';?(UNTIL|COUNT)=[^;]+', '', 'g');
@@ -1187,7 +1169,7 @@ Before v0.78.1 the Detail page's "This and future occurrences" canceled only the
 6. Delete the group if no version is left.
 7. Return `{success, message, series_id, group_id, entities_deleted, versions_deleted}`.
 
-**Why the RRULE, not only `effective_until`.** The worker never reads `effective_until`; it stops at the RRULE's `UNTIL` (or `COUNT`). It expands on wall-clock numbers tagged UTC, so `UNTIL=<date-1>T235959Z` is the end of that local day in any zone: a Kolkata or New York series ends on the right local date without a zone conversion. `tests/e2e/integrity-series.spec.ts` (cases E and F) re-runs `expand_series_instances` after the delete and checks that nothing comes back.
+**Why the RRULE, not only `effective_until`.** The worker never reads `effective_until`; it stops at the RRULE's `UNTIL` (or `COUNT`). It expands on wall-clock numbers tagged UTC, so `UNTIL=<date-1>T235959` (written with a `Z` before v0.89.0, read the same) is the end of that local day in any zone: a Kolkata or New York series ends on the right local date without a zone conversion. `tests/e2e/integrity-series.spec.ts` (cases E and F) re-runs `expand_series_instances` after the delete and checks that nothing comes back.
 
 ### Delete: Single Instance ("Cancel This Occurrence")
 
@@ -1586,8 +1568,8 @@ export class SeriesGroupManagementPage {
 | `SeriesGroupManagementPage` | List/manage all recurring schedules | Group list, summary stats, quick actions |
 | `SeriesGroupDetailComponent` | View group with version timeline | Version history, upcoming instances, exceptions |
 | `RecurrenceRuleEditorComponent` | RRULE builder UI | Frequency picker, day selector, end condition |
-| `RecurringTimeSlotEditComponent` | Form control for recurring slots | Toggle one-time/recurring, entity fields + recurrence |
-| `ConflictPreviewComponent` | Shows conflicts before creation | Color-coded list, resolution options |
+| `RecurringTimeSlotEditComponent` | Form control for recurring slots (removed in v0.92.0: it could not save) | Toggle one-time/recurring, entity fields + recurrence |
+| `ConflictPreviewComponent` | Shows conflicts before creation (removed in v0.92.0; the wizard lists the integrator check's overlaps) | Color-coded list, resolution options |
 | `ExceptionEditorComponent` | Modal for editing single occurrence | Scope selector, cancel/reschedule |
 | `SeriesVersionTimelineComponent` | Shows version history | Effective dates, what changed |
 
@@ -2146,7 +2128,7 @@ CREATE VIEW metadata.series_groups_summary AS ...;
 -- Update schema_entities to include supports_recurring, recurring_property_name
 
 -- 4. RPCs
-CREATE FUNCTION preview_recurring_conflicts(...);
+CREATE FUNCTION preview_recurring_conflicts(...);  -- dropped in v0.92.0
 CREATE FUNCTION create_recurring_series(...);
 CREATE FUNCTION cancel_series_occurrence(...);
 CREATE FUNCTION reschedule_series_occurrence(...);
@@ -2229,11 +2211,11 @@ This section summarizes all key design decisions for quick reference.
 
 | Aspect | Decision |
 |--------|----------|
-| Default horizon | 90 days ahead (configurable via `RECURRING_SERIES_HORIZON_DAYS` env var) |
-| Max infinite horizon | 2 years (configurable) |
-| Scheduled refresh | Not yet implemented; current expansion is on-demand via River jobs |
-| On-demand | Calendar navigation triggers expansion |
-| Admin control | Can disable "until never" via `metadata.settings` |
+| Open-ended series | Rolling horizon, 180 days ahead (`RECURRING_SERIES_HORIZON_DAYS`, v0.89.0; was 90) |
+| Bounded series | To their end, at most 730 days ahead (`RECURRING_SERIES_MAX_DAYS`, v0.89.0) |
+| Scheduled refresh | Recurring sweep every 6 hours (`RECURRING_SWEEP_INTERVAL`, v0.89.0) |
+| On-demand | Not built: nothing in the app calls `expand_series_instances()` (#207) |
+| Admin control | Not built: no `metadata.settings`; `validate_rrule()` rejects sub-hourly frequencies only |
 
 ### Edit/Delete Behaviors
 
@@ -2275,9 +2257,9 @@ Integrators configure which roles get series permissions via the Permissions UI.
 
 | RPC | Purpose |
 |-----|---------|
-| `preview_recurring_conflicts()` | Check conflicts before creation |
+| The entity's `recurring_conflict_rpc` (integrator, v0.92.0) | Lists a new series' overlapping records in the create wizard |
 | `create_recurring_series()` | Create group + series + instances |
-| `expand_series_instances()` | On-demand expansion |
+| `expand_series_instances()` | Queues expansion to a date (series owner or admin; no app caller) |
 | `cancel_series_occurrence()` | Cancel single instance |
 | `split_series_from_date()` | "This + future" edits |
 | `update_series_template()` | "All" edits |
@@ -2512,10 +2494,8 @@ ON CONFLICT (table_name) DO UPDATE SET
   supports_recurring = TRUE,
   recurring_property_name = 'time_slot';
 
--- 2. (Optional) Customize expansion settings
-INSERT INTO metadata.settings (key, value) VALUES
-  ('recurring_default_horizon_months', '6'),
-  ('recurring_allow_infinite_series', 'true');
+-- 2. (Not built: metadata.settings does not exist. Expansion is set by the worker's
+--    RECURRING_SERIES_HORIZON_DAYS and RECURRING_SERIES_MAX_DAYS.)
 
 -- 3. Ensure GIST exclusion constraint exists on entity table
 -- (for conflict detection)
@@ -2539,8 +2519,8 @@ The series functions write entity rows with definer rights, so the instance's ow
 | Function | Defined in (`postgres/migrations/deploy/`) | Role | Gate on the entity table |
 |----------|-----------|------|--------------------------|
 | `create_recurring_series` | `v0-76-5-revoke-public-execute` | DEFINER | `has_permission(table, 'create')`; writes only bookkeeping rows and enqueues the worker job |
-| `update_series_template` | `v0-76-9-split-applies-new-schedule` | DEFINER | `has_permission(table, 'update')`; Status columns stripped |
-| `split_series_from_date` and its helper `metadata.apply_split_to_future_instances` | `v0-86-3-split-invoker` (bookkeeping from `v0-76-9-split-applies-new-schedule`) | INVOKER wrapper over DEFINER `metadata._split_series_from_date` (v0.86.3) | `has_permission(table, 'update')` in the definer part; Status columns stripped from the template. The edited occurrence (`p_edited_values`, Status included) is written by the invoker wrapper with the caller's rights, so RLS and column grants apply and a refusal (or zero rows changed) rolls the whole split back with `42501`. Following occurrences still move with definer rights |
+| `update_series_template` | `v0-92-1-series-template-remove-keys` (body from `v0-76-9-split-applies-new-schedule`) | DEFINER | `has_permission(table, 'update')`; Status columns stripped |
+| `split_series_from_date` and its helper `metadata.apply_split_to_future_instances` | `v0-92-1-series-template-remove-keys` (from `v0-86-3-split-invoker`; bookkeeping from `v0-76-9-split-applies-new-schedule`) | INVOKER wrapper over DEFINER `metadata._split_series_from_date` (v0.86.3) | `has_permission(table, 'update')` in the definer part; Status columns stripped from the template. The edited occurrence (`p_edited_values`, Status included) is written by the invoker wrapper with the caller's rights, so RLS and column grants apply and a refusal (or zero rows changed) rolls the whole split back with `42501`. Following occurrences still move with definer rights |
 | `end_series_from_date`, `delete_series_with_instances`, `delete_series_group`, `cancel_series_occurrence` | `v0-78-1-end-series-from-date` | DEFINER | `has_permission(table, 'delete')` |
 | `reschedule_occurrence` | `v0-76-5-revoke-public-execute` | DEFINER | `has_permission(table, 'update')` for non-series rows; series owner or admin otherwise |
 | Expansion worker insert | `services/consolidated-worker-go/expand_recurring_series_worker.go` | superuser connection | none (see below) |
@@ -2662,6 +2642,56 @@ Roles: admin, manager (RBAC `update`, narrower RLS), editor (own rows), user (ow
 5. Is a separate `{table}:series` permission wanted, so series operations can be granted without general `update`?
 6. Who owns the framework rule for non-initial Status on insert: this issue or a Status-type follow-up?
 7. Should `create_recurring_series` probe the first occurrence's INSERT `WITH CHECK` at create time (a rolled-back dry run under `SET LOCAL ROLE`)?
+
+## Amendment: expansion, previews, local UNTIL and template Status (v0.89.0)
+
+Four defects found on a production instance, fixed together because they share the RPCs, the worker and the editor.
+
+**Series stopped at creation + 90 days.** The creation and reschedule jobs were the only expansion, and the worker ignored `RECURRING_SERIES_HORIZON_DAYS`. A weekly series for a school year ended after 13 occurrences. Fixed by the expansion targets and the recurring sweep (Expansion Horizon above). Rejected: expanding bounded series fully at creation with no cap (a `COUNT=500` daily rule would insert years of records at once), and a River periodic job (the cron needs the same dry-run path as an operator command, which a ticker with a public `RunTick` gives directly).
+
+**Previews expanded in UTC.** The create wizard and the edit page built `DTSTART` from `toISOString()`, so rrule.js repeated an occurrence at a fixed UTC hour: 6 pm in winter showed as 7 pm after the spring change, and the edit page's conflict preview looked at the wrong hour. Stored occurrences were right (the worker expands wall-clock time). Both now call `expandRecurrence()` in `@civic-os/core` (`packages/core/src/recurrence/`), which expands a floating `DTSTART` and resolves each result in the series zone like the worker's `wallClockInstant`: in an overlap the later offset, in a gap forward. `rrule` is core's first runtime dependency. A shared fixture (`services/consolidated-worker-go/testdata/rrule_expansion_cases.json`) runs in the Go tests and in core's vitest suite, in four process zones, so the two expansions cannot drift.
+
+**The end date was exclusive.** The app wrote "ends on D" as `UNTIL=<D>T000000Z`, the start of D, so the worker dropped an occurrence on D. Since v0.89.0 the app (`untilFromEndDate()`) and `metadata.modify_rrule_until()` write `UNTIL=<D>T235959` with no `Z`: the end of D in local time. RFC 5545 wants a UTC `UNTIL` beside a zoned `DTSTART`; ours is a Civic OS convention, safe because `dtstart` is stored zone-less too and iCal feeds export occurrences, never the rule. rrule-go and rrule.js read the `Z` and no-`Z` forms alike, so stored rules keep their meaning and a revert changes only new strings. Migration `v0-89-0-rrule-until-local` also revokes PUBLIC EXECUTE on `modify_rrule_until`, which it had kept since v0.19.0 (its only callers are definer functions).
+
+**A template Status edit was dropped.** The template editor offered Status columns, which `update_series_template()` and the split strip by design (v0.76.9). The editor now leaves them out; the read-only template view still shows the stored status with a note that it was set at creation and that an occurrence's status changes through its actions. Occurrences added later, by the sweep included, keep the status set at creation.
+
+## Amendment: integrator conflict check, property editor removed (v0.92.0)
+
+Issues #203, #206 and #207, released with the file reconcile shutdown fix (#204).
+
+**What counts as a conflict is instance knowledge.** In both examples that support recurring, the recurring entity is `reservation_requests`, which has no exclusion constraint: staff choose between overlapping requests. The overlap constraints are on the tables a request is copied into later in its workflow (community-center `reservations` at approval, per resource; mottpark `public_calendar_events` at Secured, one venue). So a check of the entity's own constraint finds nothing, and `conflict_skipped` never fires there. A booking clash surfaced only when a date reached that step, one date at a time.
+
+v0.92.0 lets the integrator write the rule once. `metadata.entities.recurring_conflict_rpc` names a function `public.<fn>(p_template jsonb, p_occurrences tstzrange[])` returning `TABLE(occurrence_index int, display_name text, entity_type text, entity_id text)`, with `occurrence_index` 1-based into the array. A `BEFORE INSERT OR UPDATE` trigger raises `22023` unless that function exists with that signature, those argument names (PostgREST calls RPCs by name) and that return shape; it raises a NOTICE when `authenticated` cannot execute the function, and a `SECURITY DEFINER` function is accepted with a NOTICE, since the docs require `SECURITY INVOKER` (the caller's RLS decides which records the listing names). `public.schema_entities` serves the column last.
+
+The create wizard calls it on step 4, after the dates expand, with the template form's value and the expanded dates, and lists each overlapping date's records under it, linked to their Detail page when `entity_type` and `entity_id` are set. A summary ("Overlapping dates: N of M") and the checking, failed and none states sit in one `role="status"` region. The listing warns and never blocks: a failed call says so and leaves Create enabled, and a reply that arrives after Back or a reload is dropped. The wizard expands at most 100 dates, so the check sees only those, and for a longer series it says so (it expands 101 to tell the two apart); it shows the first 20 and every later date with an overlap. `display_name` is shown untranslated, as the function returns it. Entities without the column set show no section and send no call. Examples: `examples/community-center/init-scripts/25_recurring_conflict_check.sql` (requests on the same resource still Pending or Approved, plus reservations no listed request accounts for) and `examples/mottpark/init-scripts/33_recurring_conflict_check.sql` (booked public calendar events, and requests still Pending or Approved, since the slot locks only at Secured).
+
+Rejected: a generic check of the entity's exclusion constraint (finds nothing for request entities, the common case); reviving `preview_recurring_conflicts()`, which took one scope column (it cannot say "any time at one venue" or "approved only"), ran `SECURITY DEFINER` behind a `read` check and returned display names the caller's RLS might hide. v0.92.0 drops it; revert restores it with its v0.76.5 body and grants.
+
+**The property-level recurring editor is gone (#203).** `EditRecurringTimeSlotComponent` rendered only for properties typed `RecurringTimeSlot` (the deprecated `metadata.properties.is_recurring`, set by no example), its preview needed scope inputs the edit form never bound, and saving wrote an object into the `time_slot` control, so it could not save. It, `ConflictPreviewComponent` and `RecurringService.previewConflicts()` are removed; a `RecurringTimeSlot` property renders the ordinary time slot editor. Series are created in the wizard and edited on the series group page.
+
+**Template inclusion says what it does (#206).** The worker inserts the template's keys as given, so an unchecked column gets its default or NULL, and a checked blank one is saved as NULL. The template tab said "Unchecked properties use database defaults", which hid the NULL case. It now says both, and unchecking a `NOT NULL` column with no default shows a warning (announced through a polite live region) that every new occurrence will fail to save.
+
+**Not built (#207).** On-demand expansion from calendar navigation and the `metadata.settings` table were designed and never built; their sections above are marked. `expand_series_instances()` is callable by the series owner or an admin and has no app caller.
+
+**The wizard's own text is translated (#205, in part).** Its step names, labels, placeholders, step 2 and step 4 text, the labels it passes to the schedule form, the buttons and the create error are `series.*` keys (plus `action.next`), seeded for the six core locales by `v0-92-0-series-wizard-translations`. A create error shows the server's message as given, else `series.create_failed`. Back and Next swap their chevrons in RTL. Still English: the schedule form's own controls, `describeRRule()` ("Weekly on Tuesday"), the duration ("1h") and the series group pages; #205 keeps them. Dates follow the browser's locale.
+
+## Amendment: template values, blank fields and template properties (v0.92.1)
+
+Issues #216 and #217, found while building the v0.92.0 conflict check.
+
+**Templates were stored in their form shapes (#216).** The wizard sent `templateForm.value` as the template, and the series page loaded and saved the stored values raw. A DateTimeLocal (`timestamptz`) went out as the browser's wall clock with no offset, and the worker's `%L` cast read it in the database session's zone, so a 7 pm review time from New York became 7 pm UTC; a DateTime went out without seconds. The record pages never had this bug: they run values through core's `transformValuesForApi()` and `transformValueForControl()`. Templates now do too, through `src/app/utils/series-template.ts` (`templateValuesForApi`, `templateControlValue`), in the browser's zone (`BROWSER_TIME_ZONE`): the wizard's create call and conflict check send the same transformed template, and the series page shows a stored instant as local wall clock and saves it back as the same instant. An invalid date-time is refused with core's `ValueTransformError` message and nothing is sent. Older templates may hold an offset-less DateTimeLocal value; the editor shows it as written and saving rewrites it as an instant, which is the repair (Integrator Guide, Template values). No migration rewrites them: the zone the creator meant is not stored anywhere.
+
+**A field with a default could not be left blank (#217).** The wizard required every `NOT NULL` column, defaults included, so community-center's Requested By (default `current_user_id()`) and Status (default Pending) had to be filled in, and a blank field went into the template as NULL, which overrode the default. Now, in the wizard, a column with a default counts as nullable for the template's validators and selects (`templateProperties` widens a copy of the property), a metadata `required` rule still applies, and the wizard drops blank keys (null, undefined, '') so the worker's insert leaves the column to its default; `false` and `0` stay. A checkbox is never blank, so a Boolean starts at its column default instead of `false` (core's `getDefaultValueForProperty`, which the Create page shares, #221). The series page keeps blank keys and sends them as NULL, because there a checked field is an explicit choice (#206); '' becomes NULL so a cleared number or date cannot fail the occurrence's cast. It does not widen defaulted columns (`templateProperties(..., { defaultsOptional: false })`): `update_series_template` merges the new keys into the stored template and writes them to existing records, so a blank on a `NOT NULL` column would fail the update. There a checked `NOT NULL` field is required, and unchecking it removes the key from the stored template (below). The page validates checked fields before saving and disables unchecked controls, which takes them out of the form's value, its validation and the tab order. Status, FK and Category selects bind their blank option with `[value]="null"`, which a reselect reads as the string "null"; the helper reads that as blank for those types only.
+
+**Status is a template field.** The issue proposed leaving Status out of templates. Status is an entity property, and a series created as Approved should create Approved records, so the wizard offers it (hidden from Create pages or not) and sends the chosen id; blank leaves it to the column default. Template edits still never change it (v0.76.9, v0.89.0), and the series page's editor still leaves it out.
+
+**Templates leave out what they cannot hold.** ManyToMany values live in junction rows, and PhotoGallery and file columns point at objects owned by one record; none can be copied into every occurrence, so both pages leave them out with the time slot.
+
+**Unchecking a field did not remove it (#219).** `update_series_template()` and `split_series_from_date()` merge the new template into the stored one (`stored || new`), so a key the template tab left out kept its stored value and new occurrences still got it. Both now take `p_remove_keys text[] DEFAULT NULL` (migration `v0-92-1-series-template-remove-keys`): the stored template minus those keys, then the new keys merged in, so a key both sent and removed keeps the sent value. Status columns are never removed, as they are never changed. A split with only `p_remove_keys` (no new template) still produces the new version's template. The template tab names the stored keys it shows unchecked, never Status, the time slot or a column it does not show, and sends the parameter only when it names a key, so other callers (core's `recordEditor`, scripts) keep the old call shape. Existing records keep their values: a removed key changes what the worker inserts, not what was inserted. Removing a `NOT NULL` key without a default is not refused: the tab already warns, and the worker's insert then fails as it would for a template that never had the key. Covered by `tests/functional/v0-92-1-series-template-remove-keys-test.sh`.
+
+**Legacy zone names were refused on the dev image (#220).** Debian 13 moved the backward-compatible zone names (`Asia/Calcutta`, `US/Eastern`) into `tzdata-legacy`, so the v0.91.0 dev image (PostgreSQL 17.12 on Debian 13) rejected a series in a zone a browser still reports, while the Alpine production image accepted it. `docker/dev-postgres` installs `tzdata-legacy`; managed databases follow their provider's zone data.
+
+Covered by integrity cases G, H and I in `tests/e2e/integrity-series.spec.ts`: the wizard from New York with Requested By and Status blank, the wizard from Kolkata (whose browser reports `Asia/Calcutta`) with a chosen status, and the series page round trip from New York.
 
 ## References
 

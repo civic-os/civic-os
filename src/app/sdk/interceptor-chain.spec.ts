@@ -190,6 +190,29 @@ describe('DataService through the app interceptor chain', () => {
     expect(keycloak.login).not.toHaveBeenCalled();
   });
 
+  it('leaves a permission refusal (42501 sent as 401) to the page instead of redirecting (#211)', async () => {
+    const done = firstValueFrom(service.createData('issues', {}));
+    const req = await nextRequest(API + 'issues');
+    expect(req.request.headers.get('Authorization')).toBe('Bearer tok-123');
+    req.flush({ code: '42501', message: 'permission denied for table issues' }, { status: 401, statusText: 'Unauthorized' });
+    const result = await done;
+    expect(keycloak.login).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.error!.code).toBe('42501');
+    expect(result.error!.humanMessage).toBe('Permissions error');
+  });
+
+  it('still redirects on a 42501 when the token was cleared and the request went out without one', async () => {
+    keycloak.authenticated = false;
+    keycloak.updateToken.mockResolvedValue(false);
+    const done = firstValueFrom(service.createData('issues', {}));
+    const req = await nextRequest(API + 'issues');
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush({ code: '42501', message: 'permission denied for table issues' }, { status: 401, statusText: 'Unauthorized' });
+    await done;
+    expect(keycloak.login).toHaveBeenCalled();
+  });
+
   it('reports the maintenance header of a successful response', async () => {
     const done = firstValueFrom(service.createData('issues', {}));
     const req = await nextRequest(API + 'issues');

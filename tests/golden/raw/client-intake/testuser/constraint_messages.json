@@ -13,6 +13,18 @@
   },
   {
     "column_name": null,
+    "constraint_name": "record_link_account_has_record",
+    "error_message": "An account with this email address already has a record here.",
+    "table_name": "*"
+  },
+  {
+    "column_name": null,
+    "constraint_name": "record_link_duplicate_email",
+    "error_message": "Another record that is not linked to an account already uses this email address.",
+    "table_name": "*"
+  },
+  {
+    "column_name": null,
     "constraint_name": "tree_parent_cycle",
     "error_message": "A record cannot be placed under itself or one of its own descendants. Choose a different parent.",
     "table_name": "*"

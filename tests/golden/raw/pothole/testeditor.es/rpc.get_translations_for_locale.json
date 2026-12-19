@@ -1,8 +1,48 @@
 [
   {
+    "source_key": "file_deleted_reason.deleted.description",
+    "source_type": "category",
+    "translated_text": "Eliminado por su propietario o por un administrador. Su contenido se quitó de inmediato."
+  },
+  {
+    "source_key": "file_deleted_reason.deleted.display_name",
+    "source_type": "category",
+    "translated_text": "Eliminado"
+  },
+  {
+    "source_key": "file_deleted_reason.retention.description",
+    "source_type": "category",
+    "translated_text": "Quitado según una política de conservación de registros. Su contenido se quita tras un período de gracia."
+  },
+  {
+    "source_key": "file_deleted_reason.retention.display_name",
+    "source_type": "category",
+    "translated_text": "Fin del período de conservación"
+  },
+  {
+    "source_key": "file_deleted_reason.unreferenced.description",
+    "source_type": "category",
+    "translated_text": "Se reemplazó o se quitó de su registro, o se eliminó su registro. Su contenido se quita tras un período de gracia, y el archivo se restaura si un registro vuelve a usarlo antes."
+  },
+  {
+    "source_key": "file_deleted_reason.unreferenced.display_name",
+    "source_type": "category",
+    "translated_text": "Ya no se usa"
+  },
+  {
     "source_key": "dimension_row_delete",
     "source_type": "constraint_message",
     "translated_text": "Este registro se usa en los informes y no se puede eliminar. Márquelo como inactivo."
+  },
+  {
+    "source_key": "record_link_account_has_record",
+    "source_type": "constraint_message",
+    "translated_text": "Una cuenta con esta dirección de correo electrónico ya tiene un registro aquí."
+  },
+  {
+    "source_key": "record_link_duplicate_email",
+    "source_type": "constraint_message",
+    "translated_text": "Otro registro que no está vinculado a una cuenta ya usa esta dirección de correo electrónico."
   },
   {
     "source_key": "tree_parent_cycle",
@@ -90,6 +130,16 @@
     "translated_text": "Tema predeterminado"
   },
   {
+    "source_key": "fiscal_year_start_month.description",
+    "source_type": "instance_config",
+    "translated_text": "El mes (1 a 12) en que empieza el año fiscal. Lo usan los informes agrupados por año fiscal; 1 significa el año calendario."
+  },
+  {
+    "source_key": "fiscal_year_start_month.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Mes de inicio del año fiscal"
+  },
+  {
     "source_key": "map_default_lat.description",
     "source_type": "instance_config",
     "translated_text": "Latitud del centro de los mapas nuevos."
@@ -128,6 +178,76 @@
     "source_key": "matomo_enabled.display_name",
     "source_type": "instance_config",
     "translated_text": "Analítica habilitada"
+  },
+  {
+    "source_key": "record_invite_ttl_days.description",
+    "source_type": "instance_config",
+    "translated_text": "Cuántos días sigue siendo válida una invitación de inicio de sesión enviada desde el registro de una persona."
+  },
+  {
+    "source_key": "record_invite_ttl_days.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Duración de la invitación (días)"
+  },
+  {
+    "source_key": "report_min_cell_size.description",
+    "source_type": "instance_config",
+    "translated_text": "Los recuentos de los informes mayores que 0 y menores que este número se ocultan, para que no se pueda identificar a grupos pequeños de personas. 1 muestra todos los recuentos."
+  },
+  {
+    "source_key": "report_min_cell_size.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Recuento más pequeño que se muestra en los informes"
+  },
+  {
+    "source_key": "s3_access_key_id.description",
+    "source_type": "instance_config",
+    "translated_text": "Identifica la clave de almacenamiento que firma los enlaces de archivos."
+  },
+  {
+    "source_key": "s3_access_key_id.display_name",
+    "source_type": "instance_config",
+    "translated_text": "ID de clave de acceso"
+  },
+  {
+    "source_key": "s3_bucket.description",
+    "source_type": "instance_config",
+    "translated_text": "El bucket al que se suben los archivos nuevos."
+  },
+  {
+    "source_key": "s3_bucket.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Bucket"
+  },
+  {
+    "source_key": "s3_public_endpoint.description",
+    "source_type": "instance_config",
+    "translated_text": "La dirección que usan los navegadores para llegar al almacenamiento de archivos."
+  },
+  {
+    "source_key": "s3_public_endpoint.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Punto de acceso público"
+  },
+  {
+    "source_key": "s3_region.description",
+    "source_type": "instance_config",
+    "translated_text": "La región de almacenamiento en la que está el bucket."
+  },
+  {
+    "source_key": "s3_region.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Región"
+  },
+  {
+    "source_key": "s3_secret_access_key.description",
+    "source_type": "instance_config",
+    "translated_text": "Firma los enlaces de archivos. Nunca se muestra."
+  },
+  {
+    "source_key": "s3_secret_access_key.display_name",
+    "source_type": "instance_config",
+    "translated_text": "Clave de acceso secreta"
   },
   {
     "source_key": "sms_configured.description",
@@ -170,6 +290,16 @@
     "translated_text": "Apariencia"
   },
   {
+    "source_key": "file_storage.description",
+    "source_type": "instance_config_group",
+    "translated_text": "Los define el despliegue a partir de la configuración S3 del worker. Para cambiarlos, actualice esa configuración y reinicie el worker."
+  },
+  {
+    "source_key": "file_storage.display_name",
+    "source_type": "instance_config_group",
+    "translated_text": "Almacenamiento de archivos"
+  },
+  {
     "source_key": "integrations.description",
     "source_type": "instance_config_group",
     "translated_text": "SMS, analítica y pagos"
@@ -198,6 +328,16 @@
     "source_key": "map.display_name",
     "source_type": "instance_config_group",
     "translated_text": "Mapa"
+  },
+  {
+    "source_key": "reporting.description",
+    "source_type": "instance_config_group",
+    "translated_text": "Supresión de celdas pequeñas y el año fiscal que usan los informes"
+  },
+  {
+    "source_key": "reporting.display_name",
+    "source_type": "instance_config_group",
+    "translated_text": "Informes"
   },
   {
     "source_key": "Bid.display_name",
@@ -430,6 +570,11 @@
     "translated_text": "Restablecer {{name}} a su valor heredado"
   },
   {
+    "source_key": "a11y.admin_config.secret_clear",
+    "source_type": "ui",
+    "translated_text": "Borrar {{name}}"
+  },
+  {
     "source_key": "a11y.admin_menu.added",
     "source_type": "ui",
     "translated_text": "{{name}} agregado al menú"
@@ -498,6 +643,11 @@
     "source_key": "a11y.bullet_list",
     "source_type": "ui",
     "translated_text": "Lista con viñetas"
+  },
+  {
+    "source_key": "a11y.calendar_property_for",
+    "source_type": "ui",
+    "translated_text": "Propiedad del calendario para {{entity}}"
   },
   {
     "source_key": "a11y.chart_view_as_table",
@@ -608,6 +758,11 @@
     "source_key": "a11y.delete_category_group",
     "source_type": "ui",
     "translated_text": "Eliminar grupo de categorías"
+  },
+  {
+    "source_key": "a11y.delete_file",
+    "source_type": "ui",
+    "translated_text": "Eliminar {{name}}"
   },
   {
     "source_key": "a11y.delete_recurring_series",
@@ -735,6 +890,11 @@
     "translated_text": "Editar usuario"
   },
   {
+    "source_key": "a11y.enabled_for",
+    "source_type": "ui",
+    "translated_text": "Activada: {{entity}}"
+  },
+  {
     "source_key": "a11y.expand_menu_section",
     "source_type": "ui",
     "translated_text": "Expandir {{label}}"
@@ -815,6 +975,11 @@
     "translated_text": "Ir al paso: {{name}}"
   },
   {
+    "source_key": "a11y.handler_errors",
+    "source_type": "ui",
+    "translated_text": "Errores del controlador de eventos"
+  },
+  {
     "source_key": "a11y.heading_1",
     "source_type": "ui",
     "translated_text": "Encabezado 1"
@@ -860,6 +1025,11 @@
     "translated_text": "Visor de imágenes"
   },
   {
+    "source_key": "a11y.include_in_template",
+    "source_type": "ui",
+    "translated_text": "Incluir en la plantilla"
+  },
+  {
     "source_key": "a11y.initiate_refund",
     "source_type": "ui",
     "translated_text": "Iniciar reembolso"
@@ -885,6 +1055,21 @@
     "translated_text": "Cargando"
   },
   {
+    "source_key": "a11y.location_map",
+    "source_type": "ui",
+    "translated_text": "Mapa de ubicación"
+  },
+  {
+    "source_key": "a11y.location_unavailable",
+    "source_type": "ui",
+    "translated_text": "No se pudo obtener su ubicación. Revise los permisos del navegador."
+  },
+  {
+    "source_key": "a11y.location_unsupported",
+    "source_type": "ui",
+    "translated_text": "Su navegador no admite la geolocalización."
+  },
+  {
     "source_key": "a11y.longitude",
     "source_type": "ui",
     "translated_text": "Longitud"
@@ -905,9 +1090,24 @@
     "translated_text": "Arrastre para fijar la ubicación"
   },
   {
+    "source_key": "a11y.map_keyboard_instructions",
+    "source_type": "ui",
+    "translated_text": "Use las flechas para mover el mapa y las teclas más y menos para acercar o alejar."
+  },
+  {
     "source_key": "a11y.map_location_marker",
     "source_type": "ui",
     "translated_text": "Ubicación"
+  },
+  {
+    "source_key": "a11y.map_location_set",
+    "source_type": "ui",
+    "translated_text": "Ubicación fijada en {{lat}}, {{lng}}"
+  },
+  {
+    "source_key": "a11y.map_property_for",
+    "source_type": "ui",
+    "translated_text": "Propiedad del mapa para {{entity}}"
   },
   {
     "source_key": "a11y.markdown_editor",
@@ -963,6 +1163,11 @@
     "source_key": "a11y.next_page",
     "source_type": "ui",
     "translated_text": "Página siguiente"
+  },
+  {
+    "source_key": "a11y.opens_new_tab",
+    "source_type": "ui",
+    "translated_text": "Se abre en una pestaña nueva"
   },
   {
     "source_key": "a11y.ordered_list",
@@ -1030,6 +1235,11 @@
     "translated_text": "Página anterior"
   },
   {
+    "source_key": "a11y.record_links.dismiss",
+    "source_type": "ui",
+    "translated_text": "Descartar el problema de {{email}}"
+  },
+  {
     "source_key": "a11y.recrop",
     "source_type": "ui",
     "translated_text": "Recortar de nuevo"
@@ -1038,6 +1248,11 @@
     "source_key": "a11y.recurring_event",
     "source_type": "ui",
     "translated_text": "Evento recurrente"
+  },
+  {
+    "source_key": "a11y.recurring_property_for",
+    "source_type": "ui",
+    "translated_text": "Propiedad de horario recurrente para {{entity}}"
   },
   {
     "source_key": "a11y.reduced_contrast",
@@ -1140,6 +1355,21 @@
     "translated_text": "Ordenado por {{column}}, {{direction}}"
   },
   {
+    "source_key": "a11y.stat_card.change_down",
+    "source_type": "ui",
+    "translated_text": "Baja {{change}} respecto a {{period}}"
+  },
+  {
+    "source_key": "a11y.stat_card.change_flat",
+    "source_type": "ui",
+    "translated_text": "Sin cambios respecto a {{period}}"
+  },
+  {
+    "source_key": "a11y.stat_card.change_up",
+    "source_type": "ui",
+    "translated_text": "Sube {{change}} respecto a {{period}}"
+  },
+  {
     "source_key": "a11y.strikethrough",
     "source_type": "ui",
     "translated_text": "Tachado"
@@ -1163,6 +1393,11 @@
     "source_key": "a11y.unnamed_map_marker",
     "source_type": "ui",
     "translated_text": "Ubicación sin nombre"
+  },
+  {
+    "source_key": "a11y.use_map_center",
+    "source_type": "ui",
+    "translated_text": "Usar el centro del mapa"
   },
   {
     "source_key": "a11y.use_my_location",
@@ -1360,6 +1595,11 @@
     "translated_text": "Cerrar Sesión"
   },
   {
+    "source_key": "action.next",
+    "source_type": "ui",
+    "translated_text": "Siguiente"
+  },
+  {
     "source_key": "action.pay_now",
     "source_type": "ui",
     "translated_text": "Pagar Ahora"
@@ -1528,6 +1768,41 @@
     "source_key": "admin_config.saving",
     "source_type": "ui",
     "translated_text": "Guardando..."
+  },
+  {
+    "source_key": "admin_config.secret.changed",
+    "source_type": "ui",
+    "translated_text": "Cambiado el {{date}}"
+  },
+  {
+    "source_key": "admin_config.secret.clear",
+    "source_type": "ui",
+    "translated_text": "Borrar"
+  },
+  {
+    "source_key": "admin_config.secret.deployment_managed",
+    "source_type": "ui",
+    "translated_text": "Lo define el despliegue. No se puede cambiar aquí."
+  },
+  {
+    "source_key": "admin_config.secret.missing",
+    "source_type": "ui",
+    "translated_text": "Falta"
+  },
+  {
+    "source_key": "admin_config.secret.new_value",
+    "source_type": "ui",
+    "translated_text": "Escriba un valor nuevo"
+  },
+  {
+    "source_key": "admin_config.secret.replace",
+    "source_type": "ui",
+    "translated_text": "Reemplazar"
+  },
+  {
+    "source_key": "admin_config.secret.set",
+    "source_type": "ui",
+    "translated_text": "Definido"
   },
   {
     "source_key": "admin_config.title",
@@ -2060,6 +2335,21 @@
     "translated_text": "Propiedad"
   },
   {
+    "source_key": "admin_translations.source_type.report_view",
+    "source_type": "ui",
+    "translated_text": "Informes"
+  },
+  {
+    "source_key": "admin_translations.source_type.report_view_axis",
+    "source_type": "ui",
+    "translated_text": "Informes"
+  },
+  {
+    "source_key": "admin_translations.source_type.report_view_measure",
+    "source_type": "ui",
+    "translated_text": "Informes"
+  },
+  {
     "source_key": "admin_translations.source_type.static_text",
     "source_type": "ui",
     "translated_text": "Texto estático"
@@ -2305,6 +2595,46 @@
     "translated_text": "Seleccionar Tablero"
   },
   {
+    "source_key": "dashboard.stat_card.compared_to",
+    "source_type": "ui",
+    "translated_text": "vs. {{period}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.empty",
+    "source_type": "ui",
+    "translated_text": "Aún no hay datos"
+  },
+  {
+    "source_key": "dashboard.stat_card.error",
+    "source_type": "ui",
+    "translated_text": "No se pudo cargar esta medida"
+  },
+  {
+    "source_key": "dashboard.stat_card.missing",
+    "source_type": "ui",
+    "translated_text": "Esta medida ya no está en este informe"
+  },
+  {
+    "source_key": "dashboard.stat_card.period_fiscal_year",
+    "source_type": "ui",
+    "translated_text": "AF {{year}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.period_fiscal_years",
+    "source_type": "ui",
+    "translated_text": "AF {{from}}-{{to}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.period_quarter",
+    "source_type": "ui",
+    "translated_text": "T{{quarter}} {{year}}"
+  },
+  {
+    "source_key": "dashboard.stat_card.suppressed",
+    "source_type": "ui",
+    "translated_text": "Muy pocos para mostrar"
+  },
+  {
     "source_key": "dashboard.unavailable.go_home",
     "source_type": "ui",
     "translated_text": "Ir al panel de inicio"
@@ -2460,14 +2790,114 @@
     "translated_text": "Ver código fuente"
   },
   {
+    "source_key": "entity.unavailable_message",
+    "source_type": "ui",
+    "translated_text": "Esta página no está disponible. Puede que esté desactivada, se haya renombrado o eliminado, o que no tenga acceso a ella."
+  },
+  {
+    "source_key": "entity.unavailable_title",
+    "source_type": "ui",
+    "translated_text": "No disponible"
+  },
+  {
+    "source_key": "entity.widget_unavailable_message",
+    "source_type": "ui",
+    "translated_text": "Este contenido no está disponible. Puede que esté desactivado, se haya renombrado o eliminado, o que no tenga acceso a él."
+  },
+  {
+    "source_key": "entity_management.allow_recurring",
+    "source_type": "ui",
+    "translated_text": "Permitir horarios recurrentes"
+  },
+  {
     "source_key": "entity_management.arrange_menu",
     "source_type": "ui",
     "translated_text": "Organizar el menú lateral"
   },
   {
+    "source_key": "entity_management.calendar_settings",
+    "source_type": "ui",
+    "translated_text": "Configuración del calendario"
+  },
+  {
+    "source_key": "entity_management.dimension_refused",
+    "source_type": "ui",
+    "translated_text": "{{name}} es una dimensión: los registros de otras entidades dependen de sus valores, por lo que no se puede desactivar."
+  },
+  {
+    "source_key": "entity_management.enabled",
+    "source_type": "ui",
+    "translated_text": "Activada"
+  },
+  {
+    "source_key": "entity_management.enabled_help",
+    "source_type": "ui",
+    "translated_text": "Cuando está desactivada, solo los administradores ven y usan esta entidad. Sus registros, y las automatizaciones que se ejecutan sobre ellos, se conservan."
+  },
+  {
+    "source_key": "entity_management.map_settings",
+    "source_type": "ui",
+    "translated_text": "Configuración del mapa"
+  },
+  {
     "source_key": "entity_management.order_help",
     "source_type": "ui",
     "translated_text": "Arrastre las entidades para definir su orden predeterminado, que se usa en las secciones relacionadas y para las entidades que no están en el menú lateral. Los cambios se guardan automáticamente."
+  },
+  {
+    "source_key": "entity_management.recurring_settings",
+    "source_type": "ui",
+    "translated_text": "Horarios recurrentes"
+  },
+  {
+    "source_key": "entity_management.show_calendar",
+    "source_type": "ui",
+    "translated_text": "Mostrar calendario en la vista de lista"
+  },
+  {
+    "source_key": "entity_management.show_map",
+    "source_type": "ui",
+    "translated_text": "Mostrar mapa en la vista de lista"
+  },
+  {
+    "source_key": "entity_management.toggle_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudo activar ni desactivar {{name}}."
+  },
+  {
+    "source_key": "entity_management.turned_off",
+    "source_type": "ui",
+    "translated_text": "{{name}} está desactivada. Solo los administradores pueden verla y usarla."
+  },
+  {
+    "source_key": "entity_management.turned_on",
+    "source_type": "ui",
+    "translated_text": "{{name}} está activada."
+  },
+  {
+    "source_key": "entity_management.using",
+    "source_type": "ui",
+    "translated_text": "usando"
+  },
+  {
+    "source_key": "entity_management.warning_no_row_security",
+    "source_type": "ui",
+    "translated_text": "Esta tabla no tiene seguridad a nivel de fila, así que los demás usuarios siguen accediendo a sus filas mediante sus permisos sobre la tabla."
+  },
+  {
+    "source_key": "entity_management.warning_required_reference",
+    "source_type": "ui",
+    "translated_text": "{{table}}.{{column}} requiere un registro de esta entidad. Los demás usuarios no pueden elegir uno mientras esté desactivada, así que no pueden guardar esos registros."
+  },
+  {
+    "source_key": "entity_management.warning_ungated_policy",
+    "source_type": "ui",
+    "translated_text": "La política {{policy}} ({{command}}) no comprueba los permisos, así que los demás usuarios siguen accediendo a filas a través de ella."
+  },
+  {
+    "source_key": "entity_management.warning_view_not_enforced",
+    "source_type": "ui",
+    "translated_text": "Esta entidad es una vista. Los demás usuarios siguen accediendo a sus filas a través de ella, salvo que la vista compruebe los permisos."
   },
   {
     "source_key": "error.attachment_expired",
@@ -2515,6 +2945,11 @@
     "translated_text": "No tiene permiso para esta acción"
   },
   {
+    "source_key": "error.recurrence_rule_unreadable",
+    "source_type": "ui",
+    "translated_text": "No se puede leer esta regla de repetición, así que no se puede previsualizar su calendario. Revise la configuración de repetición."
+  },
+  {
     "source_key": "error.rls",
     "source_type": "ui",
     "translated_text": "La política de seguridad de nivel de fila denegó esta operación"
@@ -2550,9 +2985,69 @@
     "translated_text": "Error de validación"
   },
   {
+    "source_key": "file.delete_confirm",
+    "source_type": "ui",
+    "translated_text": "¿Eliminar {{name}}? Se quitan su copia almacenada y sus vistas previas. Los registros que lo usan lo mostrarán como eliminado."
+  },
+  {
+    "source_key": "file.delete_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudo eliminar el archivo."
+  },
+  {
+    "source_key": "file.delete_forbidden",
+    "source_type": "ui",
+    "translated_text": "Solo la persona que subió este archivo o un administrador puede eliminarlo."
+  },
+  {
+    "source_key": "file.delete_title",
+    "source_type": "ui",
+    "translated_text": "Eliminar archivo"
+  },
+  {
+    "source_key": "file.deleted",
+    "source_type": "ui",
+    "translated_text": "Eliminado"
+  },
+  {
+    "source_key": "file.deleted_on",
+    "source_type": "ui",
+    "translated_text": "Eliminado el {{date}}"
+  },
+  {
     "source_key": "file.download",
     "source_type": "ui",
     "translated_text": "Descargar"
+  },
+  {
+    "source_key": "file.filter_reason",
+    "source_type": "ui",
+    "translated_text": "Motivo de eliminación"
+  },
+  {
+    "source_key": "file.filter_reason_any",
+    "source_type": "ui",
+    "translated_text": "Cualquier motivo"
+  },
+  {
+    "source_key": "file.filter_status",
+    "source_type": "ui",
+    "translated_text": "Estado"
+  },
+  {
+    "source_key": "file.filter_status_active",
+    "source_type": "ui",
+    "translated_text": "Activos"
+  },
+  {
+    "source_key": "file.filter_status_all",
+    "source_type": "ui",
+    "translated_text": "Todos los archivos"
+  },
+  {
+    "source_key": "file.filter_status_deleted",
+    "source_type": "ui",
+    "translated_text": "Eliminados"
   },
   {
     "source_key": "file.max_size",
@@ -2583,6 +3078,11 @@
     "source_key": "file.uploading",
     "source_type": "ui",
     "translated_text": "Subiendo..."
+  },
+  {
+    "source_key": "file_upload.storage_not_configured",
+    "source_type": "ui",
+    "translated_text": "El almacenamiento de archivos aún no está configurado. Inténtelo de nuevo en un minuto o consulte a un administrador."
   },
   {
     "source_key": "form.back_to_record",
@@ -3135,6 +3635,11 @@
     "translated_text": "Archivo demasiado grande"
   },
   {
+    "source_key": "import_modal.error_file_too_large_size",
+    "source_type": "ui",
+    "translated_text": "Archivo demasiado grande ({{size}} MB). El tamaño máximo es de {{max}} MB. Divida sus datos en lotes más pequeños."
+  },
+  {
     "source_key": "import_modal.error_import_failed",
     "source_type": "ui",
     "translated_text": "Error al importar: {{detail}}"
@@ -3320,6 +3825,346 @@
     "translated_text": "¡Validación exitosa! {{count}} filas listas para importar."
   },
   {
+    "source_key": "import_validation.err_boolean",
+    "source_type": "ui",
+    "translated_text": "Debe ser true/false o yes/no"
+  },
+  {
+    "source_key": "import_validation.err_color",
+    "source_type": "ui",
+    "translated_text": "Debe tener el formato #RRGGBB (p. ej., #3B82F6)"
+  },
+  {
+    "source_key": "import_validation.err_datetime",
+    "source_type": "ui",
+    "translated_text": "No se pudo interpretar la fecha y la hora. Ejemplos: \"2025-11-30 20:00\", \"11/30/25 8pm\", \"Nov 30, 2025 8:00 PM\""
+  },
+  {
+    "source_key": "import_validation.err_datetime_end",
+    "source_type": "ui",
+    "translated_text": "No se pudo interpretar la fecha y la hora de fin. Ejemplos: \"2025-11-30 20:00\", \"11/30/25 8pm\", \"Nov 30, 2025 8:00 PM\""
+  },
+  {
+    "source_key": "import_validation.err_datetime_start",
+    "source_type": "ui",
+    "translated_text": "No se pudo interpretar la fecha y la hora de inicio. Ejemplos: \"2025-11-30 20:00\", \"11/30/25 8pm\", \"Nov 30, 2025 8:00 PM\""
+  },
+  {
+    "source_key": "import_validation.err_email",
+    "source_type": "ui",
+    "translated_text": "Debe ser una dirección de correo electrónico válida (p. ej., user@example.com)"
+  },
+  {
+    "source_key": "import_validation.err_fk_ambiguous",
+    "source_type": "ui",
+    "translated_text": "\"{{value}}\" coincide con varias entradas de {{column}} (ID: {{ids}}). Use el ID en su lugar."
+  },
+  {
+    "source_key": "import_validation.err_fk_lookup_unavailable",
+    "source_type": "ui",
+    "translated_text": "La búsqueda de claves foráneas no está disponible"
+  },
+  {
+    "source_key": "import_validation.err_fk_lookup_unavailable_for",
+    "source_type": "ui",
+    "translated_text": "La búsqueda de claves foráneas no está disponible para {{table}}"
+  },
+  {
+    "source_key": "import_validation.err_fk_not_found",
+    "source_type": "ui",
+    "translated_text": "\"{{value}}\" no se encontró en {{column}}"
+  },
+  {
+    "source_key": "import_validation.err_geopoint_format",
+    "source_type": "ui",
+    "translated_text": "Debe tener el formato: latitud,longitud (p. ej., 42.36,-71.06)"
+  },
+  {
+    "source_key": "import_validation.err_geopoint_numbers",
+    "source_type": "ui",
+    "translated_text": "La latitud y la longitud deben ser números válidos"
+  },
+  {
+    "source_key": "import_validation.err_geopoint_range",
+    "source_type": "ui",
+    "translated_text": "La latitud debe estar entre -90 y 90, y la longitud entre -180 y 180"
+  },
+  {
+    "source_key": "import_validation.err_geopolygon_coords",
+    "source_type": "ui",
+    "translated_text": "Todas las coordenadas deben ser válidas (lat -90..90, lng -180..180)"
+  },
+  {
+    "source_key": "import_validation.err_geopolygon_format",
+    "source_type": "ui",
+    "translated_text": "Debe ser WKT POLYGON((...)) o GeoJSON {\"type\":\"Polygon\",\"coordinates\":[...]}"
+  },
+  {
+    "source_key": "import_validation.err_geopolygon_geojson_type",
+    "source_type": "ui",
+    "translated_text": "GeoJSON debe ser de tipo Polygon con una matriz de coordenadas"
+  },
+  {
+    "source_key": "import_validation.err_geopolygon_invalid_geojson",
+    "source_type": "ui",
+    "translated_text": "Formato GeoJSON no válido"
+  },
+  {
+    "source_key": "import_validation.err_geopolygon_pairs",
+    "source_type": "ui",
+    "translated_text": "El polígono debe tener al menos 4 pares de coordenadas"
+  },
+  {
+    "source_key": "import_validation.err_geopolygon_points",
+    "source_type": "ui",
+    "translated_text": "El polígono debe tener al menos 4 puntos (3 vértices + punto de cierre)"
+  },
+  {
+    "source_key": "import_validation.err_invalid_format",
+    "source_type": "ui",
+    "translated_text": "Formato no válido"
+  },
+  {
+    "source_key": "import_validation.err_max_length",
+    "source_type": "ui",
+    "translated_text": "Debe tener como máximo {{n}} caracteres"
+  },
+  {
+    "source_key": "import_validation.err_max_value",
+    "source_type": "ui",
+    "translated_text": "Debe ser como máximo {{n}}"
+  },
+  {
+    "source_key": "import_validation.err_min_length",
+    "source_type": "ui",
+    "translated_text": "Debe tener al menos {{n}} caracteres"
+  },
+  {
+    "source_key": "import_validation.err_min_value",
+    "source_type": "ui",
+    "translated_text": "Debe ser como mínimo {{n}}"
+  },
+  {
+    "source_key": "import_validation.err_money",
+    "source_type": "ui",
+    "translated_text": "Debe ser un valor monetario válido"
+  },
+  {
+    "source_key": "import_validation.err_number",
+    "source_type": "ui",
+    "translated_text": "Debe ser un número válido"
+  },
+  {
+    "source_key": "import_validation.err_phone",
+    "source_type": "ui",
+    "translated_text": "Debe ser un número de teléfono de EE. UU. de 10 dígitos (p. ej., 5551234567 o (555) 123-4567)"
+  },
+  {
+    "source_key": "import_validation.err_required",
+    "source_type": "ui",
+    "translated_text": "Este campo es obligatorio"
+  },
+  {
+    "source_key": "import_validation.err_timeslot_generic",
+    "source_type": "ui",
+    "translated_text": "Error de validación del intervalo de tiempo"
+  },
+  {
+    "source_key": "import_validation.err_timeslot_incomplete",
+    "source_type": "ui",
+    "translated_text": "Se requieren la hora de inicio y la hora de fin para un intervalo de tiempo"
+  },
+  {
+    "source_key": "import_validation.err_timeslot_range",
+    "source_type": "ui",
+    "translated_text": "La hora de fin debe ser posterior a la hora de inicio"
+  },
+  {
+    "source_key": "import_validation.err_validation_generic",
+    "source_type": "ui",
+    "translated_text": "Error de validación"
+  },
+  {
+    "source_key": "import_validation.type_boolean",
+    "source_type": "ui",
+    "translated_text": "Valor booleano no válido"
+  },
+  {
+    "source_key": "import_validation.type_color",
+    "source_type": "ui",
+    "translated_text": "Color no válido"
+  },
+  {
+    "source_key": "import_validation.type_datetime",
+    "source_type": "ui",
+    "translated_text": "Fecha y hora no válidas"
+  },
+  {
+    "source_key": "import_validation.type_email",
+    "source_type": "ui",
+    "translated_text": "Correo electrónico no válido"
+  },
+  {
+    "source_key": "import_validation.type_fk_duplicate",
+    "source_type": "ui",
+    "translated_text": "{{column}} duplicado"
+  },
+  {
+    "source_key": "import_validation.type_fk_not_found",
+    "source_type": "ui",
+    "translated_text": "{{column}} no encontrado"
+  },
+  {
+    "source_key": "import_validation.type_geopoint",
+    "source_type": "ui",
+    "translated_text": "Punto geográfico no válido"
+  },
+  {
+    "source_key": "import_validation.type_geopolygon",
+    "source_type": "ui",
+    "translated_text": "Polígono geográfico no válido"
+  },
+  {
+    "source_key": "import_validation.type_money",
+    "source_type": "ui",
+    "translated_text": "Importe no válido"
+  },
+  {
+    "source_key": "import_validation.type_number",
+    "source_type": "ui",
+    "translated_text": "Número no válido"
+  },
+  {
+    "source_key": "import_validation.type_number_range",
+    "source_type": "ui",
+    "translated_text": "Error de rango numérico"
+  },
+  {
+    "source_key": "import_validation.type_pattern",
+    "source_type": "ui",
+    "translated_text": "El patrón no coincide"
+  },
+  {
+    "source_key": "import_validation.type_phone",
+    "source_type": "ui",
+    "translated_text": "Número de teléfono no válido"
+  },
+  {
+    "source_key": "import_validation.type_required",
+    "source_type": "ui",
+    "translated_text": "Falta un campo obligatorio"
+  },
+  {
+    "source_key": "import_validation.type_system",
+    "source_type": "ui",
+    "translated_text": "Error del sistema"
+  },
+  {
+    "source_key": "import_validation.type_text_length",
+    "source_type": "ui",
+    "translated_text": "Error de longitud del texto"
+  },
+  {
+    "source_key": "import_validation.type_timeslot_error",
+    "source_type": "ui",
+    "translated_text": "Error de intervalo de tiempo"
+  },
+  {
+    "source_key": "import_validation.type_timeslot_incomplete",
+    "source_type": "ui",
+    "translated_text": "Intervalo de tiempo incompleto"
+  },
+  {
+    "source_key": "import_validation.type_timeslot_range",
+    "source_type": "ui",
+    "translated_text": "Error de rango del intervalo de tiempo"
+  },
+  {
+    "source_key": "import_validation.type_validation_error",
+    "source_type": "ui",
+    "translated_text": "Error de validación"
+  },
+  {
+    "source_key": "invite.accepted",
+    "source_type": "ui",
+    "translated_text": "Todo listo. Su registro ahora está vinculado a su cuenta."
+  },
+  {
+    "source_key": "invite.account_has_record",
+    "source_type": "ui",
+    "translated_text": "Su cuenta ya tiene un registro aquí, por lo que no puede aceptar esta invitación. Inicie sesión con otra cuenta o pida ayuda a la persona que le invitó."
+  },
+  {
+    "source_key": "invite.already_linked",
+    "source_type": "ui",
+    "translated_text": "El registro de esta invitación ya está vinculado a una cuenta."
+  },
+  {
+    "source_key": "invite.already_used",
+    "source_type": "ui",
+    "translated_text": "Esta invitación ya se ha usado."
+  },
+  {
+    "source_key": "invite.canceled",
+    "source_type": "ui",
+    "translated_text": "Esta invitación se canceló porque el registro cambió. Pida a la persona que le invitó que le envíe una nueva."
+  },
+  {
+    "source_key": "invite.continue",
+    "source_type": "ui",
+    "translated_text": "Continuar"
+  },
+  {
+    "source_key": "invite.error",
+    "source_type": "ui",
+    "translated_text": "No se pudo aceptar la invitación. Inténtelo de nuevo más tarde."
+  },
+  {
+    "source_key": "invite.expired",
+    "source_type": "ui",
+    "translated_text": "Esta invitación ha caducado. Pida a la persona que le invitó que le envíe una nueva."
+  },
+  {
+    "source_key": "invite.go_home",
+    "source_type": "ui",
+    "translated_text": "Ir a la página de inicio"
+  },
+  {
+    "source_key": "invite.go_profile",
+    "source_type": "ui",
+    "translated_text": "Ir a mi perfil"
+  },
+  {
+    "source_key": "invite.intro",
+    "source_type": "ui",
+    "translated_text": "Para aceptar esta invitación, continúe a la página de inicio de sesión. Puede usar una cuenta que ya tenga, como Google o Microsoft si aparecen, o crear una nueva."
+  },
+  {
+    "source_key": "invite.invalid",
+    "source_type": "ui",
+    "translated_text": "Este enlace de invitación no funciona. Pida a la persona que le invitó que le envíe uno nuevo."
+  },
+  {
+    "source_key": "invite.not_found",
+    "source_type": "ui",
+    "translated_text": "El registro de esta invitación ya no existe."
+  },
+  {
+    "source_key": "invite.retry",
+    "source_type": "ui",
+    "translated_text": "Intentar de nuevo"
+  },
+  {
+    "source_key": "invite.title",
+    "source_type": "ui",
+    "translated_text": "Su invitación"
+  },
+  {
+    "source_key": "invite.working",
+    "source_type": "ui",
+    "translated_text": "Aceptando su invitación…"
+  },
+  {
     "source_key": "list.active_filters",
     "source_type": "ui",
     "translated_text": "Filtros activos"
@@ -3348,6 +4193,16 @@
     "source_key": "list.descending",
     "source_type": "ui",
     "translated_text": "Descendente"
+  },
+  {
+    "source_key": "list.filter_selected_one",
+    "source_type": "ui",
+    "translated_text": "{{count}} seleccionado"
+  },
+  {
+    "source_key": "list.filter_selected_other",
+    "source_type": "ui",
+    "translated_text": "{{count}} seleccionados"
   },
   {
     "source_key": "list.filters",
@@ -3470,6 +4325,11 @@
     "translated_text": "Datos"
   },
   {
+    "source_key": "nav.entity_off",
+    "source_type": "ui",
+    "translated_text": "Desactivada"
+  },
+  {
     "source_key": "nav.home",
     "source_type": "ui",
     "translated_text": "Inicio"
@@ -3553,6 +4413,56 @@
     "source_key": "payment.amount",
     "source_type": "ui",
     "translated_text": "Importe:"
+  },
+  {
+    "source_key": "payment.badge.full_detail",
+    "source_type": "ui",
+    "translated_text": "Reembolsado por completo: {{amount}}."
+  },
+  {
+    "source_key": "payment.badge.none",
+    "source_type": "ui",
+    "translated_text": "Sin pago"
+  },
+  {
+    "source_key": "payment.badge.partial_detail",
+    "source_type": "ui",
+    "translated_text": "Reembolsado {{refunded}} de {{amount}}; {{net}} sigue cobrado."
+  },
+  {
+    "source_key": "payment.badge.partial_refund",
+    "source_type": "ui",
+    "translated_text": "{{amount}} - Reembolso parcial"
+  },
+  {
+    "source_key": "payment.badge.refund_count",
+    "source_type": "ui",
+    "translated_text": "En {{count}} reembolsos."
+  },
+  {
+    "source_key": "payment.badge.refund_error",
+    "source_type": "ui",
+    "translated_text": "El último reembolso falló: {{error}}"
+  },
+  {
+    "source_key": "payment.badge.refund_failed",
+    "source_type": "ui",
+    "translated_text": "Reembolso fallido"
+  },
+  {
+    "source_key": "payment.badge.refund_pending",
+    "source_type": "ui",
+    "translated_text": "Reembolso pendiente"
+  },
+  {
+    "source_key": "payment.badge.refunded",
+    "source_type": "ui",
+    "translated_text": "Reembolsado"
+  },
+  {
+    "source_key": "payment.badge.subject",
+    "source_type": "ui",
+    "translated_text": "Pago"
   },
   {
     "source_key": "payment.complete_payment",
@@ -3853,6 +4763,486 @@
     "source_key": "pwa.update_reload",
     "source_type": "ui",
     "translated_text": "Recargar"
+  },
+  {
+    "source_key": "record_invitations.result.account_exists",
+    "source_type": "ui",
+    "translated_text": "Ya existe una cuenta con esta dirección de correo electrónico. Envíe una invitación en su lugar."
+  },
+  {
+    "source_key": "record_invitations.result.account_has_record",
+    "source_type": "ui",
+    "translated_text": "La cuenta con esta dirección de correo electrónico ya tiene un registro aquí."
+  },
+  {
+    "source_key": "record_invitations.result.already_linked",
+    "source_type": "ui",
+    "translated_text": "Este registro ya está vinculado a una cuenta."
+  },
+  {
+    "source_key": "record_invitations.result.ambiguous_account",
+    "source_type": "ui",
+    "translated_text": "Más de una cuenta usa esta dirección de correo electrónico, por lo que el registro no se vinculó."
+  },
+  {
+    "source_key": "record_invitations.result.linked",
+    "source_type": "ui",
+    "translated_text": "Esta dirección de correo electrónico ya tiene una cuenta, por lo que el registro ahora está vinculado a ella."
+  },
+  {
+    "source_key": "record_invitations.result.no_email",
+    "source_type": "ui",
+    "translated_text": "Este registro no tiene dirección de correo electrónico."
+  },
+  {
+    "source_key": "record_invitations.result.no_name",
+    "source_type": "ui",
+    "translated_text": "Una cuenta necesita nombre y apellido. Agréguelos primero al registro."
+  },
+  {
+    "source_key": "record_invitations.result.provision_pending",
+    "source_type": "ui",
+    "translated_text": "Ya se está creando una cuenta para esta dirección de correo electrónico."
+  },
+  {
+    "source_key": "record_invitations.result.requested",
+    "source_type": "ui",
+    "translated_text": "La cuenta se está creando. El registro se vincula a ella cuando esté lista, y la persona recibe un correo de bienvenida."
+  },
+  {
+    "source_key": "record_invitations.result.resent",
+    "source_type": "ui",
+    "translated_text": "Invitación enviada de nuevo. El enlace anterior ya no funciona."
+  },
+  {
+    "source_key": "record_invitations.result.sent",
+    "source_type": "ui",
+    "translated_text": "Invitación enviada."
+  },
+  {
+    "source_key": "record_links.change_recorded",
+    "source_type": "ui",
+    "translated_text": "El cambio queda registrado en el historial de vínculos."
+  },
+  {
+    "source_key": "record_links.col.account",
+    "source_type": "ui",
+    "translated_text": "Cuenta"
+  },
+  {
+    "source_key": "record_links.col.actions",
+    "source_type": "ui",
+    "translated_text": "Acciones"
+  },
+  {
+    "source_key": "record_links.col.by",
+    "source_type": "ui",
+    "translated_text": "Por"
+  },
+  {
+    "source_key": "record_links.col.email",
+    "source_type": "ui",
+    "translated_text": "Correo electrónico"
+  },
+  {
+    "source_key": "record_links.col.from",
+    "source_type": "ui",
+    "translated_text": "De"
+  },
+  {
+    "source_key": "record_links.col.last_seen",
+    "source_type": "ui",
+    "translated_text": "Visto por última vez"
+  },
+  {
+    "source_key": "record_links.col.occurrences",
+    "source_type": "ui",
+    "translated_text": "Veces visto"
+  },
+  {
+    "source_key": "record_links.col.problem",
+    "source_type": "ui",
+    "translated_text": "Problema"
+  },
+  {
+    "source_key": "record_links.col.record",
+    "source_type": "ui",
+    "translated_text": "Registro"
+  },
+  {
+    "source_key": "record_links.col.source",
+    "source_type": "ui",
+    "translated_text": "Cómo"
+  },
+  {
+    "source_key": "record_links.col.table",
+    "source_type": "ui",
+    "translated_text": "Sección del perfil"
+  },
+  {
+    "source_key": "record_links.col.to",
+    "source_type": "ui",
+    "translated_text": "A"
+  },
+  {
+    "source_key": "record_links.col.when",
+    "source_type": "ui",
+    "translated_text": "Cuándo"
+  },
+  {
+    "source_key": "record_links.description",
+    "source_type": "ui",
+    "translated_text": "Los registros de perfil se vinculan a las cuentas por dirección de correo electrónico verificada. Aquí se muestran los registros que no se pudieron vincular y los cambios recientes en los vínculos."
+  },
+  {
+    "source_key": "record_links.dismiss",
+    "source_type": "ui",
+    "translated_text": "Descartar"
+  },
+  {
+    "source_key": "record_links.dismissed",
+    "source_type": "ui",
+    "translated_text": "Problema de {{email}} descartado"
+  },
+  {
+    "source_key": "record_links.error.record_link_account_taken",
+    "source_type": "ui",
+    "translated_text": "Esa cuenta ya tiene un registro en esta sección del perfil."
+  },
+  {
+    "source_key": "record_links.error.record_link_no_account",
+    "source_type": "ui",
+    "translated_text": "Esa cuenta no existe."
+  },
+  {
+    "source_key": "record_links.error.record_link_no_record",
+    "source_type": "ui",
+    "translated_text": "Este registro ya no existe."
+  },
+  {
+    "source_key": "record_links.error.record_link_not_linked",
+    "source_type": "ui",
+    "translated_text": "Este registro ya no está vinculado a una cuenta."
+  },
+  {
+    "source_key": "record_links.error.record_link_problem_closed",
+    "source_type": "ui",
+    "translated_text": "Este problema ya se resolvió o se descartó."
+  },
+  {
+    "source_key": "record_links.error.record_link_table_not_linked",
+    "source_type": "ui",
+    "translated_text": "Esta sección del perfil no vincula registros por correo electrónico."
+  },
+  {
+    "source_key": "record_links.history_title",
+    "source_type": "ui",
+    "translated_text": "Cambios recientes de vínculos"
+  },
+  {
+    "source_key": "record_links.kind.account_has_record",
+    "source_type": "ui",
+    "translated_text": "La cuenta ya tiene un registro aquí"
+  },
+  {
+    "source_key": "record_links.kind.ambiguous_account",
+    "source_type": "ui",
+    "translated_text": "Más de una cuenta tiene esta dirección de correo"
+  },
+  {
+    "source_key": "record_links.load_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudieron cargar los registros vinculados."
+  },
+  {
+    "source_key": "record_links.move",
+    "source_type": "ui",
+    "translated_text": "Mover a otra cuenta"
+  },
+  {
+    "source_key": "record_links.move_confirm",
+    "source_type": "ui",
+    "translated_text": "¿Mover {{name}} de {{user}} a {{target}}?"
+  },
+  {
+    "source_key": "record_links.move_pick_title",
+    "source_type": "ui",
+    "translated_text": "Mover {{name}} a"
+  },
+  {
+    "source_key": "record_links.move_title",
+    "source_type": "ui",
+    "translated_text": "Mover registro"
+  },
+  {
+    "source_key": "record_links.no_account",
+    "source_type": "ui",
+    "translated_text": "Sin cuenta"
+  },
+  {
+    "source_key": "record_links.no_history",
+    "source_type": "ui",
+    "translated_text": "Todavía no se ha vinculado ningún registro."
+  },
+  {
+    "source_key": "record_links.no_problems",
+    "source_type": "ui",
+    "translated_text": "Todos los registros con una dirección de correo que coincide con una cuenta están vinculados."
+  },
+  {
+    "source_key": "record_links.none",
+    "source_type": "ui",
+    "translated_text": "Ninguno"
+  },
+  {
+    "source_key": "record_links.problems_title",
+    "source_type": "ui",
+    "translated_text": "Registros que no se pudieron vincular"
+  },
+  {
+    "source_key": "record_links.refresh",
+    "source_type": "ui",
+    "translated_text": "Actualizar"
+  },
+  {
+    "source_key": "record_links.source.admin_move",
+    "source_type": "ui",
+    "translated_text": "Movido por un administrador"
+  },
+  {
+    "source_key": "record_links.source.admin_unlink",
+    "source_type": "ui",
+    "translated_text": "Desvinculado por un administrador"
+  },
+  {
+    "source_key": "record_links.source.manual",
+    "source_type": "ui",
+    "translated_text": "Cambiado en el registro"
+  },
+  {
+    "source_key": "record_links.source.record_write",
+    "source_type": "ui",
+    "translated_text": "Al guardar el registro"
+  },
+  {
+    "source_key": "record_links.source.sign_in",
+    "source_type": "ui",
+    "translated_text": "Al iniciar sesión"
+  },
+  {
+    "source_key": "record_links.system",
+    "source_type": "ui",
+    "translated_text": "Sistema"
+  },
+  {
+    "source_key": "record_links.title",
+    "source_type": "ui",
+    "translated_text": "Registros vinculados"
+  },
+  {
+    "source_key": "record_links.unlink",
+    "source_type": "ui",
+    "translated_text": "Desvincular"
+  },
+  {
+    "source_key": "record_links.unlink_confirm",
+    "source_type": "ui",
+    "translated_text": "¿Desvincular {{name}} de {{user}}? El registro se conserva, sin cuenta, y no se volverá a vincular a esta cuenta al iniciar sesión."
+  },
+  {
+    "source_key": "record_links.unlink_title",
+    "source_type": "ui",
+    "translated_text": "Desvincular registro"
+  },
+  {
+    "source_key": "series.color",
+    "source_type": "ui",
+    "translated_text": "Color"
+  },
+  {
+    "source_key": "series.conflicts_checking",
+    "source_type": "ui",
+    "translated_text": "Buscando superposiciones con registros existentes…"
+  },
+  {
+    "source_key": "series.conflicts_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudieron comprobar las superposiciones. Aún puede crear la serie."
+  },
+  {
+    "source_key": "series.conflicts_none",
+    "source_type": "ui",
+    "translated_text": "Ninguna fecha se superpone con registros existentes."
+  },
+  {
+    "source_key": "series.conflicts_overlaps",
+    "source_type": "ui",
+    "translated_text": "Se superpone"
+  },
+  {
+    "source_key": "series.conflicts_summary",
+    "source_type": "ui",
+    "translated_text": "Fechas que se superponen: {{count}} de {{total}}"
+  },
+  {
+    "source_key": "series.create",
+    "source_type": "ui",
+    "translated_text": "Crear serie"
+  },
+  {
+    "source_key": "series.create_failed",
+    "source_type": "ui",
+    "translated_text": "No se pudo crear la serie."
+  },
+  {
+    "source_key": "series.description",
+    "source_type": "ui",
+    "translated_text": "Descripción"
+  },
+  {
+    "source_key": "series.description_placeholder",
+    "source_type": "ui",
+    "translated_text": "Una breve descripción de esta programación"
+  },
+  {
+    "source_key": "series.duration",
+    "source_type": "ui",
+    "translated_text": "Duración"
+  },
+  {
+    "source_key": "series.entity_type",
+    "source_type": "ui",
+    "translated_text": "Tipo de entidad"
+  },
+  {
+    "source_key": "series.first_occurrence",
+    "source_type": "ui",
+    "translated_text": "Primera repetición"
+  },
+  {
+    "source_key": "series.first_time_slot",
+    "source_type": "ui",
+    "translated_text": "Horario de la primera repetición"
+  },
+  {
+    "source_key": "series.generating_preview",
+    "source_type": "ui",
+    "translated_text": "Generando la vista previa…"
+  },
+  {
+    "source_key": "series.more_occurrences",
+    "source_type": "ui",
+    "translated_text": "+{{count}} repeticiones más"
+  },
+  {
+    "source_key": "series.name",
+    "source_type": "ui",
+    "translated_text": "Nombre de la serie"
+  },
+  {
+    "source_key": "series.name_placeholder",
+    "source_type": "ui",
+    "translated_text": "Por ejemplo, Clase semanal de yoga"
+  },
+  {
+    "source_key": "series.no_recurring_entities",
+    "source_type": "ui",
+    "translated_text": "Ninguna entidad admite programaciones periódicas. Un integrador las activa con supports_recurring."
+  },
+  {
+    "source_key": "series.no_template_fields",
+    "source_type": "ui",
+    "translated_text": "Esta entidad no tiene campos que definir para cada repetición."
+  },
+  {
+    "source_key": "series.occurrences",
+    "source_type": "ui",
+    "translated_text": "Repeticiones"
+  },
+  {
+    "source_key": "series.preview",
+    "source_type": "ui",
+    "translated_text": "Vista previa"
+  },
+  {
+    "source_key": "series.preview_limit_note",
+    "source_type": "ui",
+    "translated_text": "Solo se muestran y se comprueban las primeras {{count}} fechas. La serie continúa después de ellas."
+  },
+  {
+    "source_key": "series.preview_short",
+    "source_type": "ui",
+    "translated_text": "Revisar"
+  },
+  {
+    "source_key": "series.preview_skip_note",
+    "source_type": "ui",
+    "translated_text": "Las fechas que incumplan una regla de programación se omiten al crear la serie."
+  },
+  {
+    "source_key": "series.recurrence_pattern",
+    "source_type": "ui",
+    "translated_text": "Patrón de repetición"
+  },
+  {
+    "source_key": "series.schedule",
+    "source_type": "ui",
+    "translated_text": "Programación"
+  },
+  {
+    "source_key": "series.schedule_short",
+    "source_type": "ui",
+    "translated_text": "Hora"
+  },
+  {
+    "source_key": "series.select_entity_type",
+    "source_type": "ui",
+    "translated_text": "Seleccione el tipo de entidad…"
+  },
+  {
+    "source_key": "series.series_info",
+    "source_type": "ui",
+    "translated_text": "Información de la serie"
+  },
+  {
+    "source_key": "series.series_info_short",
+    "source_type": "ui",
+    "translated_text": "Información"
+  },
+  {
+    "source_key": "series.template",
+    "source_type": "ui",
+    "translated_text": "Plantilla"
+  },
+  {
+    "source_key": "series.template_help",
+    "source_type": "ui",
+    "translated_text": "Los campos sin marcar no se incluyen en las nuevas repeticiones: toman su valor predeterminado o quedan vacíos. Un campo marcado que se deja en blanco se guarda vacío."
+  },
+  {
+    "source_key": "series.template_intro",
+    "source_type": "ui",
+    "translated_text": "Defina los valores que recibe cada repetición. Se copian en cada registro que crea la serie."
+  },
+  {
+    "source_key": "series.template_required_warning",
+    "source_type": "ui",
+    "translated_text": "{{field}} es obligatorio y no tiene valor predeterminado. Si no se marca, ninguna repetición nueva podrá guardarse."
+  },
+  {
+    "source_key": "series.template_short",
+    "source_type": "ui",
+    "translated_text": "Campos"
+  },
+  {
+    "source_key": "series.template_status_note",
+    "source_type": "ui",
+    "translated_text": "Se fijó al crear el calendario. Cambie el estado de una ocurrencia mediante sus acciones."
+  },
+  {
+    "source_key": "series.upcoming_occurrences",
+    "source_type": "ui",
+    "translated_text": "Próximas repeticiones"
   },
   {
     "source_key": "settings.analytics_description",

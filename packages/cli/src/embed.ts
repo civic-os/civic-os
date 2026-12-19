@@ -105,11 +105,19 @@ export const SYSTEM_SHAPES: Readonly<Record<string, Readonly<Record<string, Syst
     s3_thumbnail_small_key: { ts: 'string', nullable: true }, s3_thumbnail_medium_key: { ts: 'string', nullable: true },
     s3_thumbnail_large_key: { ts: 'string', nullable: true },
     thumbnail_status: { ts: 'string' }, thumbnail_error: { ts: 'string', nullable: true }, created_at: { ts: 'string' },
+    // v0.88.0: direct (public files) or signed URLs; NULL without the S3 signing config or a thumbnail
+    is_public: { ts: 'boolean' }, url: { ts: 'string', nullable: true },
+    thumb_small_url: { ts: 'string', nullable: true }, thumb_medium_url: { ts: 'string', nullable: true },
+    thumb_large_url: { ts: 'string', nullable: true },
+    // v0.97.0: a deleted file keeps its row; the reason is a translated file_deleted_reason category
+    deleted_at: { ts: 'string', nullable: true }, deleted_reason_key: { ts: 'string', nullable: true },
+    deleted_reason: { ts: 'string', nullable: true }, deleted_reason_description: { ts: 'string', nullable: true },
   },
   payment_transactions: {
     id: { ts: 'string' }, amount: { ts: 'number' }, currency: { ts: 'string' }, status: { ts: 'string' },
     effective_status: { ts: 'string' }, total_refunded: { ts: 'number' }, refund_count: { ts: 'number' },
-    pending_refund_count: { ts: 'number' }, display_name: { ts: 'string' }, error_message: { ts: 'string', nullable: true },
+    pending_refund_count: { ts: 'number' }, last_refund_failed: { ts: 'boolean' },
+    last_refund_error: { ts: 'string', nullable: true }, display_name: { ts: 'string' }, error_message: { ts: 'string', nullable: true },
     created_at: { ts: 'string' },
   },
   photo_galleries: {

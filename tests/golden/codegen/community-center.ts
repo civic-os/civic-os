@@ -10,7 +10,7 @@ import { defineQuery as defineCoreQuery } from '@civic-os/core';
 
 export const DOMAIN_VERSION = '0.0.0' as const;
 export const FRAMEWORK_VERSION = '__MASKED__' as const;
-export const SCHEMA_HASH = 'sha256:d7059a847e46c80ce9884fcaab986ce9deebe97c0269a4824477403beca29571' as const;
+export const SCHEMA_HASH = 'sha256:82fb6b957d1fa12bd937b98c882bba98d50fa0b651e4cad6b23e350fc8909dfd' as const;
 
 export interface Database {
   entities: {
@@ -23,6 +23,7 @@ export interface Database {
         display_name: string | null;
         effective_status: string | null;
         entity_display_name: string | null;
+        entity_event_error: string | null;
         entity_id: string | null;
         entity_type: string | null;
         error_message: string | null;
@@ -30,6 +31,8 @@ export interface Database {
         fee_percent: number | null;
         fee_refundable: boolean | null;
         id: string | null;
+        last_refund_error: string | null;
+        last_refund_failed: boolean | null;
         max_refundable: number | null;
         pending_refund_count: number | null;
         processing_fee: number | null;
@@ -54,6 +57,7 @@ export interface Database {
         display_name?: string | null;
         effective_status?: string | null;
         entity_display_name?: string | null;
+        entity_event_error?: string | null;
         entity_id?: string | null;
         entity_type?: string | null;
         error_message?: string | null;
@@ -61,6 +65,8 @@ export interface Database {
         fee_percent?: number | null;
         fee_refundable?: boolean | null;
         id?: string | null;
+        last_refund_error?: string | null;
+        last_refund_failed?: boolean | null;
         max_refundable?: number | null;
         pending_refund_count?: number | null;
         processing_fee?: number | null;
@@ -140,6 +146,8 @@ export interface Database {
           total_refunded: number;
           refund_count: number;
           pending_refund_count: number;
+          last_refund_failed: boolean;
+          last_refund_error: string | null;
           display_name: string;
           error_message: string | null;
           created_at: string;

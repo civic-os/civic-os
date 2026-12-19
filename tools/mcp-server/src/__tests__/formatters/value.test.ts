@@ -349,6 +349,21 @@ describe('formatValue() Payment', () => {
     const result = formatValue({ status: 'refunded', amount: 100 }, prop);
     expect(result).toContain('refunded');
   });
+
+  it('says the latest refund failed', () => {
+    const result = formatValue({ amount: 100, effective_status: 'succeeded', last_refund_failed: true }, prop);
+    expect(result).toBe('$100.00 (succeeded, refund failed)');
+  });
+
+  it('says nothing about refunds when the latest did not fail', () => {
+    const result = formatValue({ amount: 100, effective_status: 'refunded', last_refund_failed: false }, prop);
+    expect(result).toBe('$100.00 (refunded)');
+  });
+
+  it('says the latest refund failed without an amount', () => {
+    expect(formatValue({ effective_status: 'succeeded', amount: null, last_refund_failed: true }, prop))
+      .toBe('succeeded, refund failed');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -378,6 +393,15 @@ describe('formatValue() File types', () => {
 
   it('returns raw string for non-object file value', () => {
     expect(formatValue('raw-file-id', fileProp)).toBe('raw-file-id');
+  });
+
+  it('marks a deleted file with its reason', () => {
+    const deleted = { id: 'uuid-d', file_name: 'consent.pdf', deleted_at: '2026-12-18T10:00:00Z', deleted_reason: 'Retention period' };
+    expect(formatValue(deleted, pdfProp)).toBe('consent.pdf (deleted: Retention period)');
+  });
+
+  it('marks a deleted file without a reason', () => {
+    expect(formatValue({ id: 'uuid-d', file_name: 'a.txt', deleted_at: '2026-12-18T10:00:00Z', deleted_reason: null }, fileProp)).toBe('a.txt (deleted)');
   });
 });
 

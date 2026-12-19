@@ -515,9 +515,8 @@ The Docker Compose configuration includes:
 
 **File Storage Services (v0.10.0+):**
 - **S3 store (RustFS)** - S3-compatible object storage for local development
-- **S3 Signer** - Go microservice that generates presigned upload URLs
-- **Thumbnail Worker** - Go microservice that generates image/PDF thumbnails
-- **S3 Init** - One-time setup container to create S3 bucket
+- **Consolidated worker** - Go service that generates image/PDF thumbnails and publishes the S3 settings the database signs upload and file URLs with (v0.88.0)
+- **S3 Init** - One-time setup container to create the S3 bucket (public read for `static_assets/` only, CORS)
 
 **Authentication (optional):**
 - **Keycloak** - Identity provider for RBAC (commented out by default)
@@ -529,7 +528,7 @@ The default configuration should work out of the box, but review these sections:
 #### PostgreSQL Service
 ```yaml
 postgres:
-  image: postgis/postgis:17-3.5-alpine
+  image: postgis/postgis:17-3.7-alpine
   platform: linux/amd64
   container_name: postgres_db  # Change if running multiple instances
   ports:
@@ -590,7 +589,7 @@ s3:
     - s3_data:/data
 ```
 
-RustFS also needs the `s3-init` service beside it: it creates the bucket and sets the public-read policy and the CORS rule that browser uploads need. Copy it from any example's `docker-compose.yml`; see `docs/development/FILE_STORAGE.md` (Bucket CORS).
+RustFS also needs the `s3-init` service beside it: it creates the bucket and sets a public-read policy for `static_assets/` only (every other file is private and read through signed URLs, v0.88.0) and the CORS rule that browser uploads need. Copy it from any example's `docker-compose.yml`; see `docs/development/FILE_STORAGE.md` (Bucket CORS).
 
 **Consolidated Worker (File Storage + Thumbnails + Notifications):**
 ```yaml
@@ -603,7 +602,7 @@ consolidated-worker:
     - DB_MAX_CONNS=${DB_MAX_CONNS:-4}  # Total connections for all workers (default: 4)
     - DB_MIN_CONNS=${DB_MIN_CONNS:-1}
 
-    # S3 Configuration (for S3 Signer and Thumbnail Worker)
+    # S3 Configuration (thumbnails; published to the database for URL signing)
     - S3_ENDPOINT=http://s3:9000
     - S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
     - S3_BUCKET=${S3_BUCKET:-civic-os-files}
@@ -625,8 +624,8 @@ consolidated-worker:
 ```
 
 **Key Points:**
-- RustFS provides S3-compatible storage for local development; the `s3-init` service creates the bucket and sets its public-read policy and CORS rule
-- Consolidated Worker combines S3 presigning, thumbnail generation, and notifications in a single service
+- RustFS provides S3-compatible storage for local development; the `s3-init` service creates the bucket and sets its public-read policy (`static_assets/` only) and CORS rule
+- Consolidated Worker combines thumbnail generation, file reconcile and notifications in a single service, and publishes the S3 settings the database signs file URLs with (v0.88.0)
 - Uses shared PostgreSQL connection pool (4 connections vs 12 with separate services)
 - Processes jobs using River queue for reliable background processing
 - For production, replace RustFS with AWS S3, DigitalOcean Spaces, or similar
@@ -745,7 +744,7 @@ docker-compose ps
 Expected output:
 ```
 NAME                  IMAGE                          STATUS
-postgres_db           postgis/postgis:17-3.5-alpine  Up (healthy)
+postgres_db           postgis/postgis:17-3.7-alpine  Up (healthy)
 postgrest_api         postgrest/postgrest:latest     Up
 swagger_ui            swaggerapi/swagger-ui          Up
 s3_local              rustfs/rustfs:1.0.4           Up (healthy)
@@ -783,8 +782,8 @@ File storage features (v0.10.0+) enable:
 The file storage system uses:
 1. **Frontend** - File upload UI component
 2. **metadata.files table** - Stores file metadata (UUID, size, MIME type, S3 key)
-3. **S3 Signer (Go)** - Generates presigned upload URLs via River jobs
-4. **Thumbnail Worker (Go)** - Processes uploaded files and generates thumbnails
+3. **PostgreSQL** - Signs uploads and file URLs (SigV4, v0.88.0) after RLS decides who may see a file
+4. **Consolidated worker (Go)** - Processes uploaded files and generates thumbnails
 5. **S3-compatible storage** - RustFS (local dev) or AWS S3/DigitalOcean Spaces (production)
 
 ### Adding File Properties to Your Schema

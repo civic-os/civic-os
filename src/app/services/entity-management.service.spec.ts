@@ -1,5 +1,5 @@
 /**
- * Copyright (C) 2023-2025 Civic OS, L3C
+ * Copyright (C) 2023-2026 Civic OS, L3C
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -54,6 +54,30 @@ describe('EntityManagementService', () => {
     describe('Basic Service Setup', () => {
         it('should be created', () => {
             expect(service).toBeTruthy();
+        });
+    });
+
+    describe('setEntityEnabled() (v0.100.0)', () => {
+        it('posts the table and flag and returns the warnings', async () => {
+            const result = firstValueFrom(service.setEntityEnabled('resources', false));
+            const req = httpMock.expectOne(testPostgrestUrl + 'rpc/set_entity_enabled');
+            expect(req.request.method).toBe('POST');
+            expect(req.request.body).toEqual({ p_table_name: 'resources', p_enabled: false });
+            req.flush({ table_name: 'resources', enabled: false, warnings: [{ code: 'required_reference', table: 'reservations', column: 'resource_id' }] });
+            expect(await result).toEqual({ success: true, warnings: [{ code: 'required_reference', table: 'reservations', column: 'resource_id' }] });
+        });
+
+        it('returns no warnings when the response has none', async () => {
+            const result = firstValueFrom(service.setEntityEnabled('resources', true));
+            httpMock.expectOne(testPostgrestUrl + 'rpc/set_entity_enabled').flush({ table_name: 'resources', enabled: true });
+            expect(await result).toEqual({ success: true, warnings: [] });
+        });
+
+        it('returns the error code on failure', async () => {
+            const result = firstValueFrom(service.setEntityEnabled('programs', false));
+            httpMock.expectOne(testPostgrestUrl + 'rpc/set_entity_enabled')
+                .flush({ code: '22023', message: 'dimension' }, { status: 400, statusText: 'Bad Request' });
+            expect(await result).toEqual({ success: false, code: '22023' });
         });
     });
 

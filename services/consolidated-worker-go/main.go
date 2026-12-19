@@ -25,12 +25,24 @@ var (
 )
 
 func main() {
+	// Operator commands (v0.88.0): consolidated-worker privatize-acls [flags]
+	if len(os.Args) > 1 && os.Args[1] == "privatize-acls" {
+		os.Exit(runPrivatizeACLs(os.Args[2:]))
+	}
+	// consolidated-worker file-reconcile (v0.97.0): one reconcile tick, for operators and tests
+	if len(os.Args) > 1 && os.Args[1] == "file-reconcile" {
+		os.Exit(runFileReconcile(os.Args[2:]))
+	}
+	// consolidated-worker recurring-sweep [--dry-run] (v0.89.0)
+	if len(os.Args) > 1 && os.Args[1] == "recurring-sweep" {
+		os.Exit(runRecurringSweep(os.Args[2:]))
+	}
+
 	log.Println("========================================")
 	log.Println("  Civic OS - Consolidated Worker")
 	log.Printf("  Version: %s", version)
 	log.Println("========================================")
 	log.Println("  Combines:")
-	log.Println("    - S3 Signer")
 	log.Println("    - Thumbnail Worker")
 	log.Println("    - Notification Worker")
 	log.Println("    - Recurring Series Worker")
@@ -39,6 +51,7 @@ func main() {
 	log.Println("    - User Provisioning Worker (Keycloak)")
 	log.Println("    - Gallery Cleanup Cron")
 	log.Println("    - File Reconcile Cron")
+	log.Println("    - Recurring Sweep Cron")
 	log.Println("    - Tracking HTTP Server")
 	log.Println("========================================")
 
@@ -49,7 +62,7 @@ func main() {
 	// ===========================================================================
 	databaseURL := getEnv("DATABASE_URL", "postgres://authenticator:password@localhost:5432/civic_os")
 
-	// S3 Configuration (for s3-signer and thumbnail-worker)
+	// S3 Configuration (thumbnails, file reconcile, the S3 config publisher)
 	s3Bucket := getEnv("S3_BUCKET", "civic-os-files")
 
 	// Thumbnail Worker Configuration
@@ -82,7 +95,10 @@ func main() {
 	keycloakServiceClientID := getEnv("KEYCLOAK_SERVICE_CLIENT_ID", "civic-os-service-account")
 	keycloakServiceClientSecret := getEnv("KEYCLOAK_SERVICE_CLIENT_SECRET", "")
 	// Recurring Series Configuration
-	recurringSeriesHorizonDays := getEnvInt("RECURRING_SERIES_HORIZON_DAYS", 90)
+	// Open-ended series are kept this many days ahead; bounded series (COUNT or
+	// UNTIL) are expanded to their end, at most RECURRING_SERIES_MAX_DAYS ahead.
+	recurringSeriesHorizonDays := getEnvInt("RECURRING_SERIES_HORIZON_DAYS", defaultRecurringSeriesHorizonDays)
+	recurringSeriesMaxDays := getEnvInt("RECURRING_SERIES_MAX_DAYS", defaultRecurringSeriesMaxDays)
 
 	// Tracking Server Configuration
 	trackingURL := getEnv("TRACKING_URL", "http://localhost:8090")
@@ -135,7 +151,7 @@ func main() {
 	}
 	log.Printf("[Init]   DB Max Connections: %d", dbMaxConns)
 	log.Printf("[Init]   DB Min Connections: %d", dbMinConns)
-	log.Printf("[Init]   Recurring Series Horizon Days: %d", recurringSeriesHorizonDays)
+	log.Printf("[Init]   Recurring Series Horizon Days: %d (bounded series: their end, at most %d)", recurringSeriesHorizonDays, recurringSeriesMaxDays)
 	if trackingEnabled {
 		log.Printf("[Init]   Tracking Server: %s (port %s)", trackingURL, trackingPort)
 	} else {
@@ -196,11 +212,15 @@ func main() {
 	log.Printf("[Init] ✓ Database connection pool established (max: %d, min: %d)", dbMaxConns, dbMinConns)
 
 	// ===========================================================================
-	// 3. Initialize S3 Clients (for S3 Signer and Thumbnail Worker)
+	// 3. Initialize S3 Client (thumbnails, file reconcile; upload URLs are signed in the database since v0.88.0)
 	// ===========================================================================
 	log.Println("[Init] Initializing S3 clients...")
 	s3Clients := initializeS3Client(ctx)
 	log.Println("[Init] ✓ S3 clients initialized")
+
+	// Publish the S3 values this worker signs with, so the database's URL signer uses the same key
+	// pair (v0.88.0). Startup only; retries while the migrations have not run yet.
+	go publishS3SigningConfig(ctx, poolConfigPublisher(dbPool), s3PublishRetryInterval)
 
 	// ===========================================================================
 	// 4. Verify Dependencies (Thumbnail Worker)
@@ -287,14 +307,6 @@ func main() {
 	log.Println("[Init] Registering River workers...")
 	workers := river.NewWorkers()
 
-	// S3 Presign Worker (s3_signer queue)
-	river.AddWorker(workers, &S3PresignWorker{
-		s3Client:        s3Clients.S3Client,
-		s3PresignClient: s3Clients.S3PresignClient,
-		dbPool:          dbPool,
-	})
-	log.Println("[Init] ✓ S3PresignWorker registered (queue: s3_signer)")
-
 	// Thumbnail Worker (thumbnails queue)
 	river.AddWorker(workers, &ThumbnailWorker{
 		s3Client: s3Clients.S3Client,
@@ -342,6 +354,7 @@ func main() {
 	river.AddWorker(workers, &ExpandRecurringSeriesWorker{
 		dbPool:                     dbPool,
 		recurringSeriesHorizonDays: recurringSeriesHorizonDays,
+		recurringSeriesMaxDays:     recurringSeriesMaxDays,
 	})
 	log.Println("[Init] ✓ ExpandRecurringSeriesWorker registered (queue: recurring)")
 
@@ -404,6 +417,11 @@ func main() {
 	}
 	log.Println("[Init] ✓ GalleryCleanupCron initialized (daily at ~3:00 AM)")
 
+	// Recurring Sweep Cron - queues expansions for active series missing future dates (v0.89.0)
+	recurringSweepInterval := recurringSweepConfig(os.Getenv)
+	recurringSweepCron := NewRecurringSweepCron(dbPool, expansionConfig{HorizonDays: recurringSeriesHorizonDays, MaxDays: recurringSeriesMaxDays}, recurringSweepInterval)
+	log.Printf("[Init] ✓ RecurringSweepCron initialized (every %s)", recurringSweepInterval)
+
 	// File Reconcile Cron - claims staged Create-page uploads for their records and deletes orphans (issue #141)
 	fileReconcileInterval, fileOrphanTTL := fileReconcileConfig(os.Getenv)
 	fileReconcileCron := NewFileReconcileCron(dbPool, s3Clients.S3Client, s3Bucket, fileReconcileInterval, fileOrphanTTL)
@@ -416,7 +434,6 @@ func main() {
 
 	riverClient, err := river.NewClient(riverpgxv5.New(dbPool), &river.Config{
 		Queues: map[string]river.QueueConfig{
-			"s3_signer":         {MaxWorkers: 20},                  // I/O-bound, many workers
 			"thumbnails":        {MaxWorkers: thumbnailMaxWorkers}, // CPU-bound, configurable
 			"notifications":     {MaxWorkers: 30},                  // I/O-bound (SMTP), many workers
 			"recurring":         {MaxWorkers: 5},                   // Series expansion jobs
@@ -463,6 +480,11 @@ func main() {
 	// Start the file reconcile cron (FILE_RECONCILE_INTERVAL, 0 disables)
 	fileReconcileCron.Start(ctx)
 
+	// Start the recurring sweep (RECURRING_SWEEP_INTERVAL, 0 disables); it queues
+	// expansions through the River client so River's unique jobs dedupe them
+	recurringSweepCron.inserter = riverClient
+	recurringSweepCron.Start(ctx)
+
 	// Start the tracking HTTP server (for open/click/unsubscribe callbacks)
 	var trackingServer *TrackingServer
 	if trackingEnabled {
@@ -476,7 +498,6 @@ func main() {
 	log.Println("========================================")
 	log.Println("")
 	log.Println("Registered job kinds:")
-	log.Println("  - s3_presign (queue: s3_signer, 20 workers)")
 	log.Println("  - thumbnail_generate (queue: thumbnails,", thumbnailMaxWorkers, "workers)")
 	log.Println("  - send_notification (queue: notifications, 30 workers)")
 	log.Println("  - send_email (queue: notifications)")
@@ -525,6 +546,7 @@ func main() {
 	// Stop cron jobs
 	galleryCleanupCron.Stop()
 	fileReconcileCron.Stop()
+	recurringSweepCron.Stop()
 	scheduledJobScheduler.Stop()
 
 	if err := riverClient.Stop(shutdownCtx); err != nil {

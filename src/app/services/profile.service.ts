@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, map, switchMap, take, tap } from 'rxjs/operators';
@@ -23,6 +23,8 @@ export interface ProfileExtensionMeta {
   description: string | null;
   user_fk_column: string;
   user_fk_constraint: string;
+  /** Email column that links records to accounts by verified address (v0.95.0); NULL when off. */
+  link_email_column?: string | null;
 }
 
 /** Full extension data with has_record resolved via PostgREST embedding. */
@@ -33,6 +35,7 @@ export interface ProfileExtension {
   display_name: string;
   description: string | null;
   user_fk_column: string;
+  link_email_column?: string | null;
   has_record: boolean;
 }
 
@@ -81,6 +84,16 @@ export class ProfileService {
    * for the rest of the session. Resets on page reload (new login).
    */
   profileComplete = false;
+
+  constructor() {
+    // The sign-in refresh may link records to the user by verified email (v0.95.0),
+    // so anything read before it returned is stale.
+    effect(() => {
+      if (this.auth.userRefreshed()) {
+        untracked(() => this.invalidateCache());
+      }
+    });
+  }
 
   // ==========================================================================
   // Profile Extensions

@@ -1,27 +1,38 @@
 <!-- Payment badge using effective_status for refund-aware display -->
-<!-- Tooltip shows breakdown for refunded/partially_refunded statuses -->
-<div appContrastText class="badge badge-lg gap-2 whitespace-normal h-auto min-h-[2rem]"
-     [class.badge-success]="payment()?.effective_status === 'succeeded'"
-     [class.badge-warning]="payment()?.effective_status === 'pending' || payment()?.effective_status === 'pending_intent' || payment()?.effective_status === 'refund_pending'"
-     [class.badge-error]="payment()?.effective_status === 'failed'"
-     [class.badge-ghost]="payment()?.effective_status === 'canceled'"
-     [class.badge-info]="payment()?.effective_status === 'refunded'"
-     [class.badge-accent]="payment()?.effective_status === 'partially_refunded'"
-     [class.tooltip]="hasTooltip()"
-     [class.tooltip-bottom]="hasTooltip()"
-     [attr.data-tip]="hasTooltip() ? tooltip() : null">
-  @if (payment()?.effective_status === 'succeeded') {
-    <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">check_circle</span>
-  } @else if (payment()?.effective_status === 'pending' || payment()?.effective_status === 'pending_intent') {
-    <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">schedule</span>
-  } @else if (payment()?.effective_status === 'refund_pending') {
-    <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">hourglass_top</span>
-  } @else if (payment()?.effective_status === 'failed') {
-    <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">error</span>
-  } @else if (payment()?.effective_status === 'canceled') {
-    <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">cancel</span>
-  } @else if (payment()?.effective_status === 'refunded' || payment()?.effective_status === 'partially_refunded') {
-    <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">undo</span>
+<!-- With details, a toggletip opens the refund breakdown and the latest refund's error in the page -->
+<div class="inline-flex flex-wrap items-center gap-1">
+  <div appContrastText class="badge badge-lg gap-2 whitespace-normal h-auto min-h-[2rem]"
+       [class.badge-success]="payment()?.effective_status === 'succeeded'"
+       [class.badge-warning]="payment()?.effective_status === 'pending' || payment()?.effective_status === 'pending_intent' || payment()?.effective_status === 'refund_pending'"
+       [class.badge-error]="payment()?.effective_status === 'failed'"
+       [class.badge-ghost]="payment()?.effective_status === 'canceled'"
+       [class.badge-info]="payment()?.effective_status === 'refunded'"
+       [class.badge-accent]="payment()?.effective_status === 'partially_refunded'">
+    @if (payment()?.effective_status === 'succeeded') {
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">check_circle</span>
+    } @else if (payment()?.effective_status === 'pending' || payment()?.effective_status === 'pending_intent') {
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">schedule</span>
+    } @else if (payment()?.effective_status === 'refund_pending') {
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">hourglass_top</span>
+    } @else if (payment()?.effective_status === 'failed') {
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">error</span>
+    } @else if (payment()?.effective_status === 'canceled') {
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">cancel</span>
+    } @else if (payment()?.effective_status === 'refunded' || payment()?.effective_status === 'partially_refunded') {
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">undo</span>
+    }
+    {{ displayText() }}
+  </div>
+  @if (refundFailed()) {
+    <span appContrastText class="badge badge-error gap-1 whitespace-normal h-auto" data-testid="refund-failed">
+      <span class="material-symbols-outlined text-xs shrink-0" aria-hidden="true">error</span>
+      {{ 'payment.badge.refund_failed' | translate }}
+    </span>
   }
-  {{ displayText() }}
+  @if (hasDetails()) {
+    <app-help-toggletip [text]="detailText()" [subject]="'payment.badge.subject' | translate" [panelId]="panelId" [(open)]="detailsOpen" />
+  }
 </div>
+@if (hasDetails()) {
+  <div [id]="panelId" class="not-prose text-sm text-base-content/80 bg-base-200 rounded-box px-3 py-2 mt-2 whitespace-pre-line" [hidden]="!detailsOpen()">{{ detailText() }}</div>
+}

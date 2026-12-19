@@ -371,6 +371,16 @@ export class EntityHandle {
     return mintAction(this.source, this.name, key);
   }
 
+  /**
+   * Whether the entity is turned on (v0.100.0), or `undefined` when it is not in the live store.
+   * Only admins and the deployment role receive a turned-off entity, so for anyone else a turned-off
+   * entity is simply absent (`exists` is false).
+   */
+  get isEnabled(): boolean | undefined {
+    const e = this.row();
+    return e ? e.is_enabled !== false : undefined;
+  }
+
   get schema(): EntitySchemaTruth | undefined {
     const e = this.row();
     if (!e) return undefined;

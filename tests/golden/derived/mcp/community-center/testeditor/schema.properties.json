@@ -29,7 +29,10 @@
       {"column": "updated_at", "select": "updated_at", "type": "DateTimeLocal", "typeId": 6},
       {"column": "entity_type", "select": "entity_type", "type": "TextLong", "typeId": 2},
       {"column": "entity_id", "select": "entity_id", "type": "TextLong", "typeId": 2},
-      {"column": "entity_display_name", "select": "entity_display_name", "type": "TextLong", "typeId": 2}
+      {"column": "entity_display_name", "select": "entity_display_name", "type": "TextLong", "typeId": 2},
+      {"column": "last_refund_failed", "select": "last_refund_failed", "type": "Boolean", "typeId": 3},
+      {"column": "last_refund_error", "select": "last_refund_error", "type": "TextLong", "typeId": 2},
+      {"column": "entity_event_error", "select": "entity_event_error", "type": "TextLong", "typeId": 2}
     ],
     "reservation_requests": [
       {"column": "display_name", "select": "display_name", "type": "TextShort", "typeId": 1},
@@ -51,7 +54,7 @@
       {"column": "civic_os_text_search", "select": "civic_os_text_search", "type": "Unknown", "typeId": 0},
       {
         "column": "payment_transaction_id",
-        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
         "type": "Payment",
         "typeId": 21
       }

@@ -62,19 +62,19 @@
       }
     }
     @if (propType() == EntityPropertyType.ForeignKeyName) {
-      @if (linkRelated()) {
+      @if (linksRelated()) {
         <a [routerLink]="['/view', prop().join_table, datum().id]">{{ datum().display_name }}</a>
       }
-      @if (!linkRelated()) {
+      @if (!linksRelated()) {
         {{ datum().display_name }}
       }
     }
     @if (propType() == EntityPropertyType.Dimension) {
       <!-- Dimension (v0.86.0): the label, plus the ancestors in parentheses where showPath is on (Detail) -->
-      @if (linkRelated()) {
+      @if (linksRelated()) {
         <a [routerLink]="['/view', prop().join_table, datum().id]">{{ dimensionText() }}</a>
       }
-      @if (!linkRelated()) {
+      @if (!linksRelated()) {
         {{ dimensionText() }}
       }
     }
@@ -137,7 +137,8 @@
         {{ formatPhoneNumber(datum()) }}
       </a>
     }
-    @if (propType() == EntityPropertyType.TimeSlot) {
+    <!-- A RecurringTimeSlot (deprecated is_recurring flag) is one time slot; it showed nothing before v0.92.0. -->
+    @if (propType() == EntityPropertyType.TimeSlot || propType() == EntityPropertyType.RecurringTimeSlot) {
       <app-display-time-slot [datum]="datum()" />
     }
     @if (propType() == EntityPropertyType.ManyToMany) {
@@ -145,7 +146,7 @@
         @if (datum() && datum().length > 0) {
           @for (item of datum(); track item.id) {
             <div appContrastText class="badge badge-primary gap-2">
-              @if (linkRelated()) {
+              @if (linksRelated()) {
                 <a
                   [routerLink]="['/view', $safeNavigationMigration(prop().many_to_many_meta?.relatedTable), item.id]"
                   class="!text-[inherit] hover:underline">
@@ -168,7 +169,13 @@
         }
       </div>
     }
-    @if (propType() == EntityPropertyType.FileImage) {
+    @if (fileDeleted()) {
+      <div class="flex flex-col items-start gap-1" data-testid="deleted-file">
+        <span class="font-medium text-base-content/70">{{ datum()?.file_name }}</span>
+        <app-file-deleted-chip [file]="datum()" />
+      </div>
+    }
+    @if (propType() == EntityPropertyType.FileImage && !fileDeleted()) {
       <button type="button" class="block w-32 h-32 rounded border overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
            [title]="'Click to view full size: ' + $safeNavigationMigration(datum()?.file_name)"
            [attr.aria-label]="'a11y.view_full_size' | translate"
@@ -179,16 +186,16 @@
         />
       </button>
     }
-    @if (propType() == EntityPropertyType.FilePDF) {
+    @if (propType() == EntityPropertyType.FilePDF && !fileDeleted()) {
       <div class="flex items-center gap-2">
-        @if (datum()?.s3_thumbnail_medium_key) {
+        @if (datum()?.thumb_medium_url) {
           <div class="cursor-pointer relative" role="button" tabindex="0"
                [attr.aria-label]="'a11y.view_pdf' | translate"
                (click)="onPdfClick(datum())"
                (keydown.enter)="onPdfClick(datum())"
                (keydown.space)="$event.preventDefault(); onPdfClick(datum())">
             <img
-              [src]="getS3Url(datum().s3_thumbnail_medium_key)"
+              [src]="datum().thumb_medium_url"
               [alt]="'PDF Preview: ' + datum().file_name"
               class="not-prose w-24 h-32 object-cover rounded border hover:opacity-80 transition-opacity"
             />
@@ -207,7 +214,7 @@
         </div>
       </div>
     }
-    @if (propType() == EntityPropertyType.File) {
+    @if (propType() == EntityPropertyType.File && !fileDeleted()) {
       <div class="flex items-center gap-2">
         @if (datum()?.file_type?.startsWith('image/')) {
           <div class="w-24 h-32 rounded border overflow-hidden">
@@ -224,9 +231,9 @@
         }
         <div class="flex flex-col">
           <a
-            [href]="getS3Url($safeNavigationMigration(datum()?.s3_original_key))"
-            [download]="$safeNavigationMigration(datum()?.file_name)"
-            class="font-medium link link-primary">
+            [attr.href]="datum()?.url ?? null"
+            (click)="onFileDownload($event, datum())"
+            class="font-medium link link-primary matomo_ignore">
             {{ datum()?.file_name }}
           </a>
           <span class="text-sm text-base-content/60">{{ formatFileSize($safeNavigationMigration(datum()?.file_size)) }}</span>
@@ -234,7 +241,7 @@
       </div>
     }
     @if (propType() == EntityPropertyType.Payment) {
-      <app-payment-badge [payment]="datum()"></app-payment-badge>
+      <app-payment-badge [payment]="datum()" [details]="linkRelated() && showLabel()"></app-payment-badge>
     }
     @if (propType() == EntityPropertyType.Status) {
       <span

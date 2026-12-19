@@ -712,6 +712,12 @@ export function recordEditor<B extends FormBackend>(
 }
 
 /** The create editor: the whole of `recordEditor` before edit mode was declared. */
+/** A query-param prefill for a Boolean reads 'true' and 'false' as booleans: the string 'false' would check the box. */
+function prefillValue(prop: SchemaEntityProperty, value: unknown): unknown {
+  if (prop.type === EntityPropertyType.Boolean && (value === 'true' || value === 'false')) return value === 'true';
+  return value;
+}
+
 function createEditor<B extends FormBackend>(
   deps: EditorDeps,
   entity: EntityHandle,
@@ -787,10 +793,14 @@ function createEditor<B extends FormBackend>(
         nextBackend = options.backend();
         nextStore = createFormStore(buildPlan(nextForm, 'create'), nextBackend);
         for (const [key, v] of Object.entries(options.prefill ?? {})) {
-          if (nextStore.field(key) && !nextBackend.getValue(key)) {
-            nextStore.setValue(key, v);
-            nextStore.markTouched(key);
-          }
+          const prop = nextForm.find(p => p.column_name === key);
+          if (!prop || !nextStore.field(key)) continue;
+          // A prefill replaces the field's starting value, empty or its default (a Boolean may start true, #221),
+          // and never a value the backend already holds.
+          const current = nextBackend.getValue(key);
+          if (current && current !== getDefaultValueForProperty(prop)) continue;
+          nextStore.setValue(key, prefillValue(prop, v));
+          nextStore.markTouched(key);
         }
       }
       const previous = formStore;

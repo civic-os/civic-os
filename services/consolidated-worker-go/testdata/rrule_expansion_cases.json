@@ -1,0 +1,152 @@
+{
+  "_comment": "RRULE expansion in a series time zone: a wall-clock dtstart, a rule, an optional lower bound (from) and an inclusive window end (until), both local dates in tz, and the occurrences expected (local date and UTC start). Shared by the Go worker test (generateOccurrences) and @civic-os/core (expandRecurrence, provided by packages/core/vitest.config.ts), so the previews and the worker cannot drift apart. Rules repeat in wall-clock time; a nonexistent time (spring forward) takes the offset before the change, an ambiguous one (fall back) the offset after it, like PostgreSQL. UNTIL is compared as wall-clock numbers whether or not it ends in Z, so T000000Z excludes its date and T235959 includes it.",
+  "cases": [
+    {
+      "name": "weekly Wednesday 18:00 Detroit across spring forward",
+      "tz": "America/Detroit", "dtstart": "2027-03-03T18:00:00", "rrule": "FREQ=WEEKLY;BYDAY=WE;COUNT=4", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-03-03", "start": "2027-03-03T23:00:00Z" },
+        { "date": "2027-03-10", "start": "2027-03-10T23:00:00Z" },
+        { "date": "2027-03-17", "start": "2027-03-17T22:00:00Z" },
+        { "date": "2027-03-24", "start": "2027-03-24T22:00:00Z" }
+      ]
+    },
+    {
+      "name": "weekly Wednesday 18:00 Detroit across fall back",
+      "tz": "America/Detroit", "dtstart": "2026-10-28T18:00:00", "rrule": "FREQ=WEEKLY;BYDAY=WE;COUNT=3", "until": "2027-12-31",
+      "expected": [
+        { "date": "2026-10-28", "start": "2026-10-28T22:00:00Z" },
+        { "date": "2026-11-04", "start": "2026-11-04T23:00:00Z" },
+        { "date": "2026-11-11", "start": "2026-11-11T23:00:00Z" }
+      ]
+    },
+    {
+      "name": "daily 02:30 New York through the spring-forward gap",
+      "tz": "America/New_York", "dtstart": "2027-03-13T02:30:00", "rrule": "FREQ=DAILY;COUNT=3", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-03-13", "start": "2027-03-13T07:30:00Z" },
+        { "date": "2027-03-14", "start": "2027-03-14T07:30:00Z" },
+        { "date": "2027-03-15", "start": "2027-03-15T06:30:00Z" }
+      ]
+    },
+    {
+      "name": "daily 01:30 New York through the fall-back overlap",
+      "tz": "America/New_York", "dtstart": "2026-10-31T01:30:00", "rrule": "FREQ=DAILY;COUNT=3", "until": "2027-12-31",
+      "expected": [
+        { "date": "2026-10-31", "start": "2026-10-31T05:30:00Z" },
+        { "date": "2026-11-01", "start": "2026-11-01T06:30:00Z" },
+        { "date": "2026-11-02", "start": "2026-11-02T06:30:00Z" }
+      ]
+    },
+    {
+      "name": "monthly second Tuesday 19:00 Detroit (BYSETPOS)",
+      "tz": "America/Detroit", "dtstart": "2027-01-12T19:00:00", "rrule": "FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2;COUNT=4", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-01-12", "start": "2027-01-13T00:00:00Z" },
+        { "date": "2027-02-09", "start": "2027-02-10T00:00:00Z" },
+        { "date": "2027-03-09", "start": "2027-03-10T00:00:00Z" },
+        { "date": "2027-04-13", "start": "2027-04-13T23:00:00Z" }
+      ]
+    },
+    {
+      "name": "UNTIL T000000Z excludes its own date (rules stored before v0.89.0)",
+      "tz": "America/Detroit", "dtstart": "2027-09-28T18:00:00", "rrule": "FREQ=WEEKLY;BYDAY=TU;UNTIL=20271019T000000Z", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-09-28", "start": "2027-09-28T22:00:00Z" },
+        { "date": "2027-10-05", "start": "2027-10-05T22:00:00Z" },
+        { "date": "2027-10-12", "start": "2027-10-12T22:00:00Z" }
+      ]
+    },
+    {
+      "name": "UNTIL T000000 without Z reads like T000000Z",
+      "tz": "America/Detroit", "dtstart": "2027-09-28T18:00:00", "rrule": "FREQ=WEEKLY;BYDAY=TU;UNTIL=20271019T000000", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-09-28", "start": "2027-09-28T22:00:00Z" },
+        { "date": "2027-10-05", "start": "2027-10-05T22:00:00Z" },
+        { "date": "2027-10-12", "start": "2027-10-12T22:00:00Z" }
+      ]
+    },
+    {
+      "name": "UNTIL T235959 includes its own date (written since v0.89.0)",
+      "tz": "America/Detroit", "dtstart": "2027-09-28T18:00:00", "rrule": "FREQ=WEEKLY;BYDAY=TU;UNTIL=20271019T235959", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-09-28", "start": "2027-09-28T22:00:00Z" },
+        { "date": "2027-10-05", "start": "2027-10-05T22:00:00Z" },
+        { "date": "2027-10-12", "start": "2027-10-12T22:00:00Z" },
+        { "date": "2027-10-19", "start": "2027-10-19T22:00:00Z" }
+      ]
+    },
+    {
+      "name": "UNTIL T235959Z reads like T235959",
+      "tz": "America/Detroit", "dtstart": "2027-09-28T18:00:00", "rrule": "FREQ=WEEKLY;BYDAY=TU;UNTIL=20271019T235959Z", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-09-28", "start": "2027-09-28T22:00:00Z" },
+        { "date": "2027-10-05", "start": "2027-10-05T22:00:00Z" },
+        { "date": "2027-10-12", "start": "2027-10-12T22:00:00Z" },
+        { "date": "2027-10-19", "start": "2027-10-19T22:00:00Z" }
+      ]
+    },
+    {
+      "name": "weekly Wednesday 03:00 Kolkata, the UTC date is the day before",
+      "tz": "Asia/Kolkata", "dtstart": "2027-03-10T03:00:00", "rrule": "FREQ=WEEKLY;BYDAY=WE;COUNT=3", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-03-10", "start": "2027-03-09T21:30:00Z" },
+        { "date": "2027-03-17", "start": "2027-03-16T21:30:00Z" },
+        { "date": "2027-03-24", "start": "2027-03-23T21:30:00Z" }
+      ]
+    },
+    {
+      "name": "weekly Sunday 09:00 Lord Howe across its half-hour DST end",
+      "tz": "Australia/Lord_Howe", "dtstart": "2027-03-28T09:00:00", "rrule": "FREQ=WEEKLY;BYDAY=SU;COUNT=3", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-03-28", "start": "2027-03-27T22:00:00Z" },
+        { "date": "2027-04-04", "start": "2027-04-03T22:30:00Z" },
+        { "date": "2027-04-11", "start": "2027-04-10T22:30:00Z" }
+      ]
+    },
+    {
+      "name": "daily 01:45 Lord Howe through the half-hour overlap",
+      "tz": "Australia/Lord_Howe", "dtstart": "2027-04-04T01:45:00", "rrule": "FREQ=DAILY;COUNT=2", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-04-04", "start": "2027-04-03T15:15:00Z" },
+        { "date": "2027-04-05", "start": "2027-04-04T15:15:00Z" }
+      ]
+    },
+    {
+      "name": "daily 02:15 Lord Howe through the half-hour gap",
+      "tz": "Australia/Lord_Howe", "dtstart": "2027-10-03T02:15:00", "rrule": "FREQ=DAILY;COUNT=2", "until": "2027-12-31",
+      "expected": [
+        { "date": "2027-10-03", "start": "2027-10-02T15:45:00Z" },
+        { "date": "2027-10-04", "start": "2027-10-03T15:15:00Z" }
+      ]
+    },
+    {
+      "name": "open-ended daily rule stops at the window end, inclusive",
+      "tz": "UTC", "dtstart": "2027-03-01T09:00:00", "rrule": "FREQ=DAILY", "until": "2027-03-05",
+      "expected": [
+        { "date": "2027-03-01", "start": "2027-03-01T09:00:00Z" },
+        { "date": "2027-03-02", "start": "2027-03-02T09:00:00Z" },
+        { "date": "2027-03-03", "start": "2027-03-03T09:00:00Z" },
+        { "date": "2027-03-04", "start": "2027-03-04T09:00:00Z" },
+        { "date": "2027-03-05", "start": "2027-03-05T09:00:00Z" }
+      ]
+    },
+    {
+      "name": "a lower bound starts the window on that local date",
+      "tz": "UTC", "dtstart": "2027-03-01T09:00:00", "rrule": "FREQ=DAILY", "from": "2027-03-03", "until": "2027-03-05",
+      "expected": [
+        { "date": "2027-03-03", "start": "2027-03-03T09:00:00Z" },
+        { "date": "2027-03-04", "start": "2027-03-04T09:00:00Z" },
+        { "date": "2027-03-05", "start": "2027-03-05T09:00:00Z" }
+      ]
+    },
+    {
+      "name": "the window end is the end of the local day west of UTC",
+      "tz": "America/Los_Angeles", "dtstart": "2027-03-01T23:30:00", "rrule": "FREQ=DAILY", "until": "2027-03-02",
+      "expected": [
+        { "date": "2027-03-01", "start": "2027-03-02T07:30:00Z" },
+        { "date": "2027-03-02", "start": "2027-03-03T07:30:00Z" }
+      ]
+    }
+  ]
+}

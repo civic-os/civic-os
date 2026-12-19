@@ -1,5 +1,5 @@
 /**
- * Copyright (C) 2023-2025 Civic OS, L3C
+ * Copyright (C) 2023-2026 Civic OS, L3C
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -27,6 +27,23 @@ export interface EntityMetadata {
   description: string | null;
   sort_order: number | null;
 }
+
+/**
+ * A warning set_entity_enabled() returns (v0.100.0): table and column name a required reference,
+ * policy and command a row level security policy that does not call has_permission().
+ */
+export interface EntityEnabledWarning {
+  code: 'required_reference' | 'view_not_enforced' | 'no_row_security' | 'ungated_policy' | string;
+  table?: string;
+  column?: string;
+  policy?: string;
+  command?: string;
+}
+
+/** The outcome of turning an entity on or off: its warnings, or the SQLSTATE that refused it. */
+export type EntityEnabledResult =
+  | { success: true; warnings: EntityEnabledWarning[] }
+  | { success: false; code?: string };
 
 @Injectable({
   providedIn: 'root'
@@ -77,6 +94,20 @@ export class EntityManagementService {
           error: { message: error.message, humanMessage: 'Failed to save entity metadata' }
         });
       })
+    );
+  }
+
+  /**
+   * Turn an entity on or off through set_entity_enabled() (v0.100.0, admin only). A refusal resolves with
+   * its SQLSTATE (22023: a registered dimension cannot be turned off) instead of erroring.
+   */
+  setEntityEnabled(tableName: string, enabled: boolean): Observable<EntityEnabledResult> {
+    return this.http.post<{ warnings?: EntityEnabledWarning[] }>(
+      getPostgrestUrl() + 'rpc/set_entity_enabled',
+      { p_table_name: tableName, p_enabled: enabled }
+    ).pipe(
+      map(response => <EntityEnabledResult>{ success: true, warnings: response?.warnings ?? [] }),
+      catchError(error => of(<EntityEnabledResult>{ success: false, code: error?.error?.code }))
     );
   }
 

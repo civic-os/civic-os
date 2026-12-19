@@ -166,8 +166,11 @@ export class PaginationComponent {
   }
 
   public onPageSizeChange(newSize: number) {
-    if (newSize !== this.pageSizeSignal()) {
-      this.pageSizeChange.emit(newSize);
+    // The <select> binds options with [value], so ngModel hands back a string.
+    // Emit the number the output promises: core rejects a string pageSize.
+    const size = Number(newSize);
+    if (size !== this.pageSizeSignal()) {
+      this.pageSizeChange.emit(size);
       // Note: Page reset to 1 is handled by parent component's onPageSizeChange
     }
   }

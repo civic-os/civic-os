@@ -12,8 +12,10 @@
  * 1. Manifests:
  *    - no workspace package depends on an AGPL package of this repo (the root
  *      app, tools/* such as @civic-os/mcp-server);
- *    - @civic-os/core has zero runtime dependencies: `dependencies`,
- *      `peerDependencies`, and `optionalDependencies` are empty;
+ *    - @civic-os/core's runtime dependencies are only those named in
+ *      CORE_RUNTIME_DEPENDENCIES (rrule since v0.89.0): `dependencies` holds
+ *      nothing else, and `peerDependencies`, `optionalDependencies` and
+ *      bundled dependencies are empty;
  *    - every runtime dependency of an Apache package (dependencies,
  *      peerDependencies, optionalDependencies; devDependencies are not
  *      distributed) carries a permissive license from LICENSE_ALLOWLIST, read
@@ -26,8 +28,9 @@
  *      src/app/**, tools/**, or another package's files);
  *    - bare imports must be declared in the package's dependencies or
  *      peerDependencies (test files may also use the test toolchain);
- *    - @civic-os/core declares no dependencies, so it may import only relative
- *      paths: no @angular/*, rxjs, node: builtins, or anything else;
+ *    - @civic-os/core may import only relative paths and the packages in
+ *      CORE_RUNTIME_DEPENDENCIES: no @angular/*, rxjs, node: builtins, or
+ *      anything else;
  *    - other packages (the CLI) may import node: builtins;
  *    - @civic-os/core may not pull in ambient globals through
  *      /// <reference lib|types|path> directives.
@@ -44,6 +47,13 @@ const CODE_FILE = /\.(c|m)?(t|j)sx?$/;
 const TEST_FILE = /\.test(-d)?\.(c|m)?(t|j)sx?$/;
 /** Bare specifiers test files may import even though they are not runtime dependencies. */
 const TEST_TOOLCHAIN = new Set(['vitest', 'fast-check']);
+/**
+ * The only runtime dependencies @civic-os/core may declare and import. Each one
+ * is an exception to "core has no dependencies", recorded with its reason in
+ * docs/notes/FRONTEND_SDK_DESIGN.md: rrule (v0.89.0) expands recurrence rules
+ * exactly as the app and the consolidated worker always have.
+ */
+const CORE_RUNTIME_DEPENDENCIES = new Set(['rrule']);
 
 const problems = [];
 const workspaces = workspacePackages();
@@ -105,8 +115,9 @@ for (const pkg of workspaces) {
     for (const field of [...RUNTIME_DEP_FIELDS, 'bundleDependencies', 'bundledDependencies']) {
       const value = pkg.manifest[field];
       const names = Array.isArray(value) ? value : Object.keys(value ?? {});
-      if (names.length > 0) {
-        problems.push(`${where}: @civic-os/core has zero runtime dependencies, but ${field} lists ${names.join(', ')}`);
+      const extra = field === 'dependencies' ? names.filter((n) => !CORE_RUNTIME_DEPENDENCIES.has(n)) : names;
+      if (extra.length > 0) {
+        problems.push(`${where}: @civic-os/core may depend only on ${[...CORE_RUNTIME_DEPENDENCIES].join(', ')} (in dependencies), but ${field} lists ${extra.join(', ')}`);
       }
     }
   }
@@ -231,7 +242,8 @@ for (const pkg of workspaces) {
       }
       if (isTest && TEST_TOOLCHAIN.has(name)) continue;
       if (isCore) {
-        problems.push(`${where}: @civic-os/core may import only relative paths (no @angular/*, rxjs, node: builtins, or other packages)`);
+        if (CORE_RUNTIME_DEPENDENCIES.has(name) && specifier === name && runtimeDeps.has(name)) continue;
+        problems.push(`${where}: @civic-os/core may import only relative paths and ${[...CORE_RUNTIME_DEPENDENCIES].join(', ')} by its bare name (no @angular/*, rxjs, node: builtins, subpaths, or other packages)`);
         continue;
       }
       if (specifier.startsWith('node:')) continue; // Node builtins: allowed outside core (the CLI)

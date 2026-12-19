@@ -256,6 +256,25 @@ describe('EditPropertyComponent', () => {
         });
     });
 
+    describe('RecurringTimeSlot Type', () => {
+        // v0.92.0: the property-level recurring editor could not save; a RecurringTimeSlot edits as one slot.
+        it('should render the time slot editor in a labelled group', () => {
+            const formGroup = new FormGroup({ time_slot: new FormControl('') });
+            fixture.componentRef.setInput('property', createMockProperty({
+                column_name: 'time_slot', display_name: 'When',
+                type: EntityPropertyType.RecurringTimeSlot
+            }));
+            fixture.componentRef.setInput('formGroup', formGroup);
+            component.ngOnInit();
+            fixture.detectChanges();
+
+            const group = fixture.debugElement.query(By.css('[role="group"]'));
+            expect(group.nativeElement.getAttribute('aria-label')).toBe('When');
+            expect(group.query(By.css('app-edit-time-slot'))).toBeTruthy();
+            expect(fixture.debugElement.query(By.css('app-edit-recurring-time-slot'))).toBeNull();
+        });
+    });
+
     describe('TextLong Type', () => {
         it('should render textarea', () => {
             const formGroup = new FormGroup({
@@ -2554,6 +2573,27 @@ describe('EditPropertyComponent', () => {
             expect(component.dimensionDisabledIds().size).toBe(0);
         });
 
+        it('leaves an exempt column empty: no default preselected (v0.94.0)', () => {
+            const exempt = dim({ default_value_id: 2, hide_when_single: false, fill_exempt_columns: ['public.enrollments.program_id'] });
+            expect(setup(exempt).value).toBeNull();
+            expect(component.dimensionOptions()).toHaveLength(4);
+        });
+
+        it('keeps an exempt column visible and empty with a single active row and hide_when_single (v0.94.0)', () => {
+            const control = setup(dim({ fill_exempt_columns: ['public.enrollments.program_id'] }), [rows[0], rows[3]]);
+            expect(component.hideSingleDimension()).toBe(false);
+            expect(control.value).toBeNull();
+            expect(fixture.debugElement.query(By.css('app-tree-select'))).toBeTruthy();
+        });
+
+        it('keeps an existing value in an exempt column', () => {
+            expect(setup(dim({ default_value_id: 2, fill_exempt_columns: ['public.enrollments.program_id'] }), rows, 3).value).toBe(3);
+        });
+
+        it('still fills a column when another column of the dimension is exempt', () => {
+            expect(setup(dim({ default_value_id: 2, hide_when_single: false, fill_exempt_columns: ['public.notes.program_id'] })).value).toBe(2);
+        });
+
         it('renders an empty select when the dimension is not registered', () => {
             setup(undefined, []);
             expect(component.dimensionOptions()).toEqual([]);
@@ -2585,6 +2625,24 @@ describe('EditPropertyComponent', () => {
             expect(formGroup.get('photo')!.value).toBe('f-1');
             expect(formGroup.get('photo')!.dirty).toBe(true);
             expect(component.uploadError()).toBeNull();
+        });
+
+        it('shows a deleted file with the Deleted chip and no preview, and keeps Clear', () => {
+            const formGroup = new FormGroup({ photo: new FormControl<any>({
+                id: 'f-9', file_name: 'old.png', file_type: 'image/png', file_size: 10, thumbnail_status: 'completed',
+                url: null, thumb_small_url: null, deleted_at: '2026-12-01T00:00:00Z', deleted_reason: 'Deleted'
+            }) });
+            fixture.componentRef.setInput('property', fileProp());
+            fixture.componentRef.setInput('formGroup', formGroup);
+            component.ngOnInit();
+            fixture.detectChanges();
+
+            const el: HTMLElement = fixture.nativeElement;
+            expect(el.querySelector('[data-testid="deleted-file"]')?.textContent).toContain('old.png');
+            expect(el.querySelector('[data-testid="file-deleted-chip"]')).toBeTruthy();
+            expect(el.querySelector('.alert-warning')).toBeTruthy();
+            expect(el.querySelector('app-file-thumbnail')).toBeNull();
+            expect(el.querySelector('input[type="file"]')).toBeTruthy();
         });
 
         it('leaves the control empty and shows the error when the upload fails', async () => {

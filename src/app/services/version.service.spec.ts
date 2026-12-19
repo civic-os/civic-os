@@ -310,6 +310,34 @@ describe('VersionService', () => {
             expect(result.hasChanges).toBe(false);
         });
 
+        it('should detect when only the report registry changed', async () => {
+            const seed$ = firstValueFrom(service.checkForUpdates());
+            httpMock.expectOne(testPostgrestUrl + 'schema_cache_versions').flush([
+                ...mockVersions,
+                { cache_name: 'reports', version: '2025-01-01T00:00:00Z' }
+            ]);
+            await seed$;
+
+            const result$ = firstValueFrom(service.checkForUpdates());
+            httpMock.expectOne(testPostgrestUrl + 'schema_cache_versions').flush([
+                ...mockVersions,
+                { cache_name: 'reports', version: '2025-01-02T00:00:00Z' }
+            ]);
+            const result = await result$;
+            expect(result.reportsNeedsRefresh).toBe(true);
+            expect(result.entitiesNeedsRefresh).toBe(false);
+            expect(result.menuNeedsRefresh).toBe(false);
+            expect(result.hasChanges).toBe(true);
+        });
+
+        it('should flag no report change on an instance without a reports row', async () => {
+            const result$ = firstValueFrom(service.checkForUpdates());
+            httpMock.expectOne(testPostgrestUrl + 'schema_cache_versions').flush(mockVersions);
+            const result = await result$;
+            expect(result.reportsNeedsRefresh).toBe(false);
+            expect(result.hasChanges).toBe(false);
+        });
+
         /** A second check that records the menu version, after the init in beforeEach. */
         async function seedMenuVersion(): Promise<void> {
             const result$ = firstValueFrom(service.checkForUpdates());

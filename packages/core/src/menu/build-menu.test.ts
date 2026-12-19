@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { MenuEntry, MenuNodeRow } from '../model/menu.js';
 import { buildMenu, MAX_MENU_DEPTH, MENU_HEADING_KEY, menuBranchKeys, menuDashboardKey, menuPlacementAllowed, validateMenuTree } from './build-menu.js';
 
-type E = { table_name: string; display_name: string; sort_order: number };
+type E = { table_name: string; display_name: string; sort_order: number; is_enabled?: boolean };
 const ent = (table_name: string, sort_order = 0, display_name = table_name.toUpperCase()): E => ({ table_name, display_name, sort_order });
 
 const entityNode = (key: string, over: Partial<MenuNodeRow> = {}): MenuNodeRow => ({
@@ -253,6 +253,14 @@ describe('buildMenu', () => {
   it('an entity absent from the entities and with no node is not invented', () => {
     expect(buildMenu([], [])).toEqual([]);
     expect(buildMenu([], [heading('g')])).toEqual([]);
+  });
+
+  it('marks a turned-off entity enabled: false, placed or not, and leaves enabled entities unmarked', () => {
+    const off = { ...ent('b'), is_enabled: false };
+    const menu = buildMenu([ent('a'), off, { ...ent('c'), is_enabled: true }, { ...ent('d'), is_enabled: false }], [entityNode('b'), entityNode('a', { sort_order: 1 })]);
+    expect(shape(menu)).toEqual(['b', 'a', 'c', 'd']);
+    expect(menu.map(e => e.enabled)).toEqual([false, undefined, undefined, false]);
+    expect('enabled' in menu[1]).toBe(false);
   });
 
   it('keeps one entry per duplicated entity in the input', () => {

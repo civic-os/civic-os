@@ -53,6 +53,7 @@ describe('AppComponent', () => {
             // The settings modal reads notification preferences for the current user (#127).
             getCurrentUserId: vi.fn().mockName("AuthService.getCurrentUserId").mockReturnValue(of(null)),
             permissionsLoaded: signal(true),
+            userRefreshed: signal(true),
             userRoles: []
         };
         // Like the real permission(): tracked, and re-read when the permissions load. Tests set

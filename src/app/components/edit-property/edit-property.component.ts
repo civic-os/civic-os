@@ -33,18 +33,17 @@ import { CommonModule } from '@angular/common';
 import { GeoPointMapComponent } from '../geo-point-map/geo-point-map.component';
 import { GeoPolygonMapComponent } from '../geo-polygon-map/geo-polygon-map.component';
 import { EditTimeSlotComponent } from '../edit-time-slot/edit-time-slot.component';
-import { EditRecurringTimeSlotComponent } from '../edit-recurring-time-slot/edit-recurring-time-slot.component';
 import { PaymentBadgeComponent } from '../payment-badge/payment-badge.component';
 import { FkSearchModalComponent } from '../fk-search-modal/fk-search-modal.component';
 import { MarkdownEditorComponent } from '../markdown-editor/markdown-editor.component';
 import { PhotoGalleryEditorComponent } from '../photo-gallery-editor/photo-gallery-editor.component';
 import { FileThumbnailComponent } from '../file-thumbnail/file-thumbnail.component';
-import { getS3Config } from '../../config/runtime';
+import { FileDeletedChipComponent } from '../file-deleted-chip/file-deleted-chip.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { HelpToggletipComponent } from '../help-toggletip/help-toggletip.component';
 import { TreeSelectComponent, TreeSelectOption } from '../tree-select/tree-select.component';
 import { DimensionService } from '../../services/dimension.service';
-import { buildTree } from '@civic-os/core';
+import { buildTree, isFileDeleted, isFillExempt } from '@civic-os/core';
 import { switchMap } from 'rxjs/operators';
 
 @Component({
@@ -61,12 +60,12 @@ import { switchMap } from 'rxjs/operators';
     GeoPointMapComponent,
     GeoPolygonMapComponent,
     EditTimeSlotComponent,
-    EditRecurringTimeSlotComponent,
     PaymentBadgeComponent,
     FkSearchModalComponent,
     PhotoGalleryEditorComponent,
     MarkdownEditorComponent,
     FileThumbnailComponent,
+    FileDeletedChipComponent,
     TreeSelectComponent,
     TranslatePipe
 ],
@@ -194,13 +193,16 @@ export class EditPropertyComponent {
   uploadingFile = signal(false);
   uploadError = signal<string | null>(null);
   currentFile = signal<FileReference | null>(null);
+  /** A deleted file (v0.97.0) keeps its name and the Deleted chip; a new upload replaces it. */
+  protected readonly isFileDeleted = isFileDeleted;
 
   public EntityPropertyType = EntityPropertyType;
 
   /**
    * Loads a Dimension's registry row and rows. On an empty control (a new record) the dimension's active
    * default is preselected, so a required column validates and the user sees the value the server would
-   * fill. With hide_when_single and exactly one active row, the field is hidden and set to that row.
+   * fill. With hide_when_single and exactly one active row, the field is hidden and set to that row. A column
+   * the default fill skips (v0.94.0) does neither: empty means unassigned, so it stays empty and visible.
    */
   private loadDimension(prop: SchemaEntityProperty): void {
     this.dimensions.getDimensionFor(prop).pipe(
@@ -211,7 +213,7 @@ export class EditPropertyComponent {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe(({ dim, rows }) => {
       this.dimensionOptions.set(rows);
-      if (!dim) return;
+      if (!dim || isFillExempt(dim, prop)) return;
       const control = this.form().get(prop.column_name);
       const empty = control?.value === null || control?.value === undefined || control?.value === '';
       const active = rows.filter(r => r.active);
@@ -698,16 +700,6 @@ export class EditPropertyComponent {
     // e.g., 'image/jpeg' → 'image/jpeg'
     // e.g., 'image/*' → 'image/*'
     return fileType;
-  }
-
-  /**
-   * Generate S3 URL from key
-   */
-  getS3Url(s3Key: string | undefined): string | null {
-    if (!s3Key) return null;
-
-    const s3Config = getS3Config();
-    return `${s3Config.endpoint}/${s3Config.bucket}/${s3Key}`;
   }
 
   /**

@@ -28,6 +28,7 @@ import { GeoPointMapComponent } from '../geo-point-map/geo-point-map.component';
 import { DebugElement } from '@angular/core';
 import { settleLazyComponents } from '../../testing/lazy-components';
 import { DimensionService } from '../../services/dimension.service';
+import { SchemaService } from '../../services/schema.service';
 import { of } from 'rxjs';
 
 describe('DisplayPropertyComponent', () => {
@@ -223,6 +224,38 @@ describe('DisplayPropertyComponent', () => {
             expect(link.nativeElement.getAttribute('href')).toContain('/view/Status/1');
         });
 
+        describe('target entity missing from the schema (v0.100.0)', () => {
+            const setTables = (...names: string[]) =>
+                (TestBed.inject(SchemaService) as any).tables.set(names.map(table_name => ({ table_name })));
+
+            it('renders the name as plain text when the target entity is not in the schema', () => {
+                setTables('Issue');
+                fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
+                fixture.componentRef.setInput('datum', { id: 1, display_name: 'Open' });
+                fixture.detectChanges();
+
+                expect(component.linksRelated()).toBe(false);
+                expect(fixture.debugElement.query(By.css('a[href*="/view/Status"]'))).toBeFalsy();
+                expect(fixture.nativeElement.textContent).toContain('Open');
+            });
+
+            it('links when the target entity is in the schema', () => {
+                setTables('Status');
+                fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
+                fixture.componentRef.setInput('datum', { id: 1, display_name: 'Open' });
+                fixture.detectChanges();
+                expect(component.linksRelated()).toBe(true);
+                expect(fixture.debugElement.query(By.css('a')).nativeElement.getAttribute('href')).toContain('/view/Status/1');
+            });
+
+            it('never links when linkRelated is false, whatever the schema holds', () => {
+                setTables('Status');
+                fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
+                fixture.componentRef.setInput('linkRelated', false);
+                expect(component.linksRelated()).toBe(false);
+            });
+        });
+
         it('should render plain display_name when linkRelated is false', () => {
             fixture.componentRef.setInput('property', MOCK_PROPERTIES.foreignKey);
             fixture.componentRef.setInput('datum', { id: 1, display_name: 'Open' }); // ForeignKey data directly, not nested
@@ -358,6 +391,51 @@ describe('DisplayPropertyComponent', () => {
 
             const textContent = fixture.nativeElement.textContent.trim();
             expect(textContent).toContain('Not Set');
+        });
+    });
+
+    describe('Deleted Files (v0.97.0)', () => {
+        const deleted = {
+            id: 'f-1', entity_type: 'issues', entity_id: '1', file_name: 'photo.jpg', file_type: 'image/jpeg',
+            file_size: 100, thumbnail_status: 'completed', url: null, thumb_small_url: null,
+            deleted_at: '2026-12-01T12:00:00Z', deleted_reason_key: 'deleted', deleted_reason: 'Deleted'
+        };
+
+        for (const type of [EntityPropertyType.FileImage, EntityPropertyType.FilePDF, EntityPropertyType.File]) {
+            it(`shows a deleted ${EntityPropertyType[type]} as its name and the Deleted chip`, () => {
+                fixture.componentRef.setInput('property', createMockProperty({ column_name: 'attachment', type }));
+                fixture.componentRef.setInput('datum', deleted);
+                fixture.detectChanges();
+
+                const el: HTMLElement = fixture.nativeElement;
+                expect(el.querySelector('[data-testid="deleted-file"]')?.textContent).toContain('photo.jpg');
+                expect(el.querySelector('[data-testid="file-deleted-chip"]')).toBeTruthy();
+                expect(el.querySelector('app-file-thumbnail')).toBeNull();
+                expect(el.querySelector('a')).toBeNull();
+            });
+        }
+
+        it('shows a live file without the chip', () => {
+            fixture.componentRef.setInput('property', createMockProperty({ column_name: 'attachment', type: EntityPropertyType.File }));
+            fixture.componentRef.setInput('datum', { ...deleted, file_type: 'application/zip', deleted_at: null, url: 'https://s3/x' });
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelector('[data-testid="file-deleted-chip"]')).toBeNull();
+            expect(fixture.nativeElement.textContent).toContain('photo.jpg');
+        });
+
+        it('leaves deleted images out of a gallery, in sort order', () => {
+            fixture.componentRef.setInput('property', createMockProperty({ column_name: 'photos', type: EntityPropertyType.PhotoGallery }));
+            fixture.componentRef.setInput('datum', {
+                id: 1,
+                photo_gallery_files: [
+                    { file_id: 'b', sort_order: 2, file: { ...deleted, id: 'b', deleted_at: null, url: 'https://s3/b' } },
+                    { file_id: 'd', sort_order: 1, file: { ...deleted, id: 'd' } },
+                    { file_id: 'a', sort_order: 0, file: { ...deleted, id: 'a', deleted_at: null, url: 'https://s3/a' } },
+                ],
+            });
+
+            expect(fixture.componentInstance.getGalleryImages().map(img => img.file_id)).toEqual(['a', 'b']);
         });
     });
 
@@ -527,6 +605,22 @@ describe('DisplayPropertyComponent', () => {
             expect(colorSwatch).toBeTruthy();
             expect(colorSwatch.nativeElement.classList.contains('border')).toBe(true);
             expect(colorSwatch.nativeElement.classList.contains('border-base-300')).toBe(true);
+        });
+    });
+
+    describe('RecurringTimeSlot Type', () => {
+        // v0.92.0: the deprecated is_recurring type matched no display branch and showed nothing.
+        it('displays the value through the time slot display, as TimeSlot does', () => {
+            fixture.componentRef.setInput('property', createMockProperty({
+                column_name: 'time_slot',
+                udt_name: 'time_slot',
+                is_recurring: true,
+                type: EntityPropertyType.RecurringTimeSlot
+            }));
+            fixture.componentRef.setInput('datum', '["2026-07-04 15:00:00+00","2026-07-04 17:00:00+00")');
+            fixture.detectChanges();
+
+            expect(fixture.debugElement.query(By.css('app-display-time-slot'))).toBeTruthy();
         });
     });
 

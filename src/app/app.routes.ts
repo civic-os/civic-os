@@ -20,13 +20,7 @@ import { ListPage } from './pages/list/list.page';
 import { DetailPage } from './pages/detail/detail.page';
 import { CreatePage } from './pages/create/create.page';
 import { EditPage } from './pages/edit/edit.page';
-import { PermissionsPage } from './pages/permissions/permissions.page';
-import { EntityManagementPage } from './pages/entity-management/entity-management.page';
-import { PropertyManagementPage } from './pages/property-management/property-management.page';
-import { TemplateManagementPage } from './pages/template-management/template-management.page';
-import { AdminPaymentsPage } from './pages/admin-payments/admin-payments.page';
 import { DashboardPage } from './pages/dashboard/dashboard.page';
-import { SeriesGroupManagementPage } from './pages/series-group-management/series-group-management.page';
 import { schemaVersionGuard } from './guards/schema-version.guard';
 import { authGuard } from './guards/auth.guard';
 import { profileCompletionGuard } from './guards/profile-completion.guard';
@@ -60,6 +54,16 @@ export const routes: Routes = [
             .then(m => m.ProfilePage),
         canActivate: [schemaVersionGuard, authGuard],
         data: { titleKey: 'profile.my_profile' }
+    },
+    // Record invitation links (v0.96.0). Outside the completion guard: an
+    // invitee may be signing in to create the very record a required profile
+    // extension asks for. Signed-out visitors are offered sign-in here.
+    {
+        path: 'invite/:token',
+        loadComponent: () => import('./pages/invite/invite.page')
+            .then(m => m.InvitePage),
+        canActivate: [schemaVersionGuard],
+        data: { titleKey: 'invite.title' }
     },
     // All other routes wrapped with profileCompletionGuard via canActivateChild
     {
@@ -108,31 +112,36 @@ export const routes: Routes = [
             },
             {
                 path: 'permissions',
-                component: PermissionsPage,
+                loadComponent: () => import('./pages/permissions/permissions.page')
+                    .then(m => m.PermissionsPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.permissions' }
             },
             {
                 path: 'entity-management',
-                component: EntityManagementPage,
+                loadComponent: () => import('./pages/entity-management/entity-management.page')
+                    .then(m => m.EntityManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.entities' }
             },
             {
                 path: 'property-management',
-                component: PropertyManagementPage,
+                loadComponent: () => import('./pages/property-management/property-management.page')
+                    .then(m => m.PropertyManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.properties' }
             },
             {
                 path: 'notifications/templates',
-                component: TemplateManagementPage,
+                loadComponent: () => import('./pages/template-management/template-management.page')
+                    .then(m => m.TemplateManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.notifications' }
             },
             {
                 path: 'admin/payments',
-                component: AdminPaymentsPage,
+                loadComponent: () => import('./pages/admin-payments/admin-payments.page')
+                    .then(m => m.AdminPaymentsPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.payments' }
             },
@@ -201,13 +210,15 @@ export const routes: Routes = [
             },
             {
                 path: 'admin/recurring-schedules',
-                component: SeriesGroupManagementPage,
+                loadComponent: () => import('./pages/series-group-management/series-group-management.page')
+                    .then(m => m.SeriesGroupManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.recurring_schedules' }
             },
             {
                 path: 'admin/recurring-schedules/:groupId',
-                component: SeriesGroupManagementPage,
+                loadComponent: () => import('./pages/series-group-management/series-group-management.page')
+                    .then(m => m.SeriesGroupManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.recurring_schedules' }
             },

@@ -124,6 +124,11 @@ E2E_STACK=alt tests/e2e/run-integrity.sh                  # both examples, one a
 | Outputs | `.artifacts/<example>/` | `.artifacts/alt/<example>/` | `.artifacts/alt2/<example>/` |
 | `--visual-base` worktree | the base path | the base path plus `-alt` | the base path plus `-alt2` |
 
+The raw golden capture's `--alt` slot (`scripts/golden/capture-all.sh --alt`)
+is a fourth lane: project `sdk-golden-alt-<example>`, every port +30000, lock
+`DOCKER_ALT_LOCK` (default `$TMPDIR/civic-os-golden-alt.lock`). It shares no
+project, port or lock with the three above, so it can run beside any of them.
+
 On every run the runner resolves the example's compose file
 (`docker compose config --format json`, under the alt project name) and
 writes `alt-stack/compose.json` with `lib/cli.mjs alt-stack`. That file
@@ -154,16 +159,17 @@ npm run e2e:equivalence -- <example> --compare # tests/e2e/run-equivalence.sh
 npm run e2e:integrity                          # tests/e2e/run-integrity.sh: pothole, then community-center (see "Data-integrity suite")
 ```
 
-### Nightly
+### Nightly and PRs
 
 `.github/workflows/nightly.yml` runs the integrity suite (pothole and
 community-center, each followed by its full-stack functional tests), then
 `--compare` on pothole, neighborhood-hub, community-center and client-intake,
-every night on Linux runners, one runner and the standard lane per job. A
-failure lands in one tracking issue labeled `nightly-failure`. The compares
-use the baselines here as recorded on macOS, so a platform-only difference
-shows up there first. See `docs/development/TESTING.md` (Nightly full-stack
-run) for the jobs, dispatching and running a job locally.
+on every pull request (except docs-only ones) and every night, on Linux
+runners, one runner and the standard lane per job. A failing night lands in
+one tracking issue labeled `nightly-failure`. The compares use the baselines
+here as recorded on macOS, so a platform-only difference shows up there
+first. See `docs/development/TESTING.md` (Full-stack run) for the jobs,
+dispatching and running a job locally.
 
 ## Flows
 
@@ -586,7 +592,7 @@ either fails:
 | Spec | Example | Covers |
 |---|---|---|
 | `integrity.spec.ts` | pothole | DateTime, DateTimeLocal, Money, GeoPoint and M:M values (the rest of this section) |
-| `integrity-series.spec.ts` | community-center | the new series version's `dtstart` after "This and future occurrences" (see "Series splits" below), and what a "this and following" delete leaves (see "Series deletes") |
+| `integrity-series.spec.ts` | community-center | the new series version's `dtstart` after "This and future occurrences" (see "Series splits" below), what a "this and following" delete leaves (see "Series deletes"), and the values series templates store (see "Series templates") |
 
 A pothole run takes about 4 minutes: 2.5 for the fresh stack, 1.2 for the
 suite. The community-center run takes about as long.
@@ -709,6 +715,75 @@ Community-center flow 11 pins the same delete's traffic: the dialog's wording,
 Cancel sending nothing, and exactly one write,
 `POST /rpc/end_series_from_date` with the series id and the occurrence date.
 
+### Series templates
+
+Cases G, H and I (v0.92.1, #216, #217) pin the values a series template
+stores. G and H drive the create-series wizard on the Recurring Schedules page
+(a Reservation Request with Purpose, a facility, Expected Attendees 12 and a
+Review Date, weekly on Tuesdays 18:00-20:00 from 2027-03-16, 3 times), check
+that the conflict check and the create call send the same template, and read
+the stored template and the created records with `psql`. I creates its series
+through PostgREST and edits it on the series page's template tab. Each case
+first deletes the groups an earlier run left under its name, with the
+reservations their Approved records booked, so the cases rerun on a kept stack.
+
+| Case | Browser, series zone | What is checked |
+|---|---|---|
+| G | New York, New York | Requested By and Status left blank: step 2 is valid, neither key is in the template, records get testadmin and Pending (the column defaults); Review Date 19:00 is stored as `23:00:00.000Z` |
+| H | Kolkata, `Asia/Calcutta` | Status Approved chosen: its id is in the template, records are Approved and booked; Review Date 19:00 is stored as `13:30:00.000Z`, slots at 12:30Z |
+| I | New York, New York | A stored `23:00:00.000Z` shows as 19:00 and an unchanged save sends the same instant; a blank checked Purpose blocks Save and sends nothing; 20:00 saves as `2027-03-17T00:00:00.000Z` and the records follow |
+
+Chromium reports Asia/Kolkata as the legacy `Asia/Calcutta`, and the wizard
+sends the browser's zone as the series zone, so H also checks that the database
+accepts the legacy name: the dev image installs `tzdata-legacy` for that, which
+Debian 13 split out of `tzdata` (#220; the Alpine production image has the
+names).
+
+## Record links
+
+`record-links.spec.ts` (v0.95.0, #227) drives record linking by verified
+email in the client-intake example as `testadmin` and users it
+creates through the Keycloak admin API (a `staff` user and three people,
+`rl-<name>-<run>`, so reruns on a kept
+stack never collide). It needs the client-intake stack with
+`33_client_email_link.sql` applied and a dev server on port 4200:
+
+```bash
+cd tests/e2e && npx playwright test --project record-links
+```
+
+| Test | What is checked |
+|---|---|
+| 01 | A staff-entered record whose address differs only in case links at the walk-in's first sign-in; with `refresh_current_user` delayed 3 s, the profile check waits and opens the profile instead of the completion form |
+| 02 | Staff create a client for an existing user and it links; a second unlinked record with the same address is refused with the translated `record_link_duplicate_email` message in English and in Arabic (RTL) |
+| 03 | An admin unlinks a record and moves another from the profile page (the buttons' accessible names are their visible text, described by the section name); a later sign-in does not relink; history names the admin; staff see neither control |
+
+Screenshots go to `.artifacts/record-links/`.
+
+## Record invitations
+
+`record-invitations.spec.ts` (v0.96.0, #225) drives invitations and account
+creation from a client record in the client-intake example as a `staff`
+user it creates (people are `ri-<name>-<run>`). It needs the client-intake
+stack with `33_client_email_link.sql` and `34_client_invitations.sql`
+applied, the consolidated worker running, Inbucket on port 9100
+(`INBUCKET_ORIGIN` overrides it) and a dev server on port 4200:
+
+```bash
+cd tests/e2e && npx playwright test --project record-invitations
+```
+
+| Test | What is checked |
+|---|---|
+| 01 | Staff run Invite to Sign In on a walk-in's record, see "Invitation sent.", and the email carries a `/invite/<token>` link; the record stays unlinked |
+| 02 | Signed out, the link offers one Continue to Keycloak's sign-in page; registering there returns to the page, which accepts, and the person reads their own record and reaches their profile; opening the link again still shows the accepted state |
+| 03 | Create Account reports that the account is being created, the record links before the person signs in, the welcome email has no invitation link, and the actions disappear once linked |
+| 04 | A List page Excel import sends `X-Civic-OS-Import: 1` and the imported client gets no invitation |
+| 05 | In Arabic (RTL) the action's result is translated; the signed-out invite page's Continue is translated; a person who already has a record is refused with an alert and the record stays unlinked |
+| 06 | Staff create a client at the address of a verified account with no record; the record links on save and the account gets "Your … profile has been updated", naming the address and linking to `/profile`; accepting an invitation (02) sends no such email |
+
+Screenshots and the generated import file go to `.artifacts/record-invitations/`.
+
 ## Layout
 
 | Path | Purpose |
@@ -716,8 +791,10 @@ Cancel sending nothing, and exactly one write,
 | `run-equivalence.sh` | Runner: lock, stack, dev server, Playwright, normalize, compare, visual; `--integrity` mode |
 | `run-integrity.sh` | Data-integrity suite runner (`run-equivalence.sh <example> --integrity` for pothole, then community-center) |
 | `integrity.spec.ts` | Data-integrity suite, pothole: UI input, `psql` checks, edit-page round trip |
-| `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes |
-| `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file) |
+| `integrity-series.spec.ts` | Data-integrity suite, community-center: series splits, `dtstart` in the series' zone; "this and following" deletes; series template values |
+| `record-links.spec.ts` | Record linking by verified email, client-intake: sign-in and write-time links, the duplicate refusal, admin unlink and move (see "Record links") |
+| `record-invitations.spec.ts` | Record invitations, client-intake: invite and register, create the account, import without inviting, Arabic, the profile updated email (see "Record invitations") |
+| `playwright.config.ts` | `auth` setup project, then the `flows` project for `$E2E_EXAMPLE`, or the `integrity` project (that example's spec file); `record-links` runs alone |
 | `flows/auth.setup.ts` | Real Keycloak UI login per role → `storageState`; captures the FK map, guided-form parents and role user ids into `raw/_*.json` |
 | `flows/<example>.spec.ts` | Flows; one `test()` per flow, steps via `harness.step()` |
 | `lib/harness.ts` | Fixtures: pinned context, recorder, `step`, `setup`, `api`, `registerIds` |

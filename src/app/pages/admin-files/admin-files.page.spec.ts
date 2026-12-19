@@ -52,13 +52,21 @@ describe('AdminFilesPage', () => {
             thumbnail_error: overrides.thumbnail_error,
             property_name: overrides.property_name,
             created_at: overrides.created_at ?? '2026-03-18T10:00:00Z',
-            updated_at: overrides.updated_at ?? '2026-03-18T10:00:00Z'
+            updated_at: overrides.updated_at ?? '2026-03-18T10:00:00Z',
+            url: overrides.url,
+            thumb_small_url: overrides.thumb_small_url,
+            created_by: overrides.created_by,
+            deleted_at: overrides.deleted_at,
+            deleted_reason_key: overrides.deleted_reason_key,
+            deleted_reason: overrides.deleted_reason
         };
     }
 
     beforeEach(async () => {
         mockAuthService = {
-            hasPermission: vi.fn().mockName("AuthService.hasPermission")
+            hasPermission: vi.fn().mockName("AuthService.hasPermission"),
+            isAdmin: vi.fn().mockName("AuthService.isAdmin").mockReturnValue(false),
+            getCurrentUserId: vi.fn().mockName("AuthService.getCurrentUserId").mockReturnValue(of('user-1'))
         };
         mockAuthService.permission = (table: string, perm: string) => () => mockAuthService.hasPermission(table, perm);
         mockAuthService.hasPermission.mockReturnValue(true);
@@ -114,6 +122,13 @@ describe('AdminFilesPage', () => {
         const statsReq = httpMock.match(r => r.url.includes('rpc/get_file_storage_stats'));
         statsReq.forEach(req => req.flush([{ total_count: 42, total_size_bytes: 1048576 }]));
 
+        // Deletion reasons for the reason filter
+        const reasonsReq = httpMock.match(r => r.url.includes('categories'));
+        reasonsReq.forEach(req => req.flush([
+            { category_key: 'deleted', display_name: 'Deleted' },
+            { category_key: 'retention', display_name: 'Retention period ended' }
+        ]));
+
         // All Files mode initial query
         const filesReq = httpMock.match(r => r.url.includes('files') && !r.url.includes('rpc'));
         filesReq.forEach(req => req.flush([], {
@@ -143,6 +158,20 @@ describe('AdminFilesPage', () => {
             expect(component.canViewFiles()).toBe(false);
 
             // Still need to flush initial requests
+            const statsReq = httpMock.match(r => r.url.includes('rpc/get_file_storage_stats'));
+            statsReq.forEach(req => req.flush([{ total_count: 0, total_size_bytes: 0 }]));
+            const filesReq = httpMock.match(r => r.url.includes('files') && !r.url.includes('rpc'));
+            filesReq.forEach(req => req.flush([]));
+        });
+
+        it('should admit an admin without the files read permission', () => {
+            mockAuthService.hasPermission.mockReturnValue(false);
+            mockAuthService.isAdmin.mockReturnValue(true);
+            fixture = TestBed.createComponent(AdminFilesPage);
+            component = fixture.componentInstance;
+
+            expect(component.canViewFiles()).toBe(true);
+
             const statsReq = httpMock.match(r => r.url.includes('rpc/get_file_storage_stats'));
             statsReq.forEach(req => req.flush([{ total_count: 0, total_size_bytes: 0 }]));
             const filesReq = httpMock.match(r => r.url.includes('files') && !r.url.includes('rpc'));
@@ -182,13 +211,6 @@ describe('AdminFilesPage', () => {
         });
     });
 
-    describe('getS3Url', () => {
-        it('should construct S3 URL from key', () => {
-            const url = component.getS3Url('issues/1/original.jpg');
-            expect(url).toContain('issues/1/original.jpg');
-        });
-    });
-
     describe('getFileIcon', () => {
         it('should return image icon for images', () => {
             expect(component.getFileIcon('image/jpeg')).toBe('image');
@@ -212,14 +234,20 @@ describe('AdminFilesPage', () => {
         it('should return thumbnail URL when available', () => {
             const file = createMockFile({
                 thumbnail_status: 'completed',
-                s3_thumbnail_small_key: 'issues/1/thumb-small.jpg'
+                s3_thumbnail_small_key: 'issues/1/thumb-small.jpg',
+                thumb_small_url: 'https://s3.test/b/issues/1/thumb-small.jpg?X-Amz-Signature=x'
             });
             const url = component.getThumbnailUrl(file);
-            expect(url).toContain('thumb-small.jpg');
+            expect(url).toBe('https://s3.test/b/issues/1/thumb-small.jpg?X-Amz-Signature=x');
         });
 
         it('should return null when no thumbnail', () => {
             const file = createMockFile({ thumbnail_status: 'pending' });
+            expect(component.getThumbnailUrl(file)).toBeNull();
+        });
+
+        it('never builds a URL from the keys when the view returned none', () => {
+            const file = createMockFile({ thumbnail_status: 'completed', s3_thumbnail_small_key: 'issues/1/thumb-small.jpg' });
             expect(component.getThumbnailUrl(file)).toBeNull();
         });
     });
@@ -332,6 +360,101 @@ describe('AdminFilesPage', () => {
             expect(params).not.toContain('created_at=gte');
             expect(params).not.toContain('created_at=lte');
             expect(params).not.toContain('file_name=ilike');
+        });
+    });
+
+    describe('Deleted files (v0.97.0)', () => {
+        beforeEach(async () => {
+            await flushInitialRequests();
+        });
+
+        it('loads the deletion reasons for the reason filter', () => {
+            expect(component.reasonOptions()).toEqual([
+                { key: 'deleted', label: 'Deleted' },
+                { key: 'retention', label: 'Retention period ended' }
+            ]);
+        });
+
+        it('filters on status', () => {
+            const build = () => (component as any).buildAllFilesQueryParams() as string;
+            expect(build()).not.toContain('deleted_at');
+            component.currentStatusFilter.set('active');
+            expect(build()).toContain('deleted_at=is.null');
+            component.currentStatusFilter.set('deleted');
+            expect(build()).toContain('deleted_at=not.is.null');
+        });
+
+        it('filters on reason, which implies deleted files', () => {
+            component.currentStatusFilter.set('active');
+            component.currentReasonFilter.set('retention');
+            const params = (component as any).buildAllFilesQueryParams() as string;
+            expect(params).toContain('deleted_reason_key=eq.retention');
+            expect(params).not.toContain('deleted_at=is.null');
+        });
+
+        it('reads an unknown status param as every file', () => {
+            expect(AdminFilesPage.parseStatus('deleted')).toBe('deleted');
+            expect(AdminFilesPage.parseStatus('active')).toBe('active');
+            expect(AdminFilesPage.parseStatus('bogus')).toBe('all');
+            expect(AdminFilesPage.parseStatus(undefined)).toBe('all');
+        });
+
+        it('offers Delete on the user\'s own live files only', () => {
+            expect(component.canDelete(createMockFile({ created_by: 'user-1' }))).toBe(true);
+            expect(component.canDelete(createMockFile({ created_by: 'someone-else' }))).toBe(false);
+            expect(component.canDelete(createMockFile({ created_by: 'user-1', deleted_at: '2026-12-01T00:00:00Z' }))).toBe(false);
+        });
+
+        it('offers Delete on any live file to an admin', () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            expect(component.canDelete(createMockFile({ created_by: 'someone-else' }))).toBe(true);
+            expect(component.canDelete(createMockFile({ deleted_at: '2026-12-01T00:00:00Z' }))).toBe(false);
+        });
+
+        it('leaves deleted files out of select all and download', () => {
+            component.files.set([
+                createMockFile({ id: 'file-001' }),
+                createMockFile({ id: 'file-002', deleted_at: '2026-12-01T00:00:00Z' })
+            ]);
+            component.toggleSelectAll();
+            expect([...component.selectedFileIds()]).toEqual(['file-001']);
+            expect(component.isAllSelected()).toBe(true);
+        });
+
+        it('shows a deleted file with the chip, no link and no Delete button', async () => {
+            component.files.set([createMockFile({ id: 'file-002', created_by: 'user-1', deleted_at: '2026-12-01T00:00:00Z', deleted_reason: 'Deleted' })]);
+            fixture.detectChanges();
+            await settle();
+            const el: HTMLElement = fixture.nativeElement;
+            expect(el.querySelector('[data-testid="deleted-file-row"]')).toBeTruthy();
+            expect(el.querySelector('[data-testid="file-deleted-chip"]')).toBeTruthy();
+            expect(el.querySelector('[data-testid="delete-file-button"]')).toBeNull();
+        });
+
+        it('deletes a file through delete_file_record and reloads', async () => {
+            const file = createMockFile({ id: 'file-003', created_by: 'user-1' });
+            component.openDeleteDialog(file);
+            component.confirmDelete();
+            const req = httpMock.expectOne(r => r.url.includes('rpc/delete_file_record'));
+            expect(req.request.body).toEqual({ p_file_id: 'file-003' });
+            req.flush(null);
+            expect(component.fileToDelete()).toBeNull();
+            // The reload and the stats refresh
+            await settle();
+            httpMock.match(r => r.url.includes('rpc/get_file_storage_stats')).forEach(r => r.flush([{ total_count: 41, total_size_bytes: 1000 }]));
+            httpMock.match(r => r.url.includes('files') && !r.url.includes('rpc')).forEach(r => r.flush([], { headers: { 'Content-Range': '0-0/0' } }));
+            await settle();
+            expect(component.totalFileCount()).toBe(41);
+        });
+
+        it('keeps the dialog open and says why when the delete is refused', () => {
+            component.openDeleteDialog(createMockFile({ id: 'file-004', created_by: 'user-1' }));
+            component.confirmDelete();
+            httpMock.expectOne(r => r.url.includes('rpc/delete_file_record'))
+                .flush({ code: '42501', message: 'permission denied' }, { status: 403, statusText: 'Forbidden' });
+            expect(component.fileToDelete()?.id).toBe('file-004');
+            expect(component.deleteError()).toBe('Only the person who uploaded this file or an administrator can delete it.');
+            expect(component.deleting()).toBe(false);
         });
     });
 

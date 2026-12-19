@@ -24,11 +24,24 @@ import { EntityActionPanelComponent } from '../../components/entity-action-panel
 import { ConfigService } from '../../services/config.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { ContrastTextDirective } from '../../directives/contrast-text.directive';
+import { CosModalComponent } from '../../components/cos-modal/cos-modal.component';
+import { FkSearchModalComponent } from '../../components/fk-search-modal/fk-search-modal.component';
+import { RecordLinksService } from '../../services/record-links.service';
+import { TranslationService } from '../../services/translation.service';
+
+/** An admin change of the account a linked extension record belongs to (v0.95.0). */
+interface PendingLinkChange {
+  kind: 'unlink' | 'move';
+  ext: ProfileExtension;
+  recordId: string | number;
+  targetUserId?: string;
+  targetName?: string;
+}
 
 @Component({
   selector: 'app-profile-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, DisplayPropertyComponent, RelatedRecordsComponent, EntityActionPanelComponent, TranslatePipe, ContrastTextDirective],
+  imports: [CommonModule, FormsModule, DisplayPropertyComponent, RelatedRecordsComponent, EntityActionPanelComponent, TranslatePipe, ContrastTextDirective, CosModalComponent, FkSearchModalComponent],
   templateUrl: './profile.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -43,6 +56,8 @@ export class ProfilePage {
   private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
   localeService = inject(LocaleService);
+  private recordLinks = inject(RecordLinksService);
+  private translation = inject(TranslationService);
 
   // SMS config
   smsConfigured = inject(ConfigService).smsConfigured;
@@ -83,6 +98,14 @@ export class ProfilePage {
 
   // ─── Related records ─────────────────────────────────────────────
   relatedRecords = signal<InverseRelationshipData[]>([]);
+
+  // ─── Admin link changes (v0.95.0) ──────────────────────────────
+  /** The record whose new account the admin is picking, while the picker is open. */
+  movePicking = signal<{ ext: ProfileExtension; recordId: string | number } | null>(null);
+  /** The change awaiting the admin's confirmation. */
+  pendingLinkChange = signal<PendingLinkChange | null>(null);
+  linkChangeBusy = signal(false);
+  linkChangeError = signal<string | undefined>(undefined);
 
   // ─── Enriched user data (for entity action conditions) ──────────
   enrichedUserData = computed(() => {
@@ -540,6 +563,64 @@ export class ProfilePage {
       const userId = this.targetUserId();
       if (userId) this.loadOtherProfile(userId);
     }
+  }
+
+  // ─── Admin link changes (v0.95.0) ────────────────────────────────
+
+  /** Whether the admin may unlink or move this extension's record on another user's profile. */
+  canChangeLink(ext: ProfileExtension): boolean {
+    return !this.isOwnProfile() && this.auth.isAdmin() && !!ext.link_email_column;
+  }
+
+  startUnlink(ext: ProfileExtension, recordId: string | number): void {
+    this.linkChangeError.set(undefined);
+    this.pendingLinkChange.set({ kind: 'unlink', ext, recordId });
+  }
+
+  startMove(ext: ProfileExtension, recordId: string | number): void {
+    this.linkChangeError.set(undefined);
+    this.movePicking.set({ ext, recordId });
+  }
+
+  onMoveTargetPicked(selection: { id: number | string; displayName: string } | null): void {
+    const picking = this.movePicking();
+    this.movePicking.set(null);
+    if (!picking || !selection || selection.id === this.targetUserId()) return;
+    this.pendingLinkChange.set({
+      kind: 'move',
+      ext: picking.ext,
+      recordId: picking.recordId,
+      targetUserId: String(selection.id),
+      targetName: selection.displayName
+    });
+  }
+
+  cancelLinkChange(): void {
+    if (this.linkChangeBusy()) return;
+    this.pendingLinkChange.set(null);
+    this.linkChangeError.set(undefined);
+  }
+
+  confirmLinkChange(): void {
+    const change = this.pendingLinkChange();
+    if (!change || this.linkChangeBusy()) return;
+    this.linkChangeBusy.set(true);
+    this.linkChangeError.set(undefined);
+    const request$ = change.kind === 'unlink'
+      ? this.recordLinks.unlinkRecord(change.ext.table_name, change.recordId)
+      : this.recordLinks.moveRecord(change.ext.table_name, change.recordId, change.targetUserId!);
+    request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(result => {
+      this.linkChangeBusy.set(false);
+      if (result.success) {
+        this.pendingLinkChange.set(null);
+        this.profileService.invalidateCache();
+        this.reloadProfile();
+      } else {
+        this.linkChangeError.set(
+          result.messageKey ? this.translation.get(result.messageKey) : result.message
+        );
+      }
+    });
   }
 
   // ─── Helpers ─────────────────────────────────────────────────────

@@ -70,20 +70,20 @@
       {"column": "setup_needs", "select": "setup_needs", "type": "TextLong", "typeId": 2},
       {
         "column": "health_permit_file",
-        "select": "health_permit_file:files!health_permit_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at)",
+        "select": "health_permit_file:files!health_permit_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)",
         "type": "File",
         "typeId": 18
       },
       {
         "column": "coi_file",
-        "select": "coi_file:files!coi_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at)",
+        "select": "coi_file:files!coi_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)",
         "type": "File",
         "typeId": 18
       },
       {"column": "preferred_payment_method_id", "select": "preferred_payment_method_id:statuses!preferred_payment_method_id(id,display_name,color,status_key)", "type": "Status", "typeId": 22},
       {
         "column": "payment_transaction_id",
-        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
         "type": "Payment",
         "typeId": 21
       },
@@ -207,7 +207,7 @@
       {"column": "updated_at", "select": "updated_at", "type": "DateTimeLocal", "typeId": 6},
       {
         "column": "payment_transaction_id",
-        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
         "type": "Payment",
         "typeId": 21
       },
@@ -267,7 +267,7 @@
       {"column": "tshirt_size_id", "select": "tshirt_size_id:categories!tshirt_size_id(id,display_name,color)", "type": "Category", "typeId": 23},
       {
         "column": "logo_file",
-        "select": "logo_file:files!logo_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at)",
+        "select": "logo_file:files!logo_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)",
         "type": "FileImage",
         "typeId": 19
       },
@@ -276,7 +276,7 @@
       {"column": "agreed_at", "select": "agreed_at", "type": "DateTimeLocal", "typeId": 6},
       {
         "column": "payment_transaction_id",
-        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
         "type": "Payment",
         "typeId": 21
       },
@@ -312,14 +312,14 @@
       {"column": "placement_request", "select": "placement_request", "type": "TextLong", "typeId": 2},
       {
         "column": "coi_file",
-        "select": "coi_file:files!coi_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at)",
+        "select": "coi_file:files!coi_file(id,file_name,file_type,file_size,s3_key_prefix,s3_original_key,s3_thumbnail_small_key,s3_thumbnail_medium_key,s3_thumbnail_large_key,thumbnail_status,thumbnail_error,created_at,is_public,url,thumb_small_url,thumb_medium_url,thumb_large_url,deleted_at,deleted_reason_key,deleted_reason,deleted_reason_description)",
         "type": "File",
         "typeId": 18
       },
       {"column": "preferred_payment_method_id", "select": "preferred_payment_method_id:statuses!preferred_payment_method_id(id,display_name,color,status_key)", "type": "Status", "typeId": 22},
       {
         "column": "payment_transaction_id",
-        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,display_name,error_message,created_at)",
+        "select": "payment_transaction_id:payment_transactions!payment_transaction_id(id,amount,currency,status,effective_status,total_refunded,refund_count,pending_refund_count,last_refund_failed,last_refund_error,display_name,error_message,created_at)",
         "type": "Payment",
         "typeId": 21
       },

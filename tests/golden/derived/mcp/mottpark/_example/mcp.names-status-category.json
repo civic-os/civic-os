@@ -1,30 +1,35 @@
 {
   "categories": {
+    "file_deleted_reason": {
+      "1 Deleted": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
+      "2 No longer used": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
+      "3 Retention period ended": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"}
+    },
     "sponsorship_tier": {
-      "1 Individual — $100": {"byDisplayName": "1", "byPaddedDisplayName": "1", "byUpperDisplayName": "1"},
-      "2 Corporate — $250": {"byDisplayName": "2", "byPaddedDisplayName": "2", "byUpperDisplayName": "2"},
-      "3 Corporate — $500": {"byDisplayName": "3", "byPaddedDisplayName": "3", "byUpperDisplayName": "3"},
-      "4 Corporate — $1,000": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
-      "5 Presenting Sponsor — $2,500": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"},
-      "6 Custom Amount": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"},
-      "7 In-Kind Gift": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"}
+      "10 In-Kind Gift": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
+      "4 Individual — $100": {"byDisplayName": "4", "byPaddedDisplayName": "4", "byUpperDisplayName": "4"},
+      "5 Corporate — $250": {"byDisplayName": "5", "byPaddedDisplayName": "5", "byUpperDisplayName": "5"},
+      "6 Corporate — $500": {"byDisplayName": "6", "byPaddedDisplayName": "6", "byUpperDisplayName": "6"},
+      "7 Corporate — $1,000": {"byDisplayName": "7", "byPaddedDisplayName": "7", "byUpperDisplayName": "7"},
+      "8 Presenting Sponsor — $2,500": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"},
+      "9 Custom Amount": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
     },
     "tshirt_size": {
-      "10 S": {"byDisplayName": "10", "byPaddedDisplayName": "10", "byUpperDisplayName": "10"},
-      "11 M": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"},
-      "12 L": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"},
-      "13 XL": {"byDisplayName": "13", "byPaddedDisplayName": "13", "byUpperDisplayName": "13"},
-      "14 2XL": {"byDisplayName": "14", "byPaddedDisplayName": "14", "byUpperDisplayName": "14"},
-      "15 3XL": {"byDisplayName": "15", "byPaddedDisplayName": "15", "byUpperDisplayName": "15"}
+      "13 S": {"byDisplayName": "13", "byPaddedDisplayName": "13", "byUpperDisplayName": "13"},
+      "14 M": {"byDisplayName": "14", "byPaddedDisplayName": "14", "byUpperDisplayName": "14"},
+      "15 L": {"byDisplayName": "15", "byPaddedDisplayName": "15", "byUpperDisplayName": "15"},
+      "16 XL": {"byDisplayName": "16", "byPaddedDisplayName": "16", "byUpperDisplayName": "16"},
+      "17 2XL": {"byDisplayName": "17", "byPaddedDisplayName": "17", "byUpperDisplayName": "17"},
+      "18 3XL": {"byDisplayName": "18", "byPaddedDisplayName": "18", "byUpperDisplayName": "18"}
     },
     "vendor_type": {
-      "8 Retail Vendor": {"byDisplayName": "8", "byPaddedDisplayName": "8", "byUpperDisplayName": "8"},
-      "9 Nonprofit / Resource Group": {"byDisplayName": "9", "byPaddedDisplayName": "9", "byUpperDisplayName": "9"}
+      "11 Retail Vendor": {"byDisplayName": "11", "byPaddedDisplayName": "11", "byUpperDisplayName": "11"},
+      "12 Nonprofit / Resource Group": {"byDisplayName": "12", "byPaddedDisplayName": "12", "byUpperDisplayName": "12"}
     },
     "worth_it": {
-      "16 Yes": {"byDisplayName": "16", "byPaddedDisplayName": "16", "byUpperDisplayName": "16"},
-      "17 No": {"byDisplayName": "17", "byPaddedDisplayName": "17", "byUpperDisplayName": "17"},
-      "18 Other": {"byDisplayName": "18", "byPaddedDisplayName": "18", "byUpperDisplayName": "18"}
+      "19 Yes": {"byDisplayName": "19", "byPaddedDisplayName": "19", "byUpperDisplayName": "19"},
+      "20 No": {"byDisplayName": "20", "byPaddedDisplayName": "20", "byUpperDisplayName": "20"},
+      "21 Other": {"byDisplayName": "21", "byPaddedDisplayName": "21", "byUpperDisplayName": "21"}
     }
   },
   "statuses": {

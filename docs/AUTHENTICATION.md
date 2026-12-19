@@ -250,6 +250,29 @@ After configuring the mapper:
 
 > **Note** (v0.74.0+): Phone numbers are bootstrapped from Keycloak on **first login only**. After that, users manage their phone number via the Civic OS `/profile` page, and admins via User Management.
 
+#### 5d. Verified Email (v0.95.0+)
+
+Unlike name and phone, the email address follows the token on every sign-in when the token says it is verified. `refresh_current_user()` reads the `email_verified` claim, which Keycloak's built-in `email` client scope adds to the access token:
+
+| `email_verified` | Token address vs stored | Effect |
+|---|---|---|
+| true | different | the stored address becomes the token address, and `email_verified_at` is stamped |
+| true | same | `email_verified_at` is stamped |
+| false or missing | different | `email_verified_at` is cleared; the stored address is kept |
+| false or missing | same | nothing |
+
+`civic_os_users_private.email_verified_at` is what [record linking by verified email](INTEGRATOR_GUIDE.md#linking-records-by-verified-email-v0950) trusts, so it is only as good as the realm:
+
+- **Email/password registration** marks an address verified only after the user confirms it. Turn on Realm settings → Login → **Verify email** (it needs SMTP under Realm settings → Email). With it off, self-registered addresses are never verified and nothing links.
+- **Social login** providers vouch for their own addresses. Turn on **Trust Email** on each identity provider (Identity providers → provider → Advanced settings) so Keycloak passes that verification into the token. Trust only providers that really check the address: a token that says `email_verified` is enough to link a record to its signer. Microsoft Entra ID lets each tenant's admins set a user's `email` to any address, so trust it only on a tenant-specific provider (as [the Microsoft setup](#social-login-microsoft--azure-ad) requires), never on a multi-tenant one.
+- **Accounts created through User Management** are verified in Keycloak, but carry no stamp in Civic OS until their owner signs in.
+
+Check a user's status with:
+
+```sql
+SELECT id, email, email_verified_at FROM metadata.civic_os_users_private WHERE email = 'person@example.com';
+```
+
 ### Step 6: Create Test Users
 
 1. **Navigate to Users**
@@ -886,7 +909,7 @@ Civic OS disables `checkLoginIframe` and relies on three redundant session-monit
 
 1. **`visibilitychange` listener** (`AuthService`) — validates the token when the user switches back to the tab
 2. **`withAutoRefreshToken`** (`app.config.ts`) — proactively refreshes the token before expiry
-3. **`authErrorInterceptor`** — safety net that redirects to login on any 401 response
+3. **`authErrorInterceptor`** — safety net that redirects to login on a 401 from PostgREST while the app thinks the user is signed in. Since v0.90.2 it skips a `42501` on a request that carried a bearer token: that is a permission refusal for a live session, which PostgREST also sends as 401 because tokens carry no `role` claim. An expired token (a `PGRST30x` code) or a request sent without one (refresh failed) still redirects.
 
 Configuration in `app.config.ts`:
 

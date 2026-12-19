@@ -633,7 +633,7 @@
       "minio": []
     },
     {
-      "name": "resources: the Active Boolean starts unchecked",
+      "name": "resources: the Active Boolean starts at its true column default",
       "postgrest": [
         {
           "method": "GET",
@@ -900,7 +900,7 @@
       "minio": []
     },
     {
-      "name": "prefill overwrites the Boolean false default",
+      "name": "prefill overwrites the Boolean true default",
       "postgrest": [
         {
           "method": "GET",
@@ -1167,7 +1167,7 @@
       "minio": []
     },
     {
-      "name": "save, then Create another restores the false default",
+      "name": "save, then Create another restores the true default",
       "postgrest": [
         {
           "method": "POST",
@@ -1181,7 +1181,7 @@
             "authorization": "Bearer <present>"
           },
           "body": {
-            "active": "true",
+            "active": false,
             "capacity": null,
             "color": "#1E88E5",
             "description": null,
@@ -1192,7 +1192,7 @@
           "n": 1,
           "raw": [
             {
-              "body": "{\"display_name\":\"Harness Prefilled Room\",\"description\":null,\"color\":\"#1E88E5\",\"capacity\":null,\"hourly_rate\":null,\"active\":\"true\"}",
+              "body": "{\"display_name\":\"Harness Prefilled Room\",\"description\":null,\"color\":\"#1E88E5\",\"capacity\":null,\"hourly_rate\":null,\"active\":false}",
               "url": "/resources"
             }
           ]

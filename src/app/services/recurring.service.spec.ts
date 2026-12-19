@@ -137,9 +137,13 @@ describe('RecurringService', () => {
                 interval: 1,
                 until: '2025-12-31'
             };
-            const result = service.buildRRuleString(config);
-            expect(result).toContain('FREQ=DAILY');
-            expect(result).toContain('UNTIL=20251231');
+            // The end of that day in the series' own time, no Z, so Dec 31 is included
+            expect(service.buildRRuleString(config)).toBe('FREQ=DAILY;UNTIL=20251231T235959');
+        });
+
+        it('should reject an end date that is not YYYY-MM-DD', () => {
+            expect(() => service.buildRRuleString({ frequency: 'DAILY', interval: 1, until: '12/31/2025' }))
+                .toThrowError(/YYYY-MM-DD/);
         });
 
         it('should not include INTERVAL=1', () => {
@@ -201,6 +205,15 @@ describe('RecurringService', () => {
         it('should parse with UNTIL', () => {
             const result = service.parseRRuleString('FREQ=DAILY;UNTIL=20251231T000000Z');
             expect(result.until).toBe('2025-12-31');
+        });
+
+        it('should parse a local UNTIL (no Z)', () => {
+            expect(service.parseRRuleString('FREQ=DAILY;UNTIL=20251231T235959').until).toBe('2025-12-31');
+        });
+
+        it('should round-trip an end date through the local UNTIL', () => {
+            const rrule = service.buildRRuleString({ frequency: 'WEEKLY', interval: 1, byDay: ['TU'], until: '2027-04-20' });
+            expect(service.parseRRuleString(rrule).until).toBe('2027-04-20');
         });
 
         it('should handle roundtrip (build then parse)', () => {
@@ -270,6 +283,16 @@ describe('RecurringService', () => {
         it('should include until date in description', () => {
             const result = service.describeRRule('FREQ=WEEKLY;BYDAY=MO;UNTIL=20251231T000000Z');
             expect(result).toContain('Weekly on Monday, until');
+        });
+
+        // A local-constructor Date is Dec 31 in every browser zone; reading "2025-12-31"
+        // as an instant made it Dec 30 west of UTC.
+        it.each([
+            'FREQ=WEEKLY;BYDAY=MO;UNTIL=20251231T235959',
+            'FREQ=WEEKLY;BYDAY=MO;UNTIL=20251231T000000Z',
+        ])('should name the UNTIL calendar date in any browser zone (%s)', (rrule) => {
+            expect(service.describeRRule(rrule))
+                .toBe(`Weekly on Monday, until ${new Date(2025, 11, 31).toLocaleDateString()}`);
         });
     });
 
@@ -369,27 +392,30 @@ describe('RecurringService', () => {
 
         });
 
-        it('should POST to rpc/preview_recurring_conflicts', async () => {
-            const params = {
-                entityTable: 'reservations',
-                scopeColumn: 'resource_id',
-                scopeValue: '5',
-                timeSlotColumn: 'time_slot',
-                occurrences: [['2026-01-01T10:00:00Z', '2026-01-01T11:00:00Z']] as [
-                    string,
-                    string
-                ][]
-            };
+        it('should POST the template and half-open ranges to the named conflict check', async () => {
+            const result$ = firstValueFrom(service.checkSeriesConflicts(
+                'check_room_conflicts',
+                { resource_id: 5, purpose: 'Yoga' },
+                [{ start: '2026-01-01T10:00:00.000Z', end: '2026-01-01T11:00:00.000Z' }]
+            ));
 
-            const result$ = firstValueFrom(service.previewConflicts(params));
-
-            const req = httpMock.expectOne('http://test/rpc/preview_recurring_conflicts');
+            const req = httpMock.expectOne('http://test/rpc/check_room_conflicts');
             expect(req.request.method).toBe('POST');
-            expect(req.request.body.p_entity_table).toBe('reservations');
-            expect(req.request.body.p_scope_column).toBe('resource_id');
-            req.flush([]);
-            await result$;
+            expect(req.request.body).toEqual({
+                p_template: { resource_id: 5, purpose: 'Yoga' },
+                p_occurrences: ['[2026-01-01T10:00:00.000Z,2026-01-01T11:00:00.000Z)']
+            });
+            const rows = [{ occurrence_index: 1, display_name: 'Request #3', entity_type: 'reservation_requests', entity_id: '3' }];
+            req.flush(rows);
+            expect(await result$).toEqual(rows);
+        });
 
+        it('should pass a failed conflict check on to the caller', async () => {
+            const result$ = firstValueFrom(service.checkSeriesConflicts('check_room_conflicts', {}, []));
+
+            httpMock.expectOne('http://test/rpc/check_room_conflicts')
+                .flush({ message: 'boom' }, { status: 500, statusText: 'Server Error' });
+            await expect(result$).rejects.toMatchObject({ status: 500 });
         });
 
         it('should POST to rpc/update_series_schedule', async () => {
@@ -486,6 +512,30 @@ describe('RecurringService', () => {
             expect(urls[1]).toContain('&occurrence_date=lt.2026-12-07&');
             // No series timezone: UTC, the worker's rule
             expect(urls[2]).toContain('&occurrence_date=gte.2026-12-08&');
+        });
+    });
+    describe('template key removal (#219)', () => {
+        it('sends p_remove_keys to update_series_template only when there are keys to remove', () => {
+            service.updateSeriesTemplate(53, { purpose: 'Yoga' }).subscribe();
+            service.updateSeriesTemplate(53, { purpose: 'Yoga' }, true, ['notes']).subscribe();
+            const [plain, removing] = httpMock.match(r => r.url === 'http://test/rpc/update_series_template');
+            expect(plain.request.body).toEqual({ p_series_id: 53, p_new_template: { purpose: 'Yoga' }, p_skip_exceptions: true });
+            expect(removing.request.body).toEqual({
+                p_series_id: 53, p_new_template: { purpose: 'Yoga' }, p_skip_exceptions: true, p_remove_keys: ['notes']
+            });
+            plain.flush({ success: true });
+            removing.flush({ success: true });
+        });
+
+        it('sends p_remove_keys to split_series_from_date only when there are keys to remove', () => {
+            const base = { seriesId: 53, splitDate: '2027-04-07', newDtstart: '2027-04-07T18:00:00', newTemplate: { purpose: 'Yoga' } };
+            service.splitSeries({ ...base, removeKeys: [] }).subscribe();
+            service.splitSeries({ ...base, removeKeys: ['notes'] }).subscribe();
+            const [plain, removing] = httpMock.match(r => r.url === 'http://test/rpc/split_series_from_date');
+            expect(plain.request.body).not.toHaveProperty('p_remove_keys');
+            expect(removing.request.body.p_remove_keys).toEqual(['notes']);
+            plain.flush({ success: true });
+            removing.flush({ success: true });
         });
     });
 });

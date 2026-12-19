@@ -21,6 +21,8 @@ PostgreSQL `GRANT` statements control which database roles can access tables at 
 
 GRANTs are binary: either the role can access the table or it can't. They don't distinguish between individual users or their application-level roles.
 
+**Database-level privileges.** PostgreSQL grants `CONNECT` and `TEMPORARY` on every new database to `PUBLIC`. Since v0.91.0, core revokes `TEMPORARY` from `PUBLIC` on the Civic OS database (CVE-2026-6460 hardening): no API role creates temporary objects, the owner keeps the privilege for migrations, and a login role meant to be read-only must not be able to create objects of any kind. Don't grant `TEMPORARY` back to `PUBLIC` or to an API or read-only role. See `docs/notes/CVE_2026_6460_RESPONSE.md`.
+
 ### Layer 2: RBAC (Blanket Access for Roles)
 
 RBAC permissions are stored in `metadata.permissions` and `metadata.permission_roles`. The `has_permission(table, operation)` function checks whether the current user's JWT roles have been granted a specific permission.
@@ -33,6 +35,8 @@ RBAC permissions are stored in `metadata.permissions` and `metadata.permission_r
 | `create` | **Blanket INSERT.** Can create new records. Frontend shows "Create" button. | `user`, `editor`, `manager`, `admin` |
 | `update` | **Blanket UPDATE.** Can edit ANY row. Also bypasses lock triggers. | `editor`, `manager`, `admin` |
 | `delete` | **Blanket DELETE.** Can delete ANY row. | `admin` |
+
+**Turned-off entities** (v0.100.0): `has_permission()` returns false for an entity whose `metadata.entities.is_enabled` is false (and for its `:notes` and guided-form step tables) unless the caller is admin. It still checks the grant first, so this is not an admin bypass. Only Layer 2 sees the flag: an ownership policy (Layer 3) that does not call `has_permission()` keeps admitting a record's owner. See `docs/notes/ENTITY_ENABLED_DESIGN.md`.
 
 **Users without RBAC permissions are not locked out.** Ownership RLS policies (Layer 3) give users control over records they created — they can see, edit, and delete their own records without any RBAC grants beyond what's needed for the frontend to render.
 

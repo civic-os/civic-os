@@ -1,9 +1,11 @@
 # Go Microservices Implementation Guide
 
-**Status:** ✅ **CURRENT** - Updated in v0.31.0 for User Provisioning and Role Sync Workers
+**Status:** Partly historical. The consolidated-worker architecture, River setup and the notification, thumbnail, provisioning and role-sync sections describe current behavior (last broadly updated in v0.31.0). Everything about the S3 Signer (below) describes versions before v0.88.0.
 **Purpose:** Complete guide for Civic OS microservices using Go + River (PostgreSQL table queue)
 
 > **⚠️ ARCHITECTURAL CHANGE (v0.11.0)**: The three separate Go microservices (S3 Signer, Thumbnail Worker, Notification Worker) have been consolidated into a single `consolidated-worker` service. This reduces database connections from 12 to 4, simplifies deployment from 3 containers to 1, and maintains all functionality with improved resource efficiency. The architecture documented below reflects this consolidated approach, though historical references to separate services remain for context. The `payment-worker` service (v0.13.0+) remains separate by design — it is optional, uses HTTP webhooks (different transport from River), and constitutes a distinct bounded context.
+
+> **v0.88.0**: the S3 Signer worker (`s3_presign` job, `s3_signer` queue) is gone. PostgreSQL signs upload and file URLs itself (`request_file_upload()`, the `public.files` URL columns) with the S3 settings the consolidated worker publishes at startup (`s3_config_publisher.go`). The worker also gained the operator command `consolidated-worker privatize-acls`. Every section below about the S3 Signer describes earlier versions: its diagrams, the `S3PresignWorker` code, the `s3_presign`/`s3_signer` queue SQL, `services/s3-signer` and `services/thumbnail-worker` Dockerfiles and compose snippets (the separate services were folded into `services/consolidated-worker-go` in v0.11.0), the S3 Signer environment variables and the S3 Signer scaling and operations commands. Do not deploy from them. See `docs/development/FILE_STORAGE.md` (Signed URLs and Private Files).
 
 ---
 
@@ -1334,6 +1336,18 @@ S3_ENDPOINT=http://s3:9000
 ```
 
 **Important**: `S3_ENDPOINT` is **only for the local RustFS store** in Docker environments. For production AWS S3, **do not set this variable** - the service will use standard AWS endpoints.
+
+#### Recurring Series (Consolidated Worker, v0.89.0)
+
+```bash
+RECURRING_SERIES_HORIZON_DAYS=180  # open-ended series are kept filled this far ahead
+RECURRING_SERIES_MAX_DAYS=730      # bounded series (COUNT or UNTIL) expand to their end, at most this far
+RECURRING_SWEEP_INTERVAL=6h        # Go duration; 0 disables the sweep
+```
+
+The recurring sweep (`recurring_sweep.go`) queues `expand_recurring_series` jobs on the `recurring` queue for active series missing future dates. `consolidated-worker recurring-sweep [--dry-run]` runs one tick and prints what it queued or would queue. See `docs/notes/RECURRING_TIMESLOT_DESIGN.md` (Expansion Horizon).
+
+The file reconcile tick (`file_reconcile.go`, `FILE_RECONCILE_INTERVAL`) claims staged files, deletes orphans and, since v0.97.0, deletes linked photo galleries no column holds, marks claimed files no record holds as deleted (`unreferenced`) and deletes the objects of deleted files (`FILE_ORPHAN_TTL` is the grace for automatic deletes). `consolidated-worker file-reconcile` runs one tick, prints `claimed`, `galleries_deleted`, `marked_unreferenced`, `purged`, `purge_failed` and `errors`, and exits 1 when a step failed. See `docs/development/FILE_STORAGE.md` (Deleting Files).
 
 ---
 

@@ -4,7 +4,7 @@
     "color": "#f59e0b",
     "description": null,
     "display_name": "Yes",
-    "id": 27,
+    "id": 30,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#22c55e",
     "description": null,
     "display_name": "No",
-    "id": 28,
+    "id": 31,
     "sort_order": 2
   },
   {
@@ -20,7 +20,7 @@
     "color": "#6b7280",
     "description": null,
     "display_name": "Unknown",
-    "id": 29,
+    "id": 32,
     "sort_order": 3
   }
 ]

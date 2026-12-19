@@ -20,6 +20,8 @@
       "table_name": "public_calendar_events"
     },
     {"column_name": "policy_agreed", "constraint_name": "policy_must_be_agreed", "error_message": "You must agree to the Facility and Parkland Use Policy to submit a reservation request.", "table_name": "reservation_requests"},
+    {"column_name": null, "constraint_name": "record_link_account_has_record", "error_message": "An account with this email address already has a record here.", "table_name": "*"},
+    {"column_name": null, "constraint_name": "record_link_duplicate_email", "error_message": "Another record that is not linked to an account already uses this email address.", "table_name": "*"},
     {"column_name": "agreed_to_terms", "constraint_name": "sponsorship_application_agreed_check", "error_message": "Please agree to the sponsorship terms", "table_name": "sponsorship_application"},
     {"column_name": "festival_id", "constraint_name": "sponsorship_application_festival_id_fkey", "error_message": "This festival has applications or feedback, so it cannot be deleted.", "table_name": "sponsorship_application"},
     {"column_name": null, "constraint_name": "tree_parent_cycle", "error_message": "A record cannot be placed under itself or one of its own descendants. Choose a different parent.", "table_name": "*"},
@@ -313,6 +315,26 @@
       "payload": {"code": "23514", "details": "Failing row violates constraint \"policy_must_be_agreed\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
     },
     {
+      "parseToHuman": "Invalid record link account has record. Check the value and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23514", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_account_has_record\""}
+    },
+    {
+      "parseToHuman": "Invalid record link account has record. Check the value and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23514", "details": "Failing row violates constraint \"record_link_account_has_record\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
+      "parseToHuman": "Invalid record link duplicate email. Check the value and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23514", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_duplicate_email\""}
+    },
+    {
+      "parseToHuman": "Invalid record link duplicate email. Check the value and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23514", "details": "Failing row violates constraint \"record_link_duplicate_email\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
       "parseToHuman": "Invalid sponsorship application agreed. Check the value and try again. (sponsorship_application_agreed_check)",
       "parseToHumanWithLookup": "Please agree to the sponsorship terms",
       "payload": {"code": "23514", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"sponsorship_application_agreed_check\""}
@@ -536,6 +558,26 @@
       "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (policy_must_be_agreed)",
       "parseToHumanWithLookup": "You must agree to the Facility and Parkland Use Policy to submit a reservation request.",
       "payload": {"code": "23P01", "details": "Failing row violates constraint \"policy_must_be_agreed\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23P01", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_account_has_record\""}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_account_has_record)",
+      "parseToHumanWithLookup": "An account with this email address already has a record here.",
+      "payload": {"code": "23P01", "details": "Failing row violates constraint \"record_link_account_has_record\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23P01", "httpCode": 400, "humanMessage": "", "message": "violates constraint \"record_link_duplicate_email\""}
+    },
+    {
+      "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (record_link_duplicate_email)",
+      "parseToHumanWithLookup": "Another record that is not linked to an account already uses this email address.",
+      "payload": {"code": "23P01", "details": "Failing row violates constraint \"record_link_duplicate_email\".", "httpCode": 400, "humanMessage": "", "message": "generic message"}
     },
     {
       "parseToHuman": "This conflicts with an existing record. Please check your input and try again. (sponsorship_application_agreed_check)",

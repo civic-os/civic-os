@@ -286,13 +286,15 @@ export class DataClient {
   }
 
   /**
-   * `POST <entity>` with an array body, `Content-Type: application/json` and
-   * `Prefer: return=representation`. All-or-nothing on the server. Upload
-   * progress is forwarded to the transport (raw loaded/total).
+   * `POST <entity>` with an array body, `Content-Type: application/json`,
+   * `Prefer: return=representation` and `X-Civic-OS-Import: 1`, which marks the
+   * rows as a bulk import for `metadata.is_bulk_import()` (instance triggers use
+   * it to skip side effects such as invitations). All-or-nothing on the server.
+   * Upload progress is forwarded to the transport (raw loaded/total).
    */
   bulkInsert(entity: string, data: unknown[], options: BulkInsertOptions = {}): Promise<any> {
     return this.request('POST', entity, {
-      headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      headers: { 'Content-Type': 'application/json', Prefer: 'return=representation', 'X-Civic-OS-Import': '1' },
       body: data,
       ...options,
     }).then(r => r.body);

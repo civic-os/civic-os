@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 
@@ -114,7 +115,7 @@ func (s *StripeProvider) CreateIntent(ctx context.Context, params CreateIntentPa
 	intent, err := paymentintent.New(intentParams)
 	if err != nil {
 		log.Printf("[Stripe] Error creating PaymentIntent: %v", err)
-		return nil, fmt.Errorf("stripe API error: %w", err)
+		return nil, &stripeAPIError{err: err}
 	}
 
 	log.Printf("[Stripe] ✓ PaymentIntent created: id=%s, status=%s, client_secret=%s...",
@@ -136,6 +137,28 @@ func addMetadata(add func(key, value string), metadata map[string]string) {
 		add(k, v)
 	}
 }
+
+// stripeAPIError is what the provider returns for a failed Stripe call. Its
+// text is stored as the payment's or refund's error_message, which staff read
+// on the payment badge and in the failed refund email, and which a payment
+// event handler may pass on to the payer: so it is Stripe's own sentence and
+// code, never the raw response (with its request id and dashboard log URL),
+// which stays in the worker log. The *stripe.Error stays reachable through
+// errors.As.
+type stripeAPIError struct{ err error }
+
+func (e *stripeAPIError) Error() string {
+	var se *stripe.Error
+	if errors.As(e.err, &se) && se.Msg != "" {
+		if se.Code != "" {
+			return fmt.Sprintf("%s (Stripe code: %s)", se.Msg, se.Code)
+		}
+		return se.Msg
+	}
+	return "stripe API error: " + e.err.Error()
+}
+
+func (e *stripeAPIError) Unwrap() error { return e.err }
 
 // maskAPIKey masks API key for logging (show first 7 chars + ...)
 func maskAPIKey(apiKey string) string {
@@ -189,7 +212,7 @@ func (s *StripeProvider) CreateRefund(ctx context.Context, params RefundParams) 
 	stripeRefund, err := refund.New(refundParams)
 	if err != nil {
 		log.Printf("[Stripe] Error creating Refund: %v", err)
-		return nil, fmt.Errorf("stripe API error: %w", err)
+		return nil, &stripeAPIError{err: err}
 	}
 
 	log.Printf("[Stripe] ✓ Refund created: id=%s, status=%s",

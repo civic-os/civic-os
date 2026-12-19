@@ -25,7 +25,7 @@ import { ValidatorFn } from '@angular/forms';
 import { getPostgrestUrl } from '../config/runtime';
 import { ConstraintMessage } from '../interfaces/api';
 import { LocaleService } from './locale.service';
-import type { M2mPropertyMetadata, StatusOption, CategoryOption, SchemaResource, DomainVersionInfo, EntityHandle, FilterCriteria, MenuEntry, MenuNodeRow, SchemaDimension } from '@civic-os/core';
+import type { M2mPropertyMetadata, StatusOption, CategoryOption, SchemaResource, DomainVersionInfo, EntityHandle, FilterCriteria, MenuEntry, MenuNodeRow, ReportView, SchemaDimension } from '@civic-os/core';
 import { buildMenu, hasKeyFilters, resolveKeyFilters, SchemaClient } from '@civic-os/core';
 import { angularHttpTransport } from '../sdk/angular-http-transport';
 import { fromCore } from '../sdk/from-core';
@@ -217,6 +217,7 @@ export class SchemaService {
     this.client.invalidateStatuses();
     this.client.invalidateCategories();
     this.client.invalidateMenuNodes();
+    this.client.invalidateReports();
     // Clear processed cache (properties must be cleared so next fetch uses new locale)
     this.properties = undefined;
     this.constraintMessages = undefined;
@@ -244,6 +245,22 @@ export class SchemaService {
     this.client.invalidateMenuNodes();
     this.menuLoadFailed = false;
     this.loadMenuNodes();
+  }
+
+  /**
+   * Forget the report registry (the `reports` cache version changed, v0.99.0). Nothing is refetched here:
+   * stat cards read {@link getReports} when they next load.
+   */
+  public refreshReportsCache(): void {
+    this.client.invalidateReports();
+  }
+
+  /**
+   * The report registry (`schema_report_views`, v0.99.0) with translated labels, cached until the `reports`
+   * or `translations` version moves. Empty on an instance older than v0.99.0.
+   */
+  public getReports(): Observable<ReportView[]> {
+    return this.cached$(() => this.client.peekReports(), () => this.client.getReports());
   }
 
   /** Loads the menu nodes into the client (which feeds `menuNodes`); a failure sets the error state. */

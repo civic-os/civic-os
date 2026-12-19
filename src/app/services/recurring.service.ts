@@ -18,11 +18,12 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
+import { untilFromEndDate } from '@civic-os/core';
 import {
   SeriesGroup,
   SeriesInstance,
   SeriesMembership,
-  ConflictInfo,
+  SeriesConflict,
   CreateSeriesResult,
   RRuleConfig
 } from '../interfaces/entity';
@@ -57,17 +58,6 @@ export interface SeriesSchedule {
 }
 
 /**
- * Parameters for previewing conflicts before creating a series.
- */
-export interface PreviewConflictsParams {
-  entityTable: string;
-  scopeColumn: string;      // e.g., 'resource_id'
-  scopeValue: string;       // e.g., '5'
-  timeSlotColumn: string;   // e.g., 'time_slot'
-  occurrences: Array<[string, string]>;  // Array of [start, end] ISO timestamps
-}
-
-/**
  * Parameters for splitting a series ("edit this and future").
  */
 export interface SplitSeriesParams {
@@ -79,6 +69,8 @@ export interface SplitSeriesParams {
   /** The edited occurrence, saved in the same transaction as the split (v0.76.9) */
   editedEntityId?: number | string;
   editedValues?: Record<string, any>;
+  /** Keys to drop from the stored template before newTemplate merges in (v0.92.1, #219) */
+  removeKeys?: string[];
 }
 
 /**
@@ -172,28 +164,30 @@ export class RecurringService {
   }
 
   // ============================================================================
-  // CONFLICT PREVIEW
+  // CONFLICT CHECK
   // ============================================================================
 
   /**
-   * Preview conflicts before creating a recurring series.
-   * Shows which occurrences overlap with existing records.
+   * Lists the records a new series would overlap, through the entity's conflict check: the function in `public`
+   * named by `recurring_conflict_rpc` (v0.92.0), called as `(p_template jsonb, p_occurrences tstzrange[])` with
+   * the caller's JWT. Each occurrence is sent as a half-open range `[start,end)`. Errors are not swallowed: the
+   * wizard tells a failed check apart from a check that found nothing.
    *
-   * @param params Conflict preview parameters
-   * @returns Observable<ConflictInfo[]>
+   * @param rpc Function name from `SchemaEntityTable.recurring_conflict_rpc`
+   * @param template The series template, as `createSeries()` sends it
+   * @param occurrences The expanded occurrences, ISO instants
    */
-  previewConflicts(params: PreviewConflictsParams): Observable<ConflictInfo[]> {
-    return this.http.post<ConflictInfo[]>(
-      `${getPostgrestUrl()}rpc/preview_recurring_conflicts`,
+  checkSeriesConflicts(
+    rpc: string,
+    template: Record<string, unknown>,
+    occurrences: ReadonlyArray<{ start: string; end: string }>
+  ): Observable<SeriesConflict[]> {
+    return this.http.post<SeriesConflict[]>(
+      `${getPostgrestUrl()}rpc/${encodeURIComponent(rpc)}`,
       {
-        p_entity_table: params.entityTable,
-        p_scope_column: params.scopeColumn,
-        p_scope_value: params.scopeValue,
-        p_time_slot_column: params.timeSlotColumn,
-        p_occurrences: params.occurrences
+        p_template: template,
+        p_occurrences: occurrences.map(o => `[${o.start},${o.end})`)
       }
-    ).pipe(
-      catchError(() => of([]))
     );
   }
 
@@ -319,7 +313,9 @@ export class RecurringService {
         p_new_duration: params.newDuration || null,
         p_new_template: params.newTemplate || null,
         p_edited_entity_id: params.editedEntityId ?? null,
-        p_edited_values: params.editedValues ?? null
+        p_edited_values: params.editedValues ?? null,
+        // Sent only when there is something to remove, so other calls keep their v0.92.0 shape
+        ...(params.removeKeys?.length ? { p_remove_keys: params.removeKeys } : {})
       }
     ).pipe(
       catchError((error) => of({
@@ -336,18 +332,22 @@ export class RecurringService {
    * @param seriesId Series ID
    * @param newTemplate New template data
    * @param skipExceptions Whether to skip exception instances (default true)
+   * @param removeKeys Keys to drop from the stored template before newTemplate merges in; the
+   *   server merges, so a key left out of newTemplate otherwise keeps its value (v0.92.1, #219)
    */
   updateSeriesTemplate(
     seriesId: number,
     newTemplate: Record<string, any>,
-    skipExceptions: boolean = true
+    skipExceptions: boolean = true,
+    removeKeys: string[] = []
   ): Observable<any> {
     return this.http.post(
       `${getPostgrestUrl()}rpc/update_series_template`,
       {
         p_series_id: seriesId,
         p_new_template: newTemplate,
-        p_skip_exceptions: skipExceptions
+        p_skip_exceptions: skipExceptions,
+        ...(removeKeys.length ? { p_remove_keys: removeKeys } : {})
       }
     ).pipe(
       catchError((error) => of({
@@ -560,10 +560,8 @@ export class RecurringService {
     if (config.count) {
       parts.push(`COUNT=${config.count}`);
     } else if (config.until) {
-      // Format as YYYYMMDDTHHMMSSZ
-      const date = new Date(config.until);
-      const until = date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-      parts.push(`UNTIL=${until}`);
+      // The end of that day in the series' own time (no Z), so the date is included
+      parts.push(`UNTIL=${untilFromEndDate(config.until)}`);
     }
 
     return parts.join(';');
@@ -606,7 +604,7 @@ export class RecurringService {
           config.count = parseInt(value, 10);
           break;
         case 'UNTIL':
-          // Parse YYYYMMDDTHHMMSSZ format
+          // The date part of YYYYMMDDTHHMMSS, with or without Z
           const year = value.substring(0, 4);
           const month = value.substring(4, 6);
           const day = value.substring(6, 8);
@@ -678,10 +676,19 @@ export class RecurringService {
     if (config.count) {
       description += `, ${config.count} times`;
     } else if (config.until) {
-      description += `, until ${new Date(config.until).toLocaleDateString()}`;
+      description += `, until ${this.formatCalendarDate(config.until)}`;
     }
 
     return description;
+  }
+
+  /**
+   * Format a YYYY-MM-DD calendar date in the user's locale without reading it
+   * as an instant: as UTC midnight shown in UTC, it is the same day everywhere.
+   */
+  private formatCalendarDate(date: string): string {
+    const [y, m, d] = date.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { timeZone: 'UTC' });
   }
 
   /**

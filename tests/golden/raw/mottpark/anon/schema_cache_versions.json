@@ -32,6 +32,10 @@
     "version": "__MASKED__"
   },
   {
+    "cache_name": "reports",
+    "version": "__MASKED__"
+  },
+  {
     "cache_name": "statuses",
     "version": "__MASKED__"
   },

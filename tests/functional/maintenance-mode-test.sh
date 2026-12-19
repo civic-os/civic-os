@@ -9,9 +9,9 @@
 # Usage:
 #   ./tests/functional/maintenance-mode-test.sh
 #
-# Prerequisites:
-#   - Docker compose running (pothole example)
-#   - PostgreSQL accessible on port 15432
+# Prerequisites: a database with the core migrations deployed. Defaults match
+# the example stacks (localhost:15432); override with PGHOST/PGPORT/PGUSER/
+# PGPASSWORD/PGDB. CI runs it in test.yml's test-migrations job.
 #
 # Copyright (C) 2023-2026 Civic OS, L3C
 # AGPL-3.0-or-later

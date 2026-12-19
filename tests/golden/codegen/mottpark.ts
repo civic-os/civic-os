@@ -287,6 +287,15 @@ export interface Database {
           thumbnail_status: string;
           thumbnail_error: string | null;
           created_at: string;
+          is_public: boolean;
+          url: string | null;
+          thumb_small_url: string | null;
+          thumb_medium_url: string | null;
+          thumb_large_url: string | null;
+          deleted_at: string | null;
+          deleted_reason_key: string | null;
+          deleted_reason: string | null;
+          deleted_reason_description: string | null;
         } | null;
         festival_id: {
           id: number;
@@ -305,6 +314,15 @@ export interface Database {
           thumbnail_status: string;
           thumbnail_error: string | null;
           created_at: string;
+          is_public: boolean;
+          url: string | null;
+          thumb_small_url: string | null;
+          thumb_medium_url: string | null;
+          thumb_large_url: string | null;
+          deleted_at: string | null;
+          deleted_reason_key: string | null;
+          deleted_reason: string | null;
+          deleted_reason_description: string | null;
         } | null;
         payment_method_id: {
           id: number;
@@ -321,6 +339,8 @@ export interface Database {
           total_refunded: number;
           refund_count: number;
           pending_refund_count: number;
+          last_refund_failed: boolean;
+          last_refund_error: string | null;
           display_name: string;
           error_message: string | null;
           created_at: string;
@@ -655,6 +675,8 @@ export interface Database {
           total_refunded: number;
           refund_count: number;
           pending_refund_count: number;
+          last_refund_failed: boolean;
+          last_refund_error: string | null;
           display_name: string;
           error_message: string | null;
           created_at: string;
@@ -899,6 +921,15 @@ export interface Database {
           thumbnail_status: string;
           thumbnail_error: string | null;
           created_at: string;
+          is_public: boolean;
+          url: string | null;
+          thumb_small_url: string | null;
+          thumb_medium_url: string | null;
+          thumb_large_url: string | null;
+          deleted_at: string | null;
+          deleted_reason_key: string | null;
+          deleted_reason: string | null;
+          deleted_reason_description: string | null;
         } | null;
         payment_method_id: {
           id: number;
@@ -915,6 +946,8 @@ export interface Database {
           total_refunded: number;
           refund_count: number;
           pending_refund_count: number;
+          last_refund_failed: boolean;
+          last_refund_error: string | null;
           display_name: string;
           error_message: string | null;
           created_at: string;
@@ -1048,6 +1081,15 @@ export interface Database {
           thumbnail_status: string;
           thumbnail_error: string | null;
           created_at: string;
+          is_public: boolean;
+          url: string | null;
+          thumb_small_url: string | null;
+          thumb_medium_url: string | null;
+          thumb_large_url: string | null;
+          deleted_at: string | null;
+          deleted_reason_key: string | null;
+          deleted_reason: string | null;
+          deleted_reason_description: string | null;
         } | null;
         festival_id: {
           id: number;
@@ -1068,6 +1110,8 @@ export interface Database {
           total_refunded: number;
           refund_count: number;
           pending_refund_count: number;
+          last_refund_failed: boolean;
+          last_refund_error: string | null;
           display_name: string;
           error_message: string | null;
           created_at: string;

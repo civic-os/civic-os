@@ -1,6 +1,6 @@
 # Rich Junction M:M Design — Additional Editable Columns on Junction Tables
 
-> **Status**: Pre-implementation spec (v0.51.0 target)
+> **Status**: Implemented (v0.51.0)
 > **Author**: Claude Code session, 2026-05-01
 > **Motivation**: NEH event kit module (Story 22) requires `quantity` on junction tables
 

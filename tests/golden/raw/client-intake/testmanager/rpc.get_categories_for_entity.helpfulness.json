@@ -4,7 +4,7 @@
     "color": "#22C55E",
     "description": null,
     "display_name": "Very Helpful",
-    "id": 9,
+    "id": 12,
     "sort_order": 1
   },
   {
@@ -12,7 +12,7 @@
     "color": "#F59E0B",
     "description": null,
     "display_name": "Somewhat Helpful",
-    "id": 10,
+    "id": 13,
     "sort_order": 2
   },
   {
@@ -20,7 +20,7 @@
     "color": "#EF4444",
     "description": null,
     "display_name": "Not Helpful",
-    "id": 11,
+    "id": 14,
     "sort_order": 3
   },
   {
@@ -28,7 +28,7 @@
     "color": "#6B7280",
     "description": null,
     "display_name": "Could Not Make Contact",
-    "id": 12,
+    "id": 15,
     "sort_order": 4
   }
 ]

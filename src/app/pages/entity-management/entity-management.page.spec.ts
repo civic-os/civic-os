@@ -22,7 +22,7 @@ import { provideRouter } from '@angular/router';
 import { EntityManagementPage } from './entity-management.page';
 import { SchemaService } from '../../services/schema.service';
 import { EntityManagementService } from '../../services/entity-management.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { provideTranslationTesting } from '../../testing/translation-testing';
 import { advanceTime, useFakeTimeInEachTest } from '../../testing/fake-time';
@@ -53,7 +53,8 @@ describe('EntityManagementPage', () => {
         mockEntityManagementService = {
             isAdmin: vi.fn().mockName("EntityManagementService.isAdmin"),
             upsertEntityMetadata: vi.fn().mockName("EntityManagementService.upsertEntityMetadata"),
-            updateEntitiesOrder: vi.fn().mockName("EntityManagementService.updateEntitiesOrder")
+            updateEntitiesOrder: vi.fn().mockName("EntityManagementService.updateEntitiesOrder"),
+            setEntityEnabled: vi.fn().mockName("EntityManagementService.setEntityEnabled")
         };
 
         // Set default return value for getPropertiesForEntity to avoid undefined errors
@@ -434,6 +435,140 @@ describe('EntityManagementPage', () => {
 
             await advanceTime(10);
             expect(component.error()).toBe('Save failed');
+        });
+    });
+
+    // Issue #111: the map, calendar and recurring settings are translated and their selects are labeled
+    describe('Map, calendar and recurring settings', () => {
+        it('names each property select for its entity', async () => {
+            const issue = { ...mockEntities[0], show_map: true, map_property_name: 'location', show_calendar: true, calendar_property_name: 'slot', supports_recurring: true, recurring_property_name: 'slot' };
+            mockEntityManagementService.isAdmin.mockReturnValue(of(true));
+            mockSchemaService.getEntitiesForManagement.mockReturnValue(of([issue]));
+            mockSchemaService.getPropertiesForEntity.mockReturnValue(of([
+                { column_name: 'location', geography_type: 'Point', udt_name: 'geography' },
+                { column_name: 'slot', geography_type: null, udt_name: 'time_slot' }
+            ]));
+
+            fixture = TestBed.createComponent(EntityManagementPage);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await advanceTime(100);
+            fixture.detectChanges();
+
+            const el: HTMLElement = fixture.nativeElement;
+            const labels = Array.from(el.querySelectorAll('select')).map(s => s.getAttribute('aria-label'));
+            expect(labels).toEqual([
+                'Map property for Issue',
+                'Calendar property for Issue',
+                'Recurring schedule property for Issue'
+            ]);
+            const headings = Array.from(el.querySelectorAll('h3')).map(h => h.textContent?.trim());
+            expect(headings).toEqual(expect.arrayContaining(['Map Settings', 'Calendar Settings', 'Recurring Schedules']));
+        });
+    });
+
+    describe('Enabled toggle (v0.100.0)', () => {
+        async function load(entities: any[] = mockEntities) {
+            mockEntityManagementService.isAdmin.mockReturnValue(of(true));
+            mockSchemaService.getEntitiesForManagement.mockReturnValue(of(entities));
+            fixture = TestBed.createComponent(EntityManagementPage);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await advanceTime(100);
+            fixture.detectChanges();
+            return fixture.nativeElement as HTMLElement;
+        }
+        const toggle = (el: HTMLElement, table: string) =>
+            el.querySelector(`input[aria-describedby="enabled-help-${table}"]`) as HTMLInputElement;
+
+        it('renders a checked toggle tied to its help text, and an Off badge for turned-off entities', async () => {
+            const el = await load([{ ...mockEntities[0], is_enabled: false }, mockEntities[1]]);
+            expect(toggle(el, 'Issue').checked).toBe(false);
+            expect(toggle(el, 'WorkPackage').checked).toBe(true);
+            expect(toggle(el, 'Issue').getAttribute('aria-label')).toBe('Enabled: Issue');
+            expect(el.querySelector('#enabled-help-Issue')?.textContent).toContain('only admins');
+            expect(el.querySelectorAll('.badge-warning').length).toBe(1);
+        });
+
+        it('turns an entity off, shows its warnings and refreshes the schema', async () => {
+            mockEntityManagementService.setEntityEnabled.mockReturnValue(of({
+                success: true, warnings: [
+                    { code: 'required_reference', table: 'Bid', column: 'issue_id' },
+                    { code: 'ungated_policy', policy: 'insert_own', command: 'INSERT' },
+                    { code: 'unknown_code' },
+                ]
+            }));
+            const el = await load();
+            const input = toggle(el, 'Issue');
+            input.checked = false;
+            input.dispatchEvent(new Event('change'));
+            fixture.detectChanges();
+
+            expect(mockEntityManagementService.setEntityEnabled).toHaveBeenCalledWith('Issue', false);
+            expect(component.entities().find(e => e.table_name === 'Issue')?.is_enabled).toBe(false);
+            const note = component.enabledNotes().get('Issue')!;
+            expect(note.kind).toBe('warning');
+            expect(note.lines).toEqual([
+                'Issues is turned off. Only admins can see and use it.',
+                expect.stringContaining('Bid.issue_id requires a record'),
+                expect.stringContaining('The insert_own policy (INSERT) does not check permissions'),
+            ]);
+            expect(mockSchemaService.refreshCache).toHaveBeenCalled();
+            expect(el.querySelector('.alert-warning')?.textContent).toContain('Bid.issue_id');
+        });
+
+        it('says so without warnings when turning an entity on', async () => {
+            mockEntityManagementService.setEntityEnabled.mockReturnValue(of({ success: true, warnings: [] }));
+            const el = await load([{ ...mockEntities[0], is_enabled: false }]);
+            const input = toggle(el, 'Issue');
+            input.checked = true;
+            input.dispatchEvent(new Event('change'));
+            expect(component.enabledNotes().get('Issue')).toEqual({ kind: 'info', lines: ['Issues is turned on.'] });
+        });
+
+        it('stays focusable while a change is saving and ignores a second change until it ends', async () => {
+            const pending = new Subject<{ success: boolean; warnings: never[] }>();
+            mockEntityManagementService.setEntityEnabled.mockReturnValue(pending);
+            const el = await load();
+            const input = toggle(el, 'Issue');
+            input.checked = false;
+            input.dispatchEvent(new Event('change'));
+            fixture.detectChanges();
+            expect(input.disabled).toBe(false);
+            expect(input.getAttribute('aria-disabled')).toBe('true');
+
+            input.checked = true;
+            input.dispatchEvent(new Event('change'));
+            expect(input.checked).toBe(false);
+            expect(mockEntityManagementService.setEntityEnabled).toHaveBeenCalledTimes(1);
+
+            pending.next({ success: true, warnings: [] });
+            fixture.detectChanges();
+            expect(input.hasAttribute('aria-disabled')).toBe(false);
+        });
+
+        it('puts the toggle back and explains a refused dimension', async () => {
+            mockEntityManagementService.setEntityEnabled.mockReturnValue(of({ success: false, code: '22023' }));
+            const el = await load();
+            const input = toggle(el, 'Issue');
+            input.checked = false;
+            input.dispatchEvent(new Event('change'));
+
+            expect(input.checked).toBe(true);
+            expect(component.entities().find(e => e.table_name === 'Issue')?.is_enabled).toBeUndefined();
+            const note = component.enabledNotes().get('Issue')!;
+            expect(note.kind).toBe('error');
+            expect(note.lines[0]).toContain('is a dimension');
+            expect(mockSchemaService.refreshCache).not.toHaveBeenCalled();
+        });
+
+        it('reports any other failure generically', async () => {
+            mockEntityManagementService.setEntityEnabled.mockReturnValue(of({ success: false, code: '42501' }));
+            const el = await load();
+            const input = toggle(el, 'Issue');
+            input.checked = false;
+            input.dispatchEvent(new Event('change'));
+            expect(component.enabledNotes().get('Issue')!.lines).toEqual(['Issues could not be turned on or off.']);
         });
     });
 
