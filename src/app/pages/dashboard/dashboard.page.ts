@@ -21,6 +21,7 @@ import { Subscription } from 'rxjs';
 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Dashboard, DashboardWidget } from '../../interfaces/dashboard';
+import { RoleRefreshService } from '../../services/role-refresh.service';
 import { DashboardService } from '../../services/dashboard.service';
 import { AuthService } from '../../services/auth.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
@@ -49,6 +50,7 @@ import { WidgetContainerComponent } from '../../components/widget-container/widg
 })
 export class DashboardPage {
   private dashboardService = inject(DashboardService);
+  private roleRefresh = inject(RoleRefreshService);
   private route = inject(ActivatedRoute);
   protected auth = inject(AuthService);
 
@@ -82,7 +84,7 @@ export class DashboardPage {
     // dashboard the new roles cannot see shows as not available.
     let initialRoles = true;
     effect(() => {
-      this.dashboardService.roleChange();
+      this.roleRefresh.version();
       if (initialRoles) {
         initialRoles = false;
         return;

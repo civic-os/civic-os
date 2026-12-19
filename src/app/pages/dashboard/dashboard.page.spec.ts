@@ -22,6 +22,7 @@ import { CommonModule } from '@angular/common';
 import { of, throwError, Observable, BehaviorSubject, Subject } from 'rxjs';
 import { DashboardPage } from './dashboard.page';
 import { TranslationService } from '../../services/translation.service';
+import { RoleRefreshService } from '../../services/role-refresh.service';
 import { DashboardService } from '../../services/dashboard.service';
 import { AuthService } from '../../services/auth.service';
 import { WidgetContainerComponent } from '../../components/widget-container/widget-container.component';
@@ -48,8 +49,7 @@ describe('DashboardPage', () => {
         // Create mock DashboardService
         mockDashboardService = {
             getDashboard: vi.fn().mockName("DashboardService.getDashboard"),
-            getDefaultDashboard: vi.fn().mockName("DashboardService.getDefaultDashboard"),
-            roleChange: roleChange
+            getDefaultDashboard: vi.fn().mockName("DashboardService.getDefaultDashboard")
         };
 
         // Set default mock return values to prevent "Cannot read properties of undefined"
@@ -66,6 +66,7 @@ describe('DashboardPage', () => {
             providers: [
                 provideZonelessChangeDetection(),
                 { provide: DashboardService, useValue: mockDashboardService },
+                { provide: RoleRefreshService, useValue: { version: roleChange } },
                 { provide: AuthService, useValue: mockAuth },
                 { provide: ActivatedRoute, useValue: { paramMap: paramMapSubject.asObservable() } }
             ]

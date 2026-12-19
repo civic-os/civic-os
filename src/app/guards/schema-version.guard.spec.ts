@@ -14,6 +14,7 @@ import { ProfileService } from '../services/profile.service';
 import { ConfigService } from '../services/config.service';
 import { TranslationService } from '../services/translation.service';
 import { DashboardService } from '../services/dashboard.service';
+import { RoleRefreshService } from '../services/role-refresh.service';
 
 describe('schemaVersionGuard', () => {
     let mockVersionService: any;
@@ -22,6 +23,7 @@ describe('schemaVersionGuard', () => {
     let mockConfigService: any;
     let mockTranslationService: any;
     let mockDashboardService: any;
+    let mockRoleRefresh: { refresh: ReturnType<typeof vi.fn> };
     let mockRoute: ActivatedRouteSnapshot;
     let mockState: RouterStateSnapshot;
 
@@ -55,6 +57,10 @@ describe('schemaVersionGuard', () => {
             refreshCache: vi.fn().mockName("DashboardService.refreshCache")
         };
 
+        mockRoleRefresh = {
+            refresh: vi.fn().mockName("RoleRefreshService.refresh")
+        };
+
         TestBed.configureTestingModule({
             providers: [
                 provideZonelessChangeDetection(),
@@ -63,7 +69,8 @@ describe('schemaVersionGuard', () => {
                 { provide: ProfileService, useValue: mockProfileService },
                 { provide: ConfigService, useValue: mockConfigService },
                 { provide: TranslationService, useValue: mockTranslationService },
-                { provide: DashboardService, useValue: mockDashboardService }
+                { provide: DashboardService, useValue: mockDashboardService },
+                { provide: RoleRefreshService, useValue: mockRoleRefresh }
             ]
         });
 
@@ -97,6 +104,7 @@ describe('schemaVersionGuard', () => {
                 (result$ as any).subscribe((result: boolean) => {
                     expect(result).toBe(true);
                     expect(mockSchemaService.refreshEntitiesCache).not.toHaveBeenCalled();
+                    expect(mockRoleRefresh.refresh).not.toHaveBeenCalled();
                     expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
                     expect(mockProfileService.invalidateCache).not.toHaveBeenCalled();
                     expect(console.log).not.toHaveBeenCalled();
@@ -127,7 +135,7 @@ describe('schemaVersionGuard', () => {
             if (result$ instanceof Promise || typeof (result$ as any).subscribe === 'function') {
                 (result$ as any).subscribe((result: boolean) => {
                     expect(result).toBe(true);
-                    expect(mockSchemaService.refreshEntitiesCache).toHaveBeenCalledTimes(1);
+                    expect(mockRoleRefresh.refresh).toHaveBeenCalledExactlyOnceWith({ schema: true });
                     expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
                     expect(mockProfileService.invalidateCache).not.toHaveBeenCalled();
                 });
@@ -158,6 +166,7 @@ describe('schemaVersionGuard', () => {
                 (result$ as any).subscribe((result: boolean) => {
                     expect(result).toBe(true);
                     expect(mockSchemaService.refreshEntitiesCache).not.toHaveBeenCalled();
+                    expect(mockRoleRefresh.refresh).not.toHaveBeenCalled();
                     expect(mockSchemaService.refreshPropertiesCache).toHaveBeenCalledTimes(1);
                     expect(mockProfileService.invalidateCache).not.toHaveBeenCalled();
                 });
@@ -187,7 +196,7 @@ describe('schemaVersionGuard', () => {
             if (result$ instanceof Promise || typeof (result$ as any).subscribe === 'function') {
                 (result$ as any).subscribe((result: boolean) => {
                     expect(result).toBe(true);
-                    expect(mockSchemaService.refreshEntitiesCache).toHaveBeenCalledTimes(1);
+                    expect(mockRoleRefresh.refresh).toHaveBeenCalledExactlyOnceWith({ schema: true });
                     expect(mockSchemaService.refreshPropertiesCache).toHaveBeenCalledTimes(1);
                     expect(mockProfileService.invalidateCache).not.toHaveBeenCalled();
                 });
@@ -218,6 +227,7 @@ describe('schemaVersionGuard', () => {
                 (result$ as any).subscribe((result: boolean) => {
                     expect(result).toBe(true);
                     expect(mockSchemaService.refreshEntitiesCache).not.toHaveBeenCalled();
+                    expect(mockRoleRefresh.refresh).not.toHaveBeenCalled();
                     expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
                     expect(mockProfileService.invalidateCache).toHaveBeenCalledTimes(1);
                 });
@@ -247,6 +257,7 @@ describe('schemaVersionGuard', () => {
                 expect(result).toBe(true);
                 expect(mockConfigService.invalidateCache).toHaveBeenCalledTimes(1);
                 expect(mockSchemaService.refreshEntitiesCache).not.toHaveBeenCalled();
+                    expect(mockRoleRefresh.refresh).not.toHaveBeenCalled();
                 expect(mockProfileService.invalidateCache).not.toHaveBeenCalled();
             });
         });
@@ -323,6 +334,7 @@ describe('schemaVersionGuard', () => {
         expect(result).toBe(true);
         expect(mockSchemaService.refreshMenuCache).toHaveBeenCalledTimes(1);
         expect(mockSchemaService.refreshEntitiesCache).not.toHaveBeenCalled();
+        expect(mockRoleRefresh.refresh).not.toHaveBeenCalled();
         expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
     });
 
@@ -355,6 +367,8 @@ describe('schemaVersionGuard', () => {
         expect(mockConfigService.invalidateCache).not.toHaveBeenCalled();
         // refreshCache() covers these; calling them too would send a second round of requests
         expect(mockSchemaService.refreshEntitiesCache).not.toHaveBeenCalled();
+        // the entities version moved too, so the permission cache reloads, but not the schema caches again
+        expect(mockRoleRefresh.refresh).toHaveBeenCalledExactlyOnceWith({ schema: false });
         expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
         expect(mockSchemaService.refreshStatusesCache).not.toHaveBeenCalled();
         expect(mockSchemaService.invalidateCategoryCache).not.toHaveBeenCalled();
