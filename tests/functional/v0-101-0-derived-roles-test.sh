@@ -13,7 +13,8 @@
 #   - check_jwt() computes the roles per request: a linked record gives the presence rule, a record in a
 #     listed status gives the status rule, a status move takes it away, an off entity gives nothing;
 #   - get_user_roles() appends them; an impersonating admin gets none, and get_real_user_roles() never has them;
-#   - the roles row of schema_cache_versions is md5 of the sorted keys and moves with a status change;
+#   - the roles row of schema_cache_versions follows the caller's roles (v0.101.1: a hash of each role and its
+#     version; equal role lists give equal rows) and moves with a status change;
 #   - _derived_role_keys() refuses another user's roles to a non-admin (42501);
 #   - landing: at equal priority a stored role other than user beats a derived role, which beats user.
 #
@@ -233,22 +234,22 @@ BEGIN
   SELECT * INTO r FROM dr_seen WHERE label = 'alice';
   ASSERT r.roles = ARRAY['user', 'dr_client', 'dr_linked'], format('alice: token roles then derived, got %s', r.roles);
   ASSERT r.real_roles = ARRAY['user'], 'alice: get_real_user_roles() has no derived roles';
-  ASSERT r.version = md5('dr_client,dr_linked'), 'alice: roles row is md5 of the sorted keys';
+  ASSERT r.version <> (SELECT version FROM dr_seen WHERE label = 'bob'), 'alice: the roles row follows the derived roles';
 
   SELECT * INTO r FROM dr_seen WHERE label = 'bob';
   ASSERT r.roles = ARRAY['user', 'dr_linked'], format('bob: a pending record gives only the presence rule, got %s', r.roles);
-  ASSERT r.version = md5('dr_linked'), 'bob: roles row';
+  ASSERT r.version = (SELECT version FROM dr_seen WHERE label = 'alice_closed'), 'bob: same roles, same roles row';
 
   SELECT * INTO r FROM dr_seen WHERE label = 'alice_admin';
   ASSERT r.roles = ARRAY['user', 'admin', 'dr_client', 'dr_linked'], format('admin: derived roles appended, got %s', r.roles);
 
   SELECT * INTO r FROM dr_seen WHERE label = 'alice_impersonating';
   ASSERT r.roles = ARRAY['user'], format('impersonating: only the impersonated roles, got %s', r.roles);
-  ASSERT r.version = md5(''), 'impersonating: roles row is md5 of nothing';
+  ASSERT r.version = (SELECT version FROM dr_seen WHERE label = 'alice_off'), 'impersonating: the roles row of a plain user';
 
   SELECT * INTO r FROM dr_seen WHERE label = 'alice_closed';
   ASSERT r.roles = ARRAY['user', 'dr_linked'], format('closed: the status rule is gone, got %s', r.roles);
-  ASSERT r.version = md5('dr_linked') AND r.version <> (SELECT version FROM dr_seen WHERE label = 'alice'),
+  ASSERT r.version <> (SELECT version FROM dr_seen WHERE label = 'alice'),
     'closed: the roles row moved';
 
   SELECT * INTO r FROM dr_seen WHERE label = 'alice_off';
@@ -264,7 +265,7 @@ BEGIN
   PERFORM set_config('civic_os.derived_roles', '', true);
   PERFORM pg_temp.as_claims('d0000000-0000-4000-8000-00000000000b', ARRAY['user']);
   ASSERT metadata.get_user_roles() = ARRAY['user'], 'no derived roles without check_jwt()';
-  ASSERT (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'roles') = md5(''),
+  ASSERT (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'roles') = (SELECT version FROM dr_seen WHERE label = 'alice_off'),
     'roles row without check_jwt()';
   PERFORM set_config('request.jwt.claims', '{}', true);
 END $$;
