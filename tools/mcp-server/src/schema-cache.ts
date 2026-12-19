@@ -76,7 +76,7 @@ export class SchemaCache {
     actionsByTable: Map<string, SchemaEntityAction[]>;
     entitiesVersion: string;
     propertiesVersion: string;
-    /** The caller's `roles` row (derived roles fingerprint, v0.101.0); '' when the instance has none. */
+    /** The caller's `roles` row (their roles and each role's version, v0.101.1); '' when the instance has none. */
     rolesVersion: string;
   }>();
 
@@ -265,8 +265,9 @@ export class SchemaCache {
   }
 
   /**
-   * The caller's `roles` row of `schema_cache_versions` (v0.101.0): a fingerprint of the derived
-   * roles the caller's profile records give, which changes when a record's state does. '' when the
+   * The caller's `roles` row of `schema_cache_versions`: a hash of the caller's roles (derived roles
+   * included, v0.101.0) and each role's version, which moves when the caller gains or loses a role or
+   * a grant of one of their roles changes (v0.101.1). '' when the
    * instance has no such row or the read fails (the per-user cache then keys on the other versions).
    */
   private async fetchRolesVersion(userClient: PostgRESTClient): Promise<string> {
@@ -402,6 +403,9 @@ export class SchemaCache {
   private async refreshSection(name: string): Promise<void> {
     // Map cache_name values to refresh functions
     switch (name) {
+      // The startup identity's roles row (v0.101.1) moves when one of its roles' grants changes,
+      // which changes the entities' permission flags; per-user caches key on each caller's own row.
+      case 'roles':
       case 'entities': {
         this.schemaClient.invalidateEntities();
         const sc = this.schemaClient;
