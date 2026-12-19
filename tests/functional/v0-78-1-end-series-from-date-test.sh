@@ -86,8 +86,14 @@ patch() { # token id json -> http status
   curl -s -o /dev/null -w "%{http_code}" -X PATCH "$POSTGREST_URL/reservation_requests?id=eq.$2" \
     -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "$3"
 }
-wait_instances() { # series_id count
-  for _ in $(seq 1 40); do [ "$(q "select count(*) from metadata.time_slot_instances where series_id=$1")" -ge "$2" ] && return 0; sleep 1; done; return 1
+wait_instances() { # series_id count: at least count occurrences, and no expansion job still adding more
+  # (the worker expands an open series in the background, so ids read while it runs miss its later dates)
+  for _ in $(seq 1 40); do
+    [ "$(q "select count(*) from metadata.time_slot_instances where series_id=$1")" -ge "$2" ] &&
+      [ "$(q "select count(*) from metadata.river_job where kind='expand_recurring_series' and args->>'series_id'='$1'
+              and state not in ('completed','discarded','cancelled')")" = "0" ] && return 0
+    sleep 1
+  done; return 1
 }
 end_series() { # token series date
   rpc "$1" end_series_from_date "{\"p_series_id\":$2,\"p_occurrence_date\":\"$3\"}"
