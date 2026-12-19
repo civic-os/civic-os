@@ -36,6 +36,10 @@
     "version": "__MASKED__"
   },
   {
+    "cache_name": "roles",
+    "version": "__MASKED__"
+  },
+  {
     "cache_name": "statuses",
     "version": "__MASKED__"
   },
