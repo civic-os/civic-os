@@ -21,7 +21,6 @@ import { DetailPage } from './pages/detail/detail.page';
 import { CreatePage } from './pages/create/create.page';
 import { EditPage } from './pages/edit/edit.page';
 import { PermissionsPage } from './pages/permissions/permissions.page';
-import { EntityManagementPage } from './pages/entity-management/entity-management.page';
 import { PropertyManagementPage } from './pages/property-management/property-management.page';
 import { TemplateManagementPage } from './pages/template-management/template-management.page';
 import { AdminPaymentsPage } from './pages/admin-payments/admin-payments.page';
@@ -124,7 +123,8 @@ export const routes: Routes = [
             },
             {
                 path: 'entity-management',
-                component: EntityManagementPage,
+                loadComponent: () => import('./pages/entity-management/entity-management.page')
+                    .then(m => m.EntityManagementPage),
                 canActivate: [schemaVersionGuard, authGuard],
                 data: { titleKey: 'sidebar.entities' }
             },
