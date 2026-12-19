@@ -103,7 +103,7 @@ A person's relationship to an instance (an active client, an accepted volunteer)
 - **Computation**: `check_jwt()` runs before every request. When `sub` is set it calls `metadata._derived_role_keys()`, one `EXISTS` per rule on the user column (unique, so indexed), joined to `metadata.statuses` when keys are set, and stores the sorted keys in the transaction-local setting `civic_os.derived_roles`. The call comes before the maintenance early return, so every request has the keys, and maintenance branches are unchanged.
 - **Consumption**: `get_user_roles()` appends the keys to the token (or impersonated) roles, except under impersonation, so an impersonated set is exact. Every consumer already reads `get_user_roles()` (`is_admin`, `has_permission`, `get_current_user_permissions`, dashboards and landing), so nothing else changed. `get_real_user_roles()` is untouched, so first-login bootstrap never stores a derived role. Landing tier 2 breaks equal-priority ties: a stored role other than `user`, then a derived role, then `user`.
 - **Guards**: Keycloak sync triggers skip derived roles; a `BEFORE INSERT` trigger on `user_roles` and `assign_user_role()` refuse them; `role_can_manage` writes, `get_manageable_roles()` and delegation omit them; built-in keys and existing stored roles are refused. `get_roles()` returns `is_derived` for the Permissions page badge (with `permissions.derived_*` translations).
-- **Freshness**: `schema_cache_versions` gains a per-caller `roles` row, the md5 of the derived keys stored for the request (md5 of the empty string when there are none or when impersonating). `version` became `text` because a fingerprint is not a timestamp; clients compare versions for equality only. The app's `schemaVersionGuard` and `VersionService` reload roles, permissions, entity flags, menu and dashboards through one `RoleRefreshService` when it changes (seeded by the first value, seen on the next navigation). The MCP server's `ensureFreshForUser` reads the caller's `roles` row with the per-user client and reloads the per-user schema; the first per-user load waits for the sign-in `refresh_current_user`, so a record linked at sign-in counts. The app orders its own sign-in loads after that refresh for the same reason.
+- **Freshness** (as built in v0.101.0; v0.101.1 widened the row, see the amendment below): `schema_cache_versions` gains a per-caller `roles` row, the md5 of the derived keys stored for the request (md5 of the empty string when there are none or when impersonating). `version` became `text` because a fingerprint is not a timestamp; clients compare versions for equality only. The app's `schemaVersionGuard` and `VersionService` reload roles, permissions, entity flags, menu and dashboards through one `RoleRefreshService` when it changes (seeded by the first value, seen on the next navigation). The MCP server's `ensureFreshForUser` reads the caller's `roles` row with the per-user client and reloads the per-user schema; the first per-user load waits for the sign-in `refresh_current_user`, so a record linked at sign-in counts. The app orders its own sign-in loads after that refresh for the same reason.
 
 ### Why computed, not stored
 
@@ -126,3 +126,33 @@ A stored role needs a writer for every state change of the record (triggers on a
 | Example | `examples/client-intake/init-scripts/36_client_derived_role.sql` |
 | Role refresh | `src/app/services/role-refresh.service.ts` |
 | MCP freshness | `tools/mcp-server/src/schema-cache.ts` (`ensureFreshForUser`) |
+
+## Amendment: Permission Cache Rows (v0.101.1)
+
+### Problem
+
+Until v0.101.1 the `entities` row of `schema_cache_versions` also took the latest `updated_at` of `metadata.permissions`, `metadata.roles` and `metadata.permission_roles`. A grant moved it for every caller, so every open browser and MCP session refetched entities after any grant; a revoke deletes a `permission_roles` row and leaves no `updated_at` behind, so it moved for no one and a revoked permission stayed in open sessions until a reload. The v0.101.0 `roles` row covered derived roles only.
+
+### Design
+
+- **A grant change is a change to its role.** Statement-level triggers with transition tables on `metadata.permission_roles` (insert, update, delete, truncate) and on updates of `metadata.permissions` call `metadata.touch_roles_for_grants()`, which sets `metadata.roles.updated_at` for each role the statement changed (truncate touches every role). SECURITY INVOKER: only the deployment role and its definer functions write grants. The Keycloak role sync fires on role INSERT and DELETE only, so a touch queues nothing.
+- **The `roles` row covers every role.** It is the md5 of `role_key:epoch(updated_at)` over the distinct `get_user_roles()` of the caller, which already includes derived roles and honors impersonation. It moves when the caller's set of roles changes or when a grant of one of their roles changes, and only for that caller; other callers refetch nothing. Epoch seconds keep it independent of `TimeZone` and `DateStyle`.
+- **`entities` follows `metadata.entities` only.** Its permission flags are per caller and now invalidate through `roles`.
+- **Clients.** Core's `applyVersions()` reports `rolesNeedsRefresh` and invalidates the entities and menu nodes; the app's guard treats it like an entities change (entities plus `RoleRefreshService`); the MCP server's shared check refreshes entities on it, and each session rebuilds its per-user schema only when its own `roles` row moves.
+
+### Rejected alternatives
+
+- **A per-caller hash of the grants themselves** (every `permission_roles` row of the caller's roles): correct, but it scans grants on every navigation; grants grow with entities times roles, while touching a role costs one indexed update per write.
+- **A hash column on `metadata.roles`**: a second derived value to keep consistent; `updated_at` already exists and is what the row reads.
+- **Keeping permissions in the `entities` row**: a revoke still moves nothing, and a grant still refetches for everyone.
+
+### Files
+
+| Purpose | File |
+|---------|------|
+| Migration | `postgres/migrations/deploy/v0-101-1-permission-cache-rows.sql` |
+| SQL test | `tests/functional/v0-101-1-permission-cache-rows-test.sh` |
+| Full-stack test (PostgREST) | `tests/functional/v0-101-1-permission-cache-fullstack-test.sh` |
+| Browser test | `tests/e2e/permission-cache.spec.ts` |
+| MCP test | `tools/mcp-server/tests/integration/mcp-permission-cache-tests.mjs` |
+| Cache rows reference | `docs/development/SCHEMA_CACHE_VERSIONING.md` |
