@@ -112,6 +112,7 @@ jobs:
               v0-88-0-instance-secrets-test.sh
               v0-88-0-signed-file-urls-test.sh
               v0-39-0-file-admin-test.sh
+              v0-101-1-permission-cache-fullstack-test.sh
           - example: community-center
             # recurring-sweep stops and restarts the worker, so it runs last.
             functional: >-

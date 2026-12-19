@@ -40,13 +40,14 @@ export default defineConfig({
     },
     // Data-integrity suite (pothole and community-center; run-integrity.sh). Not part of the
     // equivalence flows. integrity.spec.ts needs pothole's columns, integrity-series.spec.ts
-    // community-center's series; each example runs only its own file.
+    // community-center's series; each example runs only its own files. permission-cache.spec.ts
+    // (v0.101.1) needs pothole's grants and runs with pothole's.
     {
       name: 'integrity',
       testDir: import.meta.dirname,
       testMatch: example === 'community-center'
         ? /\/tests\/e2e\/integrity-series\.spec\.ts$/
-        : /\/tests\/e2e\/integrity\.spec\.ts$/,
+        : /\/tests\/e2e\/(integrity|permission-cache)\.spec\.ts$/,
       testIgnore: ['**/node_modules/**', '**/.artifacts/**'],
       // Each test takes well under a minute; this bounds a failed test's teardown.
       timeout: 3 * 60_000,

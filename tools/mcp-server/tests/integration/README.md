@@ -16,6 +16,10 @@ Tests the MCP server against a real PostgreSQL + PostgREST + Keycloak environmen
 10. **Anonymous access** — web_anon role behavior
 11. **HTTP transport** — health, CORS, OAuth discovery, multi-role tool calls
 12. **SDK divergence ledger regressions** — mixed-case entity names, empty column lists, User filters by UUID, status-gated actions on embedded Status values, transitions via RPC, strict equality and number-only ordering in conditions, refusing actions on records that cannot be loaded, malformed conditions, empty-result totals, FK names containing `%`/`*`
+13. **Derived roles** (v0.101.0, `mcp-derived-role-tests.mjs`) — a profile record given and taken away mid-session changes the session's permissions
+14. **Permission cache** (v0.101.1, `mcp-permission-cache-tests.mjs`) — a grant revoked and given back mid-session reaches the next tool call of a session whose user holds the role, while another user's session fetches no schema
+
+`fixtures/derived-role-fixtures.sql` creates the test-only profile extension `mcp_client_profile` whose linked row gives the derived role `mcp_client` (read and update on the table); both scripts use it.
 
 `fixtures/ledger-fixtures.sql` adds test-only entity actions on `Issue` and `Tag` (data only, no DDL); `run-tests.sh` applies it through `psql` in the `mcp_test_postgres` container before the tool tests.
 
