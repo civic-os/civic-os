@@ -266,12 +266,14 @@ export function createServer(cache: SchemaCache, token?: string, serverInstructi
   const client = new PostgRESTClient({ baseUrl: cache.baseUrl, token });
   const resolver = new NameResolver(cache, client, cacheKey);
 
-  // Fire-and-forget: sync user record from JWT claims when an authenticated user connects.
-  // This ensures the user row and roles are up-to-date without blocking server creation.
+  // Sync the user record from JWT claims when an authenticated user connects, without blocking
+  // server creation. The user's first per-user schema load waits for it (v0.101.0): the refresh may
+  // link the profile records that give derived roles, which change what the user may see.
   if (token) {
-    client.data.refreshCurrentUser().catch((err: unknown) => {
+    const signIn = client.data.refreshCurrentUser().catch((err: unknown) => {
       logger.warn('refresh_current_user failed', { error: err instanceof Error ? err.message : String(err), user_id: userId });
     });
+    if (cacheKey) cache.noteSignIn(cacheKey, signIn);
   }
 
   const server = new McpServer(

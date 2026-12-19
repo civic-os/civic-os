@@ -20,7 +20,9 @@
 #   9. update_record — last-write-wins update of the created record
 #  10. Anonymous access — web_anon role (no JWT) sees limited entities
 #  11. HTTP transport — health, CORS, OAuth discovery, multi-role tool calls
-#  12. SDK divergence ledger regressions — mixed-case entity names (N-01),
+#  12. Derived roles (v0.101.0) — a profile record given and taken away
+#      mid-session changes the session's permissions (testuser)
+#  13. SDK divergence ledger regressions — mixed-case entity names (N-01),
 #      empty column lists (Q-14), User filters by UUID (N-04), status-gated
 #      actions on embedded Status values (A-01), transitions via RPC (A-03),
 #      condition parity (C-02, C-03, C-05, C-06), empty-result totals (Q-16),
@@ -134,6 +136,15 @@ else
   fail "Integration fixtures" "psql could not apply fixtures/ledger-fixtures.sql"
 fi
 
+# Test-only profile extension with a derived role (v0.101.0). DDL, unlike the
+# ledger fixtures: pothole has no profile extension. Idempotent for re-runs.
+if docker exec -i mcp_test_postgres psql -U postgres -d civic_os_test -v ON_ERROR_STOP=1 -q \
+    < "$SCRIPT_DIR/fixtures/derived-role-fixtures.sql" > /dev/null; then
+  pass "Applied integration fixtures (derived-role-fixtures.sql)"
+else
+  fail "Integration fixtures" "psql could not apply fixtures/derived-role-fixtures.sql"
+fi
+
 # ============================================================================
 # Phase 2: Get JWT from Keycloak (Direct Access Grant)
 # ============================================================================
@@ -203,6 +214,35 @@ while IFS= read -r line; do
       ;;
   esac
 done < <(node "$SCRIPT_DIR/mcp-tool-tests.mjs" "$POSTGREST_URL" "$ACCESS_TOKEN" 2>&1)
+
+# ============================================================================
+# Phase 3b: Derived roles (v0.101.0) through one MCP session, as a plain user
+# ============================================================================
+
+echo ""
+echo "=== Phase 3b: Derived Roles ==="
+
+USER_TOKEN=$(curl -sf -X POST "$TOKEN_URL" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=password" \
+  -d "client_id=$CLIENT_ID" \
+  -d "username=testuser" \
+  -d "password=testuser" 2>/dev/null | jq -r '.access_token // empty' || true)
+
+if [ -z "$USER_TOKEN" ]; then
+  fail "Derived roles" "could not get a token for testuser"
+else
+  while IFS= read -r line; do
+    case "$line" in
+      PASS:*) pass "${line#PASS:}" ;;
+      FAIL:*)
+        msg="${line#FAIL:}"
+        fail "${msg%%|*}" "${msg#*|}"
+        ;;
+      *) echo "  $line" ;;
+    esac
+  done < <(node "$SCRIPT_DIR/mcp-derived-role-tests.mjs" "$POSTGREST_URL" "$USER_TOKEN" mcp_test_postgres 2>&1)
+fi
 
 # ============================================================================
 # Phase 4: Anonymous access test (no JWT)
