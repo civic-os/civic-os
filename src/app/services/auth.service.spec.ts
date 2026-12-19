@@ -113,6 +113,31 @@ describe('AuthService', () => {
             expect(service.userRefreshed()).toBe(true);
         });
 
+        it('loads permissions only after refresh_current_user() answers (derived roles, v0.101.0)', () => {
+            const data = TestBed.inject(DataService) as any;
+            const reply = new Subject<{ success: boolean }>();
+            data.refreshCurrentUser.mockReturnValue(reply);
+
+            keycloakEventSignal.set({ type: KeycloakEventType.Ready, args: true });
+            TestBed.flushEffects();
+            TestBed.inject(HttpTestingController).expectNone(r => r.url.includes('rpc/get_current_user_permissions'));
+
+            reply.next({ success: true });
+            TestBed.inject(HttpTestingController).expectOne(r => r.url.includes('rpc/get_current_user_permissions')).flush([]);
+            expect(service.permissionsLoaded()).toBe(true);
+        });
+
+        it('still loads permissions when the refresh fails', () => {
+            const data = TestBed.inject(DataService) as any;
+            data.refreshCurrentUser.mockReturnValue(throwError(() => new Error('network')));
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            keycloakEventSignal.set({ type: KeycloakEventType.Ready, args: true });
+            TestBed.flushEffects();
+
+            TestBed.inject(HttpTestingController).expectOne(r => r.url.includes('rpc/get_current_user_permissions')).flush([]);
+        });
+
         it('marks it returned when the refresh fails, so nothing waits forever', () => {
             const data = TestBed.inject(DataService) as any;
             data.refreshCurrentUser.mockReturnValue(throwError(() => new Error('network')));

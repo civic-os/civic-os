@@ -188,6 +188,8 @@ export const EN_TRANSLATIONS: Record<string, string> = {
   'permissions.revoke_admin_cancel': 'Cancel',
   'permissions.update_failed': 'Could not update the permission. Please try again.',
   'permissions.dismiss': 'Dismiss',
+  'permissions.derived_badge': 'Derived',
+  'permissions.derived_hint': 'Profile records give this role, so it cannot be assigned to users or delegated.',
   'a11y.display_name_for': 'Display name for {{entity}}',
   'a11y.description_for': 'Description for {{entity}}',
   'a11y.enabled_for': 'Enabled: {{entity}}',

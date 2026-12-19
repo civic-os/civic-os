@@ -153,7 +153,8 @@ describe('SchemaInspectorPanelComponent', () => {
         };
         mockPermissionsService = {
             getRoles: vi.fn().mockName("PermissionsService.getRoles"),
-            getRolePermissions: vi.fn().mockName("PermissionsService.getRolePermissions")
+            getRolePermissions: vi.fn().mockName("PermissionsService.getRolePermissions"),
+            getUserRoles: vi.fn().mockName("PermissionsService.getUserRoles")
         };
         mockAuthService = {
             isAdmin: vi.fn().mockName("AuthService.isAdmin"),
@@ -168,6 +169,7 @@ describe('SchemaInspectorPanelComponent', () => {
         mockSchemaService.getPropertiesForEntity.mockReturnValue(of([]));
         mockPermissionsService.getRoles.mockReturnValue(of([]));
         mockPermissionsService.getRolePermissions.mockReturnValue(of([]));
+        mockPermissionsService.getUserRoles.mockReturnValue(of(['user']));
 
         await TestBed.configureTestingModule({
             imports: [SchemaInspectorPanelComponent],
@@ -505,6 +507,27 @@ describe('SchemaInspectorPanelComponent', () => {
 
         it('should format type without character length', () => {
             expect(component.formatDataType(mockStatusProperty)).toBe('int4');
+        });
+    });
+
+    describe('permission matrix (derived roles, v0.101.0)', () => {
+        it('shows the effective roles from get_user_roles(), not only the token roles', async () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            mockPermissionsService.getRoles.mockReturnValue(of([
+                { id: 1, display_name: 'Anonymous', role_key: 'anonymous' },
+                { id: 2, display_name: 'User', role_key: 'user' },
+                { id: 9, display_name: 'Active Client', role_key: 'active_client', is_derived: true },
+                { id: 3, display_name: 'Editor', role_key: 'editor' }
+            ]));
+            mockPermissionsService.getUserRoles.mockReturnValue(of(['user', 'active_client']));
+
+            const derivedFixture = TestBed.createComponent(SchemaInspectorPanelComponent);
+            derivedFixture.componentRef.setInput('systemTypes', new Set<string>());
+            derivedFixture.componentRef.setInput('entity', mockEntity);
+            derivedFixture.detectChanges();
+
+            const keys = derivedFixture.componentInstance.permissionMatrix().map(row => row.role.role_key);
+            expect(keys).toEqual(['anonymous', 'user', 'active_client']);
         });
     });
 

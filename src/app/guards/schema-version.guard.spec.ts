@@ -93,6 +93,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: false
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(noChanges));
@@ -125,6 +126,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(entitiesChanged));
@@ -155,6 +157,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(propertiesChanged));
@@ -186,6 +189,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(bothChanged));
@@ -216,6 +220,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(profileChanged));
@@ -247,6 +252,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(configChanged));
@@ -275,6 +281,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(statusesChanged));
@@ -299,6 +306,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(categoriesChanged));
@@ -324,6 +332,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: true,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(menuChanged));
@@ -338,6 +347,33 @@ describe('schemaVersionGuard', () => {
         expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
     });
 
+    it('should reload everything computed from roles when the derived roles version changed', async () => {
+        const rolesChanged: CacheUpdateCheck = {
+            entitiesNeedsRefresh: false,
+            propertiesNeedsRefresh: false,
+            constraintMessagesNeedsRefresh: false,
+            profileExtensionsNeedsRefresh: false,
+            instanceConfigNeedsRefresh: false,
+            statusesNeedsRefresh: false,
+            categoriesNeedsRefresh: false,
+            menuNeedsRefresh: false,
+            reportsNeedsRefresh: false,
+            translationsNeedsRefresh: false,
+            rolesNeedsRefresh: true,
+            hasChanges: true
+        };
+        mockVersionService.checkForUpdates.mockReturnValue(of(rolesChanged));
+
+        const result = await TestBed.runInInjectionContext(() =>
+            firstValueFrom(schemaVersionGuard(mockRoute, mockState) as Observable<boolean>));
+
+        expect(result).toBe(true);
+        expect(mockRoleRefresh.refresh).toHaveBeenCalledTimes(1);
+        expect(mockRoleRefresh.refresh).toHaveBeenCalledWith({ schema: true });
+        expect(mockSchemaService.refreshPropertiesCache).not.toHaveBeenCalled();
+        expect(mockSchemaService.refreshMenuCache).not.toHaveBeenCalled();
+    });
+
     it('should drop every translated cache once when the translations version changed', async () => {
         const translationsChanged: CacheUpdateCheck = {
             entitiesNeedsRefresh: true,
@@ -350,6 +386,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: true,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: true,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(translationsChanged));
@@ -387,6 +424,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: true,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(mixed));
@@ -411,6 +449,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: true,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(menuOnly));
@@ -435,6 +474,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: true,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(reportsOnly));
@@ -459,6 +499,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: true,
             translationsNeedsRefresh: true,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(reportsAndTranslations));
@@ -482,6 +523,7 @@ describe('schemaVersionGuard', () => {
             menuNeedsRefresh: false,
             reportsNeedsRefresh: false,
             translationsNeedsRefresh: false,
+            rolesNeedsRefresh: false,
             hasChanges: true
         };
         mockVersionService.checkForUpdates.mockReturnValue(of(bothChanged));

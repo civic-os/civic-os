@@ -21,8 +21,9 @@ import { Observable, map } from 'rxjs';
 import { getPostgrestUrl } from '../config/runtime';
 
 export interface CacheVersion {
-  cache_name: 'entities' | 'properties' | 'constraint_messages' | 'profile_extensions' | 'instance_config' | 'statuses' | 'categories' | 'menu' | 'reports' | 'translations';
-  version: string; // ISO timestamp
+  cache_name: 'entities' | 'properties' | 'constraint_messages' | 'profile_extensions' | 'instance_config' | 'statuses' | 'categories' | 'menu' | 'reports' | 'translations' | 'roles';
+  /** Opaque: compare for equality only. Timestamps for most rows; `roles` is a fingerprint (v0.101.0). */
+  version: string;
 }
 
 export interface CacheUpdateCheck {
@@ -38,6 +39,11 @@ export interface CacheUpdateCheck {
   reportsNeedsRefresh: boolean;
   /** A translation was added, edited or deleted: every translated cache is stale. */
   translationsNeedsRefresh: boolean;
+  /**
+   * The caller's derived roles changed (v0.101.0): `check_jwt()` computed a different set from their
+   * profile extension records, so permissions, entity flags, menu and dashboards are stale.
+   */
+  rolesNeedsRefresh: boolean;
   hasChanges: boolean;
 }
 
@@ -58,6 +64,7 @@ export class VersionService {
   private menuVersion: string | null = null;
   private reportsVersion: string | null = null;
   private translationsVersion: string | null = null;
+  private rolesVersion: string | null = null;
 
   /**
    * Initialize version tracking by fetching current versions from database.
@@ -91,6 +98,7 @@ export class VersionService {
           menuNeedsRefresh: false,
           reportsNeedsRefresh: false,
           translationsNeedsRefresh: false,
+          rolesNeedsRefresh: false,
           hasChanges: false
         };
 
@@ -104,6 +112,7 @@ export class VersionService {
         const dbMenuVersion = versions.find(v => v.cache_name === 'menu')?.version;
         const dbReportsVersion = versions.find(v => v.cache_name === 'reports')?.version;
         const dbTranslationsVersion = versions.find(v => v.cache_name === 'translations')?.version;
+        const dbRolesVersion = versions.find(v => v.cache_name === 'roles')?.version;
 
         // Check entities cache
         if (dbEntitiesVersion && this.entitiesVersion && dbEntitiesVersion !== this.entitiesVersion) {
@@ -165,6 +174,12 @@ export class VersionService {
           result.hasChanges = true;
         }
 
+        // Check derived roles (a per-caller fingerprint; an instance older than v0.101.0 has no row)
+        if (dbRolesVersion && this.rolesVersion && dbRolesVersion !== this.rolesVersion) {
+          result.rolesNeedsRefresh = true;
+          result.hasChanges = true;
+        }
+
         // Update local versions after check
         this.updateLocalVersions(versions);
 
@@ -197,6 +212,7 @@ export class VersionService {
     const menuVersion = versions.find(v => v.cache_name === 'menu');
     const reportsVersion = versions.find(v => v.cache_name === 'reports');
     const translationsVersion = versions.find(v => v.cache_name === 'translations');
+    const rolesVersion = versions.find(v => v.cache_name === 'roles');
 
     if (entitiesVersion) {
       this.entitiesVersion = entitiesVersion.version;
@@ -237,6 +253,10 @@ export class VersionService {
     if (translationsVersion) {
       this.translationsVersion = translationsVersion.version;
     }
+
+    if (rolesVersion) {
+      this.rolesVersion = rolesVersion.version;
+    }
   }
 
   /**
@@ -253,6 +273,7 @@ export class VersionService {
     this.menuVersion = null;
     this.reportsVersion = null;
     this.translationsVersion = null;
+    this.rolesVersion = null;
   }
 
   /**

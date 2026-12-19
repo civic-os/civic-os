@@ -18,7 +18,7 @@
 --   5. check_jwt() stores the caller's derived keys in civic_os.derived_roles
 --   6. get_user_roles() appends them
 --   7. Guards: Keycloak sync, user_roles, role delegation, get_roles(), get_manageable_roles()
---   8. Landing tie-break in get_user_default_dashboard()
+--   8. Landing tie-break in get_user_default_dashboard(); 8b. Permissions page translations
 --   9. schema_cache_versions: version becomes text, new per-caller roles row
 
 BEGIN;
@@ -831,6 +831,25 @@ BEGIN
   RETURN v_dashboard_id;
 END;
 $$;
+
+-- ============================================================================
+-- 8b. Translations for the derived role marker on the Permissions page (ui strings only)
+-- ============================================================================
+
+INSERT INTO metadata.translations (source_type, source_key, locale, translated_text) VALUES
+('ui', 'permissions.derived_badge', 'en', 'Derived'),
+('ui', 'permissions.derived_badge', 'es', 'Derivado'),
+('ui', 'permissions.derived_badge', 'ar', 'مشتق'),
+('ui', 'permissions.derived_badge', 'fr', 'Dérivé'),
+('ui', 'permissions.derived_badge', 'de', 'Abgeleitet'),
+('ui', 'permissions.derived_badge', 'ps', 'مشتق'),
+('ui', 'permissions.derived_hint', 'en', 'Profile records give this role, so it cannot be assigned to users or delegated.'),
+('ui', 'permissions.derived_hint', 'es', 'Los registros de perfil otorgan este rol, por lo que no se puede asignar a usuarios ni delegar.'),
+('ui', 'permissions.derived_hint', 'ar', 'تمنح سجلات الملف الشخصي هذا الدور، لذا لا يمكن إسناده إلى المستخدمين أو تفويضه.'),
+('ui', 'permissions.derived_hint', 'fr', 'Les fiches de profil donnent ce rôle : il ne peut donc être ni attribué aux utilisateurs ni délégué.'),
+('ui', 'permissions.derived_hint', 'de', 'Profildatensätze vergeben diese Rolle, daher kann sie weder Benutzern zugewiesen noch delegiert werden.'),
+('ui', 'permissions.derived_hint', 'ps', 'د پروفایل ریکارډونه دا رول ورکوي، نو کاروونکو ته نه ورکول کیږي او نه سپارل کیږي.')
+ON CONFLICT (source_type, source_key, locale) DO NOTHING;
 
 -- ============================================================================
 -- 9. schema_cache_versions: text versions and a per-caller roles row

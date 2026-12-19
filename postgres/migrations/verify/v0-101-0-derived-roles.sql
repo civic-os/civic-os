@@ -63,6 +63,11 @@ BEGIN
     RAISE EXCEPTION 'public.schema_cache_versions.version must be text';
   END IF;
 
+  IF (SELECT count(DISTINCT locale) FROM metadata.translations
+      WHERE source_type = 'ui' AND source_key = 'permissions.derived_hint') < 6 THEN
+    RAISE EXCEPTION 'permissions.derived_hint is not translated into the six core locales';
+  END IF;
+
   IF NOT EXISTS (SELECT 1 FROM public.schema_cache_versions WHERE cache_name = 'roles') THEN
     RAISE EXCEPTION 'public.schema_cache_versions has no roles row';
   END IF;

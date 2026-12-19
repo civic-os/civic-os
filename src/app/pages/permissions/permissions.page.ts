@@ -25,6 +25,7 @@ import { AuthService } from '../../services/auth.service';
 import { forkJoin, of, switchMap, map, catchError, BehaviorSubject, take, tap, shareReplay } from 'rxjs';
 import { CosModalComponent } from '../../components/cos-modal/cos-modal.component';
 import { TranslatePipe } from '../../pipes/translate.pipe';
+import { ContrastTextDirective } from '../../directives/contrast-text.directive';
 
 type PermissionTab = 'tables' | 'actions' | 'delegation';
 
@@ -46,7 +47,7 @@ interface PermissionsData {
 @Component({
   selector: 'app-permissions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, CosModalComponent, TranslatePipe],
+  imports: [FormsModule, CosModalComponent, TranslatePipe, ContrastTextDirective],
   templateUrl: './permissions.page.html',
   styleUrl: './permissions.page.css'
 })
@@ -522,8 +523,14 @@ export class PermissionsPage {
   delegationLoading = signal(false);
   delegationManagedIds = signal<Set<number>>(new Set());
 
-  /** Roles eligible for delegation (excludes 'anonymous' — framework-only permission role). */
-  delegationRoles = computed(() => this.roles().filter(r => r.role_key !== 'anonymous'));
+  /**
+   * Roles eligible for delegation: not 'anonymous' (framework-only permission role) and not derived
+   * roles (v0.101.0), which profile records give and nobody assigns.
+   */
+  delegationRoles = computed(() => this.roles().filter(r => r.role_key !== 'anonymous' && !r.is_derived));
+
+  /** The selected role, to mark a derived one next to the selector. */
+  selectedRole = computed(() => this.roles().find(r => r.id === this.selectedRoleId()));
 
   // Delete role state
   showDeleteModal = signal(false);

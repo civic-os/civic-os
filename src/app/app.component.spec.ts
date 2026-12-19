@@ -47,7 +47,6 @@ describe('AppComponent', () => {
     beforeEach(async () => {
         mockAuthService = {
             isAdmin: vi.fn().mockName("AuthService.isAdmin"),
-            hasRole: vi.fn().mockName("AuthService.hasRole"),
             authenticated: vi.fn().mockName("AuthService.authenticated"),
             hasPermission: vi.fn().mockName("AuthService.hasPermission"),
             isRealAdmin: vi.fn().mockName("AuthService.isRealAdmin"),
