@@ -38,7 +38,9 @@ Starting with Keycloak 26.7.1, admin roles granted via **protocol mappers** no l
 
 1. **Keycloak Admin → Clients → `civic-os-service-account` → Service Account Roles** — confirm `manage-users`, `view-users`, `view-realm`, `manage-realm` are **directly assigned** (shown under the "Service Account Roles" tab), not injected via protocol mappers.
 
-2. **Keycloak Admin → Clients → each frontend client → Valid Redirect URIs** — starting with 26.7.3, redirect URIs containing OIDC response parameters (`state`, `code`, `session_state`) are rejected. Clean app URLs like `https://example.com/*` are fine.
+2. **Before upgrading to 26.8+: Keycloak Admin → Clients → `civic-os-service-account` → Client scopes**. Add `kc-admin-api` as a **Default** scope. 26.8 creates the scope in every realm but doesn't add it to existing clients, and from 26.8 on the Admin REST API refuses tokens without it (HTTP 401), even when the roles above are directly assigned. The worker's role sync and user provisioning jobs then fail with `fetch roles returned 401`. If the scope isn't listed before you upgrade, add it right after. The worker fetches a new token on its next job, so it needs no restart.
+
+3. **Keycloak Admin → Clients → each frontend client → Valid Redirect URIs** — starting with 26.7.3, redirect URIs containing OIDC response parameters (`state`, `code`, `session_state`) are rejected. Clean app URLs like `https://example.com/*` are fine.
 
 ### 3. Test in Dev First
 

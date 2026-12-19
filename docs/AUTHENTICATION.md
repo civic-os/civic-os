@@ -364,7 +364,12 @@ The consolidated worker needs a Keycloak service account to create users and man
    - Click "Assign role" → Filter by clients → Select `realm-management`
    - Assign: `manage-users`, `view-users`, `view-realm`, `manage-realm`
 
-4. **Configure worker environment variables**:
+4. **Add the admin API scope** (Keycloak 26.8+):
+   - Go to: Clients → civic-os-service-account → Client scopes tab
+   - Click "Add client scope" → select `kc-admin-api` → Add as **Default**
+   - Since 26.8 the Admin REST API refuses tokens without this scope (HTTP 401, logged at debug level as "Token is missing the required admin API scope"), so every role sync and user provisioning job fails even though the roles above are assigned. Realms created before 26.8 don't get the scope on their clients when Keycloak upgrades.
+
+5. **Configure worker environment variables**:
    ```bash
    KEYCLOAK_SERVICE_ACCOUNT_CLIENT_ID=civic-os-service-account
    KEYCLOAK_SERVICE_ACCOUNT_CLIENT_SECRET=<secret from step 2>
