@@ -308,7 +308,8 @@ docker-compose up -d
 - **Email notifications** — borrower approval and tool reservation notifications
 - **MEK workflow** — multi-entity coordination with training records and census block groups
 - **Nested dimension** (v0.86.0) — `tool_categories` is the registered `tool_category` dimension with up to three levels (Hand Tools › Digging & Soil › Shovels), so a tool type's Category is a searchable tree select ordered by `sort_order`, and a category's Parent field refuses cycles; `48_neh_tool_category_dimension.sql` reverses the earlier move into the Category system (31) with a superseding schema decision, and `49_neh_tool_categories_rls.sql` gives the table the RLS policies every other NEH table has
-- **Report and stat cards** (v0.99.0) — `50_neh_lending_report.sql` builds `report_tool_borrowers`, a `security_invoker` VIEW of distinct borrowers and served reservations per month, quarter and fiscal year, per tool category (rolled up to its ancestors through `dimension_closure()`) and for all categories, with borrower counts from 1 to 4 suppressed through `report_cell_suppressed()`. It registers the VIEW as report `tool_borrowers` and adds the NEH Lending Impact dashboard, whose four `stat_card` widgets name the report, measure, bucket and comparison by key, one of them pinned to the Hand Tools category. The mock data generator creates no tool lines on reservations, so the cards read 0 until reservations with tools are approved
+- **Report and stat cards** (v0.99.0) — `50_neh_lending_report.sql` builds `report_tool_borrowers`, a `security_invoker` VIEW of distinct borrowers and served reservations per month, quarter and fiscal year, per tool category (rolled up to its ancestors through `dimension_closure()`) and for all categories, with borrower counts from 1 to 4 suppressed through `report_cell_suppressed()`. It registers the VIEW as report `tool_borrowers` and adds the NEH Lending Impact dashboard, whose four `stat_card` widgets name the report, measure, bucket and comparison by key, one of them pinned to the Hand Tools category. The cards read 0 on a fresh stack; `generate-mock-data.ts` fills them (Mock Data Generation below)
+- **Reading another script's report** (v0.102.0) — `51_neh_funder_summary.sql` is a separate pack (`pack:neh_funder_summary`) that reads report `tool_borrowers`: it first calls `assert_interface()` with a `report` element naming the key, the VIEW, invoker rights, the measures and axis it uses and the six columns it reads, then builds `report_lending_fiscal_summary` (fiscal-year totals and reservations per borrower), registers it as report `lending_fiscal_summary` and adds a fifth card to NEH Lending Impact. If `tool_borrowers` is later re-registered in a way the declaration rules out, the next run of 51 stops with `55000` before it changes anything
 
 **Key tables:** `tool_categories`, `tool_types`, `tool_instances`, `borrowers`, `tool_reservations`, `projects`, `parcels`, `building_use_requests`, `building_use_event_details`, `building_use_room_preferences`
 
@@ -383,7 +384,7 @@ docker-compose up -d    # Fresh start
 
 ## Mock Data Generation
 
-Five examples include mock data generators:
+Six examples include mock data generators:
 
 ```bash
 # Generate fresh mock data
@@ -392,12 +393,21 @@ npm run generate broader-impacts
 npm run generate community-center
 npm run generate staff-portal
 npm run generate storymap
+npm run generate neighborhood-hub
 
 # SQL output only (for inspection)
 npm run generate pothole -- --sql
 ```
 
 Configuration files: `examples/<name>/mock-data-config.json`
+
+`npm run generate` loads the example's `.env`. Without one, run a generator directly with the connection in the environment, for example on the Neighborhood Hub stack:
+
+```bash
+cd examples/neighborhood-hub && POSTGRES_PASSWORD=<password> npx ts-node generate-mock-data.ts
+```
+
+The Neighborhood Hub generator differs from the others: it knows the tool library's domain rather than filling every table from the schema. It keeps everything the init scripts seed (logins, tool catalog, categories) and adds borrowers, reservations and training records. Each reservation is inserted already in its final state (a submitted guided form with a tools step, tool lines, a work site and a workflow status, plus a checkout once picked up), so the workflow triggers that run on UPDATE (overlap check, notifications, checkout creation) never fire and no emails are queued. Reservations spread over the past 18 months, with a group served this month, so every NEH Lending Impact card shows a number and some months still show suppression. Its rows belong to users whose email ends in `@mock-neh.example`; each run deletes the previous run's rows first, so it can be re-run.
 
 ---
 

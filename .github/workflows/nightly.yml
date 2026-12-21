@@ -215,6 +215,7 @@ jobs:
             functional: >-
               neh-access-hardening-test.sh
               v0-48-0-guided-form-system-test.sh
+              neh-report-interface-test.sh
           # client-intake has no integrity job either; its compose env turns the
           # worker's reconcile tick off, so the retention test drives each tick.
           - example: client-intake

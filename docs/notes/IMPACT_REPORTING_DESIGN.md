@@ -1,6 +1,6 @@
 # Impact Reporting Design
 
-**Status**: Directional design. The dimensions and module registries (v0.85.0) and the `Dimension` property type (v0.86.0) are built, in issue #135; fill exemptions and `dimension_ancestors()` (v0.94.0, issues #228 and #229) are built. *Amended 2026-12-18:* core report helpers and a keyed report registry replace the measure engine (issue #298, replacing #235); the helpers, the registry and the stat card widget that reads it (issue #279) are built in v0.99.0 (Build amendments, 2026-12-18); report packs and the rest are not scheduled.
+**Status**: Directional design. The dimensions and module registries (v0.85.0) and the `Dimension` property type (v0.86.0) are built, in issue #135; fill exemptions and `dimension_ancestors()` (v0.94.0, issues #228 and #229) are built. *Amended 2026-12-18:* core report helpers and a keyed report registry replace the measure engine (issue #298, replacing #235); the helpers, the registry and the stat card widget that reads it (issue #279) are built in v0.99.0 (Build amendments, 2026-12-18), and interface checks name registered reports since v0.102.0 (issue #301); report packs and the rest are not scheduled.
 **Date**: 2026-11-02
 **Audience**: Civic OS contributors building the Woven module line; integrators who will install report packs.
 
@@ -297,7 +297,7 @@ Three tables, all written only through the registration function:
 **What changes for packs.**
 - A pack script creates its VIEWs (`DROP VIEW`, then `CREATE VIEW`, repeating `WITH (security_invoker = true)` unless the VIEW is meant to run as its owner) and registers each one.
 - Woven may generate those VIEWs from a pack spec when it writes the pack. That generator belongs to the authoring tools, not to core, and it changes nothing at run time.
-- A bridge pack's VIEW reads both modules' published tables, never another pack's VIEWs, so either pack can reshape its VIEWs without breaking the bridge.
+- A bridge pack's VIEW reads both modules' published tables, never another pack's VIEWs, so either pack can reshape its VIEWs without breaking the bridge. *Amended 2026-12-21 (#301, v0.102.0):* a pack may read another pack's *registered report*, by declaring it as a `report` element in its interface check (key, optionally the VIEW and the rights it runs with, the measures, axes and columns it reads); the owning pack can still reshape everything the declaration leaves out, and a change to what it lists stops the reader's next install instead of breaking it silently. A total that the reader's callers may see without the rows behind it is the case this serves: the report runs as its owner, and the reader declares `runs_as: owner`. Unregistered pack VIEWs stay off limits. See `docs/notes/MODULE_INSTALL_SUPPORT_DESIGN.md` (Decision 11).
 - Pack versions and the domain version work as decision 8 describes.
 
 **Effect on the rest of this design.**
@@ -321,6 +321,7 @@ Three tables, all written only through the registration function:
 - **A `reports_version` singleton, not `MAX(updated_at)`**, feeds the `reports` row of `schema_cache_versions`: unregistering deletes rows, which a maximum cannot see. Label translations move the `translations` row as before, and the app drops its report cache on either row.
 - **Not built in phase 1:** the chart widget's `report` key, the card's link to a filtered List page (a report row has no List page, and mapping a bucket and pins back to an entity's filters is not designed), and threshold colors on the value. Only the change badge is colored, by `trend`.
 - **Example.** The neighborhood-hub example registers `tool_borrowers` (`init-scripts/50_neh_lending_report.sql`): distinct borrowers (non-additive, suppressed below 5) and served reservations (additive) by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`, with an all-categories row, and a four-card "NEH Lending Impact" dashboard.
+- **Reading a report from another script** (v0.102.0, #301). The neighborhood-hub example's `init-scripts/51_neh_funder_summary.sql` reads `tool_borrowers` through its own invoker VIEW, after `assert_interface()` checks a `report` element for it, registers the result as `lending_fiscal_summary` and adds a fifth card.
 
 ### Measure registry
 
