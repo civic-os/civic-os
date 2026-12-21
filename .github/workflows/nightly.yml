@@ -113,6 +113,7 @@ jobs:
               v0-88-0-instance-secrets-test.sh
               v0-88-0-signed-file-urls-test.sh
               v0-39-0-file-admin-test.sh
+              v0-101-1-permission-cache-fullstack-test.sh
           - example: community-center
             # recurring-sweep stops and restarts the worker, so it runs last.
             functional: >-
@@ -215,6 +216,7 @@ jobs:
             functional: >-
               neh-access-hardening-test.sh
               v0-48-0-guided-form-system-test.sh
+              neh-report-interface-test.sh
           # client-intake has no integrity job either; its compose env turns the
           # worker's reconcile tick off, so the retention test drives each tick.
           - example: client-intake

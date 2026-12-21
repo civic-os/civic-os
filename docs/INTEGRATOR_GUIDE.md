@@ -1143,6 +1143,7 @@ Parameters:
 **`set_role_permission(p_role_id INT, p_table_name TEXT, p_permission TEXT, p_granted BOOLEAN)`**
 - Grants or revokes permission for a role on a table
 - Creates permission record if it doesn't exist
+- Since v0.101.1, any write to `metadata.permission_roles` (through this function, the Permissions page or plain SQL) touches the role's `updated_at`, so open sessions of that role's holders pick up the change on their next navigation; other users refetch nothing
 - **Use case**: Seed scripts that configure RBAC
 
 **`create_role(p_display_name TEXT, p_description TEXT)`** → INT
@@ -5621,6 +5622,7 @@ DETAIL: public.programs.parent_id: type integer, required bigint (required by sh
 | `rpc` | **`name`** (`schema.function`), **`args`** (types in order, possibly `[]`), `returns`, `source` | The exact signature resolves; `returns` (`bigint`, `setof bigint`, `TABLE(a integer, b text)`) matches after normalizing type names |
 | `dimension` | **`key`**, `table`, `columns` (roles `key`, `label`, `parent`, `active`, `external_id`, and `sort` since v0.86.0), `keys` (v0.98.0), `source` | The key is registered (`missing_dimension`); `keys` exist in the registry's `external_id` column (below); when given, the registry names the same table and, per declared role, the same column, and that column still exists (`dimension_mismatch`, which is how a registry row left stale by a column rename comes to light). Undeclared roles are not compared. `sort` compares with the registry's sort column, including one taken from the `sort_order` convention. Before v0.85.0: `missing_core_feature` |
 | `module` | **`key`**, `version` (`MAJOR.MINOR`), `source` | The key is registered (`missing_module`); with `version: "1.2"`, the installed version has major 1 and minor 2 or higher (`module_version_mismatch`). Before v0.85.0: `missing_core_feature` |
+| `report` (v0.102.0) | **`key`**, `view`, `runs_as` (`invoker` or `owner`), `measures`, `axes`, `columns` (**`name`**, `type`), `source` | The key is registered in the report registry (`missing_report`, and nothing else is checked); its VIEW exists and, when `view` is given, is that VIEW (`report_mismatch`); the VIEW's `security_invoker` option matches `runs_as` (`runs_as_mismatch`); each listed measure and axis is registered for the report (`missing_measure`, `missing_axis`) and its registered column still exists (`report_mismatch`); each listed column exists on the VIEW with a compatible type (`missing_column`, `type_mismatch`, `widened`). Before v0.102.0: `22023` (unknown kind) |
 
 `template` and `source` are free labels used only in messages. Types are written in SQL spelling and normalized, so `int8`, `bigint` and `BIGINT` are the same and `varchar(50)` carries its length. A malformed declaration (an unknown element kind or key, a missing name, an unqualified name, a type that does not resolve) is a bug in the script, and both functions raise `22023` at once.
 
@@ -5663,7 +5665,31 @@ Keys are checked when the comparison runs, at install and upgrade. A value an or
 DETAIL: public.requests.status_id: key closed is missing (no row in metadata.statuses.status_key for status request) (required by shared/requests)
 ```
 
-**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`; from v0.98.0 also `missing_key`, `keys_unresolved`. Info: `widened`, `now_required`; from v0.98.0 also `inactive_key`.
+**Reports (v0.102.0).** A pack that reads another pack's report, through a VIEW of its own, a query or a dashboard widget, declares it by its registry key (see Reports below). The check reads `metadata.report_views` and the live VIEW, so a report re-registered onto another VIEW, switched to owner rights, or stripped of a measure the reader sums stops the install before it writes anything:
+
+```json
+{"element": "report", "key": "tool_borrowers", "source": "report_lending_fiscal_summary",
+ "view": "report_tool_borrowers", "runs_as": "invoker",
+ "measures": ["borrowers", "reservations"], "axes": ["category"],
+ "columns": [
+   {"name": "bucket_kind", "type": "text"},
+   {"name": "bucket_start", "type": "date"},
+   {"name": "borrowers", "type": "bigint"},
+   {"name": "borrowers_suppressed", "type": "boolean"}]}
+```
+
+- **`view`** is optional. Give it when the reader names the VIEW in SQL (a dependent VIEW, a query): a registration moved to another VIEW is then `report_mismatch`, though the old VIEW may still exist. Leave it out when the reader goes through the registry by key and follows wherever it points.
+- **`runs_as`** is compared both ways. A reader declared `invoker` counts with each caller's rights and must not start seeing every row because the report's VIEW became owner-run; one declared `owner` may rely on rows its callers cannot read themselves. The option is read from the VIEW when the check runs, as the registry's `runs_as` column is.
+- **`measures` and `axes`** are registry keys, not column names. A measure or axis the registry still lists but whose column the VIEW no longer has (renamed, dropped) is `report_mismatch` on that column: re-register the report after renaming its columns.
+- **`columns`** are VIEW columns, checked like table columns with the same type rules; a column without `type` is checked for existence only.
+
+Only what the declaration lists is checked; the owner of the report may add measures, axes and columns, or re-register it with other labels, without breaking a reader. The check runs at install and upgrade. Between installs, a reader that is a VIEW over the report keeps PostgreSQL from dropping or re-typing the columns it selects (`DROP VIEW` without `CASCADE` fails), but not from a re-registration or an `ALTER VIEW ... SET (security_invoker = false)`, which the next check reports. Neighborhood Hub's `51_neh_funder_summary.sql` is a worked reader of its `tool_borrowers` report.
+
+```
+DETAIL: tool_borrowers: the view runs as owner, required invoker (required by report_lending_fiscal_summary)
+```
+
+**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`; from v0.98.0 also `missing_key`, `keys_unresolved`; from v0.102.0 also `missing_report`, `report_mismatch`, `runs_as_mismatch`, `missing_measure`, `missing_axis`. Info: `widened`, `now_required`; from v0.98.0 also `inactive_key`.
 
 Both functions write nothing and run as the caller; they read `pg_catalog` and the registries, and, for declared keys, the tables those keys live in. `authenticated` may call them, so other tools can run the same check.
 
@@ -5883,6 +5909,8 @@ Registration refuses (`22023`) an unknown field at any level, a VIEW `public` do
 **Showing it.** A `stat_card` widget names the report key, and optionally a measure, bucket kind, period, comparison, axis pins and a label; see `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig).
 
 Working example: `examples/neighborhood-hub/init-scripts/50_neh_lending_report.sql` builds `report_tool_borrowers` (distinct borrowers and served reservations by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`), registers it as `tool_borrowers`, and adds the four-card "NEH Lending Impact" dashboard.
+
+**Reading another pack's report (v0.102.0).** A pack that builds on a report it does not own declares it as a `report` element in `assert_interface()` (key, optionally the VIEW, the rights it runs with, the measures, axes and columns it reads) and passes the same declaration to `register_module(p_interface)`; see Scripting Instance Changes (`compare_interface()`). `examples/neighborhood-hub/init-scripts/51_neh_funder_summary.sql` reads `tool_borrowers` through its own invoker VIEW `report_lending_fiscal_summary` (one row per fiscal year, with reservations per borrower), registers that as a second report and adds a fifth card to "NEH Lending Impact".
 
 ### Parent-Cycle Guard (v0.85.0+)
 
@@ -7376,6 +7404,44 @@ END IF;
 ```
 
 **Security notes.** The token is 32 random bytes and the database stores only its SHA-256. The send job's arguments hold the token until River prunes the finished job (24 hours by default). River's job table is in the `metadata` schema, which the API does not expose, so only database sessions read it: don't grant read-only reporting roles `metadata.river_job` on instances where invitations protect sensitive records. Accepting needs a signed-in user, and a user who already has a record in the table can't accept a second one.
+
+### Derived Roles (v0.101.0+)
+
+A derived role is a marker role that core computes on every request from the signed-in user's linked profile extension record, optionally only while the record is in given statuses. Use it when a person's relationship to your instance, not an assignment by staff, decides what they see first: active clients land on their own dashboard, applicants on a status page, volunteers on a shift board. Nothing is stored or synced: the role is not in `metadata.user_roles`, Keycloak never hears of it, and it ends the moment the record moves to another status or is deleted. A role granted by hand would need someone to grant and revoke it as records change.
+
+```sql
+SELECT public.add_profile_extension_role(
+  'clients',          -- p_table_name: a registered profile extension
+  'active_client',    -- p_role_key: lower case letters, digits, underscores
+  'Active Client',    -- p_display_name (optional; defaults from the key)
+  'status_id',        -- p_status_column: a Status column of the table (optional)
+  ARRAY['active']     -- p_status_keys: status_key values that grant the role (optional)
+);
+```
+
+| Parameter | Notes |
+|-----------|-------|
+| `p_table_name` | A table in `metadata.user_profile_extensions`. Its user column is `user_fk_column`, else its one unique FK to `civic_os_users` |
+| `p_role_key` | Created as a derived role, or reused when a derived role of that key exists (a repeat call updates its rule) |
+| `p_display_name` | Shown on the Permissions page and in the impersonation list |
+| `p_status_column`, `p_status_keys` | Give both or neither. Neither: any linked record grants the role. Both: the column must be a Status column and every key must exist for its status type |
+
+Only an admin JWT or the deployment role (no JWT, as install scripts run) may call it. It returns the role id, and one role has one rule. Errors: `42501` for any other caller, `42P01` when the table is not a profile extension, `22023` for a malformed key, a status column given without keys (or the reverse), a column that is not a Status column, an unknown status key, an extension with no user column, a built-in key (`anonymous`, `user`, `admin`, `editor`, `manager`), and a key that already belongs to a stored role. A role's kind is fixed when it is created.
+
+**What a derived role is for.** Landing dashboards and menus. `metadata.dashboard_roles` and `metadata.dashboard_role_defaults` take it like any role, `get_user_roles()` returns it, and the app reloads roles, permissions, menu and dashboards on the next navigation after a record's status change (no reload or new sign-in). An install script can ship its own role and dashboard with no dependence on install order. At equal `priority` in the landing choice, a stored role other than `user` wins, then a derived role, then `user`, so staff keep landing by their stored roles and a client who is also a manager lands on the manager's dashboard. Example: `examples/client-intake/init-scripts/36_client_derived_role.sql` registers `active_client` (status `active`) and a "My Services" dashboard that only that role (and admins) can see.
+
+**What it does not do.**
+- It does not replace row-level security. A derived role may hold permissions through `metadata.permission_roles` like any role, but the record's own RLS (`user_id = current_user_id()`) should stay what limits the rows a person reads; do not grant broad access to a role that anyone with a record holds.
+- It cannot be assigned: `assign_user_role()` and inserts into `user_roles` refuse it (`22023`). It is left out of role delegation (`role_can_manage`, `get_manageable_roles()`), and the Permissions page marks it with a "Derived" badge.
+- It never appears in the JWT, so token-based checks do not see it; anything that reads `get_user_roles()`, `has_permission()` or `dashboard_visible()` does.
+- A rule gives nothing while its extension's entity is turned off (v0.100.0).
+- A role without a signed-in user (anonymous) never holds one.
+
+**Impersonation.** While an admin impersonates roles, derived roles are hidden so the impersonated set is exact; impersonate the derived role's key from the Settings list to see what its holders see (the list includes derived roles).
+
+**Removing a rule.** There is no remove function. As the deployment role (or an admin over the API), delete the rule: `DELETE FROM metadata.profile_extension_roles WHERE role_id = (SELECT id FROM metadata.roles WHERE role_key = 'active_client');`. The role then holds for no one, and the role row stays; delete it from `metadata.roles` once no `dashboard_roles`, `dashboard_role_defaults` or `permission_roles` rows name it. Deleting the extension's registration removes its rules.
+
+**Freshness.** Core publishes a per-caller `roles` row in `schema_cache_versions`. Since v0.101.1 it is a hash of all the caller's roles (derived roles included) with each role's `updated_at`, which core moves whenever the role's grants change, so a record's status change, a grant and a revoke all reach the caller's open browser and MCP session on the next navigation or tool call. Since v0.101.0 every `version` in that view is text, compared for equality only; a client that parses versions as dates must stop. See `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md` (Amendment: Derived Roles).
 
 ### v0.65.2 Upgrade Notes
 

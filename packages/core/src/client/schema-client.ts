@@ -72,7 +72,11 @@ import type { Store } from './store.js';
  */
 export interface CacheVersionRow {
   cache_name: string;
-  /** ISO timestamp; compared for equality only. */
+  /**
+   * Opaque; compare for equality only. Most rows hold a timestamp, but the `roles` row
+   * (v0.101.0) holds a per-caller hash: since v0.101.1, of the caller's roles and each
+   * role's version, which moves when the role's grants change.
+   */
   version: string;
 }
 
@@ -99,6 +103,12 @@ export interface CacheVersionCheck {
   translationsNeedsRefresh: boolean;
   /** The `reports` version changed (v0.99.0): the report registry was invalidated. */
   reportsNeedsRefresh: boolean;
+  /**
+   * The caller's `roles` version changed (v0.101.1): the caller gained or lost a role, or a
+   * grant of one of their roles changed. The entities (their permission flags) and the menu
+   * nodes were invalidated; the host reloads anything else computed from the caller's roles.
+   */
+  rolesNeedsRefresh: boolean;
   hasChanges: boolean;
 }
 
@@ -672,7 +682,9 @@ export class SchemaClient implements HandleSource {
    * (since v0.81.1) clears every locale-dependent resource: entities, properties
    * and M:M metadata, constraint messages, static text, statuses, categories,
    * menu nodes, guided forms and (since v0.99.0) the report registry. `reports` (v0.99.0) clears the report
-   * registry. A changed `constraint_messages` or `profile_extensions` is only
+   * registry. `roles` (v0.101.1, a per-caller hash) clears the entities and the menu nodes,
+   * whose permission flags and visible nodes follow the caller's roles and grants; it moves
+   * per caller, unlike the other rows. A changed `constraint_messages` or `profile_extensions` is only
    * reported (the guard ignores the former and hands the latter to
    * ProfileService); call {@link invalidateConstraintMessages} to act on it.
    * Invalidation covers every cached context, not only the current one.
@@ -688,6 +700,7 @@ export class SchemaClient implements HandleSource {
       menuNeedsRefresh: false,
       translationsNeedsRefresh: false,
       reportsNeedsRefresh: false,
+      rolesNeedsRefresh: false,
       hasChanges: false,
     };
     const changed = (name: string): boolean => {
@@ -705,6 +718,7 @@ export class SchemaClient implements HandleSource {
     result.menuNeedsRefresh = changed('menu');
     result.translationsNeedsRefresh = changed('translations');
     result.reportsNeedsRefresh = changed('reports');
+    result.rolesNeedsRefresh = changed('roles');
     result.hasChanges =
       result.entitiesNeedsRefresh ||
       result.propertiesNeedsRefresh ||
@@ -714,7 +728,8 @@ export class SchemaClient implements HandleSource {
       result.categoriesNeedsRefresh ||
       result.menuNeedsRefresh ||
       result.translationsNeedsRefresh ||
-      result.reportsNeedsRefresh;
+      result.reportsNeedsRefresh ||
+      result.rolesNeedsRefresh;
 
     if (result.translationsNeedsRefresh) {
       // Every locale-dependent slot; the narrower invalidations below are then no-ops.
@@ -736,6 +751,10 @@ export class SchemaClient implements HandleSource {
     if (result.categoriesNeedsRefresh) this.invalidateCategories();
     if (result.menuNeedsRefresh) this.invalidateMenuNodes();
     if (result.reportsNeedsRefresh) this.invalidateReports();
+    if (result.rolesNeedsRefresh) {
+      this.invalidateEntities();
+      this.invalidateMenuNodes();
+    }
     return result;
   }
 

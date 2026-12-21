@@ -28,6 +28,8 @@ export interface Role {
   display_name: string;
   description?: string;
   role_key: string;
+  /** Computed per request from a profile extension rule, never assigned (v0.101.0). */
+  is_derived?: boolean;
 }
 
 export interface RolePermission {
@@ -71,6 +73,24 @@ export class PermissionsService {
       catchError((error) => {
         console.error('Error fetching roles:', error);
         return of([]);
+      })
+    );
+  }
+
+  /**
+   * The caller's effective role keys from `get_user_roles()`: stored roles plus derived roles,
+   * or the impersonated roles while an admin impersonates. The token's roles leave out derived ones.
+   * Null when the request fails, so a caller can fall back to the token's roles.
+   */
+  getUserRoles(): Observable<string[] | null> {
+    return this.http.post<string[] | null>(
+      getPostgrestUrl() + 'rpc/get_user_roles',
+      {}
+    ).pipe(
+      map(roles => roles ?? []),
+      catchError((error) => {
+        console.error('Error fetching user roles:', error);
+        return of(null);
       })
     );
   }

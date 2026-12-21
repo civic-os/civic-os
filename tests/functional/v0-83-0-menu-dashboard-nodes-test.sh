@@ -354,9 +354,9 @@ SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 DO $$
 DECLARE v TIMESTAMPTZ;
 BEGIN
-  v := (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'menu');
+  v := (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'menu');
   PERFORM public.set_dashboard_roles(public.md_id('pub2'), ARRAY['md_viewer'], 'show');
-  ASSERT (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'menu') > v,
+  ASSERT (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'menu') > v,
     'set_dashboard_roles() on a placed dashboard moves the menu row of schema_cache_versions';
 END $$;
 

@@ -51,7 +51,7 @@
             (ngModelChange)="onRoleChange($event)">
             @for (role of roles(); track role) {
               <option [ngValue]="role.id">
-                {{ role.display_name }}
+                {{ role.display_name }}@if (role.is_derived) { ({{ 'permissions.derived_badge' | translate }})}
               </option>
             }
           </select>
@@ -62,6 +62,12 @@
           + New Role
         </button>
       </div>
+      @if (selectedRole()?.is_derived) {
+        <div class="flex items-center gap-2 mb-6 -mt-3">
+          <span class="badge badge-info" appContrastText>{{ 'permissions.derived_badge' | translate }}</span>
+          <p class="text-sm text-base-content/70">{{ 'permissions.derived_hint' | translate }}</p>
+        </div>
+      }
 
       <!-- Tabs (DaisyUI 5 syntax) -->
       <div role="tablist" class="tabs tabs-lift tabs-lg mb-6">

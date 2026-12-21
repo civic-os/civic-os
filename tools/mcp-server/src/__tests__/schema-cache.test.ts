@@ -346,6 +346,41 @@ describe('SchemaCache.ensureFresh()', () => {
     expect(statusReads()).toBeGreaterThan(readsAfterInit);
   });
 
+  it('re-fetches the entities, not the whole schema, when the roles version moves (v0.101.1)', async () => {
+    let roles = 'h1';
+    let entity = makeEntity({ display_name: 'Before', table_name: 'things' });
+    const client = makeMockClient();
+    (client.get as ReturnType<typeof vi.fn>).mockImplementation((path: string) => {
+      if (path === 'schema_cache_versions') {
+        return Promise.resolve({ data: [{ cache_name: 'roles', version: roles }], status: 200 });
+      }
+      const defaults: Record<string, unknown[]> = {
+        schema_entities: [entity],
+        schema_properties: [makeProperty()],
+        schema_entity_actions: [],
+        statuses: [],
+        categories: [],
+        constraint_messages: [],
+      };
+      return Promise.resolve({ data: defaults[path] ?? [], status: 200 });
+    });
+
+    const cache = new SchemaCache(client, 'http://localhost:3000');
+    await cache.initialize();
+    const reads = (name: string) =>
+      (client.get as ReturnType<typeof vi.fn>).mock.calls.filter(([path]) => path === name).length;
+    await cache.ensureFresh();
+    const entityReads = reads('schema_entities');
+    const statusReads = reads('statuses');
+
+    roles = 'h2';
+    entity = makeEntity({ display_name: 'After', table_name: 'things' });
+    await cache.ensureFresh();
+    expect(reads('schema_entities')).toBeGreaterThan(entityReads);
+    expect(reads('statuses')).toBe(statusReads);
+    expect(cache.entities.map(e => e.display_name)).toEqual(['After']);
+  });
+
   it('retries a stale section on the next call when its re-fetch failed', async () => {
     let versionTimestamp = '2024-01-01T00:00:00Z';
     let entities = [makeEntity({ table_name: 'old_table', display_name: 'Old Entity' })];

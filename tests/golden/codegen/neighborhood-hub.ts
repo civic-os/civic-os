@@ -8,7 +8,7 @@
 
 import { defineQuery as defineCoreQuery } from '@civic-os/core';
 
-export const DOMAIN_VERSION = '0.0.0' as const;
+export const DOMAIN_VERSION = '0.1.0' as const;
 export const FRAMEWORK_VERSION = '__MASKED__' as const;
 export const SCHEMA_HASH = 'sha256:f0215e87bd6d8395cea0b7318585a57e8307029b7cb13cf92d222105b800c39a' as const;
 

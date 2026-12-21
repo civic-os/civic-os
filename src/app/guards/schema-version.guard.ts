@@ -24,6 +24,7 @@ import { ProfileService } from '../services/profile.service';
 import { ConfigService } from '../services/config.service';
 import { TranslationService } from '../services/translation.service';
 import { DashboardService } from '../services/dashboard.service';
+import { RoleRefreshService } from '../services/role-refresh.service';
 
 /**
  * Navigation guard that checks for schema cache updates before each route activation.
@@ -59,6 +60,7 @@ export const schemaVersionGuard: CanActivateFn = (route, state) => {
   const configService = inject(ConfigService);
   const translationService = inject(TranslationService);
   const dashboardService = inject(DashboardService);
+  const roleRefresh = inject(RoleRefreshService);
 
   // Check for version updates
   return versionService.checkForUpdates().pipe(
@@ -78,10 +80,17 @@ export const schemaVersionGuard: CanActivateFn = (route, state) => {
         dashboardService.refreshCache();
       }
 
-      // Selective cache refresh based on what changed
-      if (updateCheck.entitiesNeedsRefresh && !translationsChanged) {
-        schemaService.refreshEntitiesCache();
+      // The caller's roles version moves when they gain or lose a role (derived roles, v0.101.0) or a
+      // grant of one of their roles changes (v0.101.1); the entities version when entity metadata does.
+      // Either way reload everything computed from the caller's roles: permissions, entity flags, menu
+      // and dashboards. After a translation change refreshCache() above already reloaded the schema
+      // caches, so only permissions remain.
+      const rolesChanged = updateCheck.entitiesNeedsRefresh || updateCheck.rolesNeedsRefresh;
+      if (rolesChanged) {
+        roleRefresh.refresh({ schema: !translationsChanged });
       }
+
+      // Selective cache refresh based on what changed
 
       if (updateCheck.propertiesNeedsRefresh && !translationsChanged) {
         schemaService.refreshPropertiesCache();
@@ -104,7 +113,7 @@ export const schemaVersionGuard: CanActivateFn = (route, state) => {
         schemaService.invalidateCategoryCache();
       }
 
-      if (updateCheck.menuNeedsRefresh && !translationsChanged) {
+      if (updateCheck.menuNeedsRefresh && !translationsChanged && !rolesChanged) {
         schemaService.refreshMenuCache();
       }
 

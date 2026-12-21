@@ -381,8 +381,8 @@ CREATE TEMP TABLE vers (k TEXT PRIMARY KEY, menu TIMESTAMPTZ, entities TIMESTAMP
 GRANT ALL ON vers TO PUBLIC;
 CREATE FUNCTION pg_temp.snap(p_k TEXT) RETURNS VOID LANGUAGE sql AS $f$
   INSERT INTO vers SELECT p_k,
-    (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'menu'),
-    (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'entities')
+    (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'menu'),
+    (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'entities')
   ON CONFLICT (k) DO UPDATE SET menu = EXCLUDED.menu, entities = EXCLUDED.entities
 $f$;
 

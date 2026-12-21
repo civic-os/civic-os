@@ -28,6 +28,7 @@ import { MaintenanceService } from './services/maintenance.service';
 import { ThemeService } from './services/theme.service';
 import { AnalyticsService } from './services/analytics.service';
 import { ImpersonationService } from './services/impersonation.service';
+import { RoleRefreshService } from './services/role-refresh.service';
 import { SwUpdate } from '@angular/service-worker';
 import { Location } from '@angular/common';
 import { of, Subject } from 'rxjs';
@@ -46,7 +47,6 @@ describe('AppComponent', () => {
     beforeEach(async () => {
         mockAuthService = {
             isAdmin: vi.fn().mockName("AuthService.isAdmin"),
-            hasRole: vi.fn().mockName("AuthService.hasRole"),
             authenticated: vi.fn().mockName("AuthService.authenticated"),
             hasPermission: vi.fn().mockName("AuthService.hasPermission"),
             isRealAdmin: vi.fn().mockName("AuthService.isRealAdmin"),
@@ -230,27 +230,19 @@ describe('AppComponent', () => {
         });
     });
 
-    describe('menu refresh on role changes', () => {
-        it('refetches the menu when impersonation starts or stops, not on the first run', async () => {
+    describe('role refresh', () => {
+        it('creates RoleRefreshService at startup, so an impersonation change reloads the role caches', () => {
+            const refresh = vi.spyOn(RoleRefreshService.prototype, 'refresh').mockImplementation(() => undefined);
             TestBed.createComponent(AppComponent);
             httpMock.match(() => true).forEach(req => {
                 if (!req.cancelled) req.flush([]);
             });
-            const schema = TestBed.inject(SchemaService);
-            const refresh = vi.spyOn(schema, 'refreshMenuCache').mockImplementation(() => undefined);
             TestBed.tick();
             expect(refresh).not.toHaveBeenCalled();
             mockImpersonationService.headerValue.set('user');
             TestBed.tick();
-            expect(refresh).toHaveBeenCalledTimes(1);
-            mockImpersonationService.headerValue.set(null);
-            TestBed.tick();
-            expect(refresh).toHaveBeenCalledTimes(2);
-            // The role change also refetches the dashboard list (DashboardService), cancelling the earlier fetch
-            await settle();
-            httpMock.match(() => true).forEach(req => {
-                if (!req.cancelled) req.flush([]);
-            });
+            expect(refresh).toHaveBeenCalledExactlyOnceWith({ permissions: true });
+            refresh.mockRestore();
         });
     });
 

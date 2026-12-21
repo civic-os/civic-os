@@ -140,6 +140,8 @@ export class SchemaInspectorPanelComponent {
 
   // Permissions data
   roles = signal<Role[]>([]);
+  /** Effective role keys from get_user_roles(), derived roles included; the token's until loaded. */
+  effectiveRoles = signal<string[] | undefined>(undefined);
   rolePermissions = signal<RolePermission[]>([]);
   loadingPermissions = signal(false);
   permissionsError = signal<string | undefined>(undefined);
@@ -152,12 +154,11 @@ export class SchemaInspectorPanelComponent {
     const tableName = currentEntity.table_name;
     const allPermissions = this.rolePermissions();
     const allRoles = this.roles();
-    const userRoles = this.authService.userRoles();
+    const userRoles = this.effectiveRoles() ?? this.authService.userRoles();
 
-    // Filter roles: always show anonymous, plus user's roles
+    // Filter roles: always show anonymous, plus the caller's effective roles
     const visibleRoles = allRoles.filter(role =>
-      role.display_name.toLowerCase() === 'anonymous' ||
-      userRoles.includes(role.display_name.toLowerCase())
+      role.role_key === 'anonymous' || userRoles.includes(role.role_key)
     );
 
     // Filter permissions for this table
@@ -199,6 +200,10 @@ export class SchemaInspectorPanelComponent {
           this.permissionsError.set('Failed to load roles');
           this.loadingPermissions.set(false);
         }
+      });
+
+      this.permissionsService.getUserRoles().subscribe({
+        next: (keys) => this.effectiveRoles.set(keys ?? undefined)
       });
 
       this.permissionsService.getRolePermissions().subscribe({

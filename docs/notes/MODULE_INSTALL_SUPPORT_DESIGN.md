@@ -1,6 +1,6 @@
 # Module Install Support Design
 
-**Status**: Built (issue #135): steps 1 and 2 in v0.84.0, step 3 in v0.85.0 (see Phasing).
+**Status**: Built (issue #135): steps 1 and 2 in v0.84.0, step 3 in v0.85.0, step 4 (report elements, issue #301) in v0.102.0 (see Phasing).
 **Date**: 2026-11-05
 **Audience**: Civic OS contributors building the module registry and the Woven module line; integrators who script changes to an instance.
 
@@ -101,6 +101,7 @@ Module templates declare interface elements as `yaml` blocks in their specs. Pos
 | `dimension` | `key` is registered | `table`; each listed column role (`key`, `label`, `parent`, `active`, `external_id`; `sort` since v0.86.0) | `metadata.dimensions` and the live table |
 | `module` | `key` is installed | `version` (`MAJOR.MINOR`) | `metadata.modules` |
 | `rpc` | `name` with `args[]` (types in order) resolves | `returns` | `to_regprocedure()`, `pg_get_function_result()` |
+| `report` (v0.102.0) | `key` is registered and its VIEW exists | `view`; `runs_as`; each listed measure and axis key; each listed VIEW column (`name`, `type`) | `metadata.report_views`, `report_view_measures`, `report_view_axes`, the live VIEW |
 
 A table element with an empty `columns` list checks only that the table exists. `template` and `source` are free labels used only in messages. Element kinds are generic: core never sees a module name except as data.
 
@@ -117,6 +118,8 @@ A missing FK is an `error` even when the column and its values are intact. The d
 **Dimension.** The registry has a row for `key`; when given, its table is `table`; each declared column role names the same column as the registry and that column exists in the table. Undeclared roles are not compared. A registry row that still names a renamed or dropped column is reported here, which is how stale registry entries come to light. When `metadata.dimensions` does not exist (core older than the registry), every dimension element is `missing_core_feature`.
 
 **Module.** `metadata.modules` has a row for `key`. With `version: "1.2"`, the installed version must have major 1 and minor 2 or higher: templates raise the major version whenever a published element is modified or removed. A missing module is an `error`. Report packs that skip quietly when a module is absent call `module_installed()` themselves before calling `assert_interface()`. When `metadata.modules` does not exist, the element is `missing_core_feature`.
+
+**Report** (v0.102.0, Decision 11). `metadata.report_views` has a row for `key`; nothing else is checked when it has none. The registered VIEW must still be a view in `public`, and when `view` is given the registry must name that VIEW. When `runs_as` is given, the VIEW's `security_invoker` option, read when the check runs, must match. Each listed measure and axis key must be registered for the report, and the column the registry names for it must still exist on the VIEW. Each listed column must exist on the VIEW, with a compatible type under the table rules when `type` is given. Nullability and references are not declared: a view column carries neither reliably.
 
 **Rpc.** `to_regprocedure('<name>(<args>)')` resolves the exact signature; when `returns` is given, `pg_get_function_result()` must equal it after normalizing type names. Volatility, security mode and grants are not compared.
 
@@ -148,9 +151,9 @@ Widening is not transitive across kinds: `smallint` → `numeric` is an error. T
 |---|---|---|
 | `missing_table` | table | error |
 | `kind_mismatch` | table | error |
-| `missing_column` | table | error |
-| `type_mismatch` | table, rpc (`returns`) | error |
-| `widened` | table | info |
+| `missing_column` | table, report (VIEW column) | error |
+| `type_mismatch` | table, rpc (`returns`), report | error |
+| `widened` | table, report | info |
 | `nullability_mismatch` | table | error |
 | `now_required` | table | info |
 | `missing_reference` | table | error |
@@ -165,6 +168,11 @@ Widening is not transitive across kinds: `smallint` → `numeric` is an error. T
 | `missing_key` | table column, dimension (`keys`, v0.98.0) | error |
 | `inactive_key` | table column, dimension (only inactive rows hold the key) | info |
 | `keys_unresolved` | table column, dimension (the lookup cannot be made) | error |
+| `missing_report` | report (key not registered) | error |
+| `report_mismatch` | report (VIEW gone, registered to another VIEW than `view`, or a declared measure's or axis's registered column gone) | error |
+| `runs_as_mismatch` | report (`security_invoker` differs from `runs_as`, either way) | error |
+| `missing_measure` | report | error |
+| `missing_axis` | report | error |
 
 ### Introspection source
 
@@ -285,6 +293,23 @@ An install script that writes `WHERE status_key = 'approved'` or `WHERE external
 
 Helpers: `metadata._interface_keys_ok(jsonb)` validates the shape (a non-empty array of distinct, non-blank strings; `22023` otherwise, and `keys_column` requires `keys`), and `metadata._interface_key_rows()` does the lookup. Both are invoker, revoked from `PUBLIC` and granted to `authenticated`.
 
+### Decision 11: reports a script reads
+
+*Recorded 2026-12-21, issue #301; built in v0.102.0.*
+
+The report registry (v0.99.0) lets one pack's dashboard name another's report by key. A pack that goes further, with a VIEW over the report, a query, or a measure it sums, depends on the report the way a script depends on a table, but a `table` element cannot say so: the report is a VIEW (`kind_mismatch`), its VIEW name may change under a stable key, and what a reader relies on (measure and axis keys, invoker rights) is in the registry, not `pg_catalog`.
+
+| # | Decision | Alternative and trade-off |
+|---|---|---|
+| 11 | **A `report` element names a registered report by key** and lists, optionally, the VIEW (`view`), the rights it runs with (`runs_as`), measure and axis keys (`measures`, `axes`) and VIEW columns (`columns`: `name`, `type`). Only listed properties are checked, as everywhere else. **Decided 2026-12-21.** | Declare the VIEW as a `table` element with a view kind: no registry check, so a re-registration onto another VIEW or a dropped measure passes |
+| 11a | **`view` is optional.** A reader that names the VIEW in SQL gives it, and a registration moved to another VIEW is `report_mismatch` even while the old VIEW still exists; a reader that resolves the key at run time (a dashboard, a client) leaves it out and follows the registry. **Decided 2026-12-21.** | Always compare: breaks key-only readers on every rename the registry exists to absorb. Never compare: a SQL reader keeps reading the old VIEW unnoticed |
+| 11b | **`runs_as` is an error both ways** (`runs_as_mismatch`), read from the VIEW's `security_invoker` option when the check runs, as `metadata.report_views.runs_as` is. An invoker reader over an owner-run report would show every caller every row; an owner reader over an invoker report may count fewer rows than it promises. **Decided 2026-12-21.** | Error only on invoker → owner (the leak), info the other way: the undercount is just as wrong in a funder report, and the reader's author chose owner on purpose |
+| 11c | **A registered measure or axis whose column the VIEW lost is `report_mismatch` on that column**, the report counterpart of `dimension_mismatch` and of `schema_report_views.missing_columns`. **Decided 2026-12-21.** | `missing_measure`: says the key is unregistered, which it is not, and hides that re-registering repairs it. Ignore it: the reader passes and then reads a column that is gone |
+| 11d | **No nullability or references on report columns.** PostgreSQL reports a view column's nullability and FKs only through its base tables, unreliably through joins, unions and aggregates. **Decided 2026-12-21.** | Infer them from the base tables: complex, and wrong for the computed columns reports mostly have |
+| 11e | **Checked only when the comparison runs**, like keys (10a). Between installs a reader VIEW keeps PostgreSQL from dropping or re-typing the columns it selects, but not from a re-registration or `ALTER VIEW … SET (security_invoker = false)`. **Accepted 2026-12-21.** | A trigger on `metadata.report_views` refusing changes stored declarations depend on: would block the owning pack's own upgrades |
+
+Cores before v0.102.0 reject the unknown element kind with `22023`, which also stops the install, so a reader script needs no extra version check; the `missing_core_feature` the issue proposed for cores without the registry never arises, since every core that knows the element has the registry (v0.99.0). Neighborhood Hub's `51_neh_funder_summary.sql` is the worked example.
+
 ## Phasing
 
 Both features belong to Impact Reporting Phase 1 and must exist before the first module's install script is written:
@@ -294,6 +319,7 @@ Both features belong to Impact Reporting Phase 1 and must exist before the first
 | 1 (v0.84.0) | `_is_db_admin()` guard on `set_domain_version()` and `create_schema_decision()`; `bump_domain_version()` | Domain Version (built) |
 | 2 (v0.84.0) | `compare_interface()` and `assert_interface()` for `table` and `rpc` elements; `dimension` and `module` elements are validated and reported as `missing_core_feature` until step 3 | Nothing new |
 | 3 (v0.85.0) | `dimension` and `module` elements | Dimensions and module registries (Impact Reporting Phase 1), which use the same guard from the start |
+| 4 (v0.102.0) | `report` elements (Decision 11) | Report registry (v0.99.0) |
 
 Documentation ships with the build per the documentation rules: an Integrator Guide section ("Scripting instance changes") covering both functions, the install sequence and the type rules, and a CLAUDE.md index entry update.
 

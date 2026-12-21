@@ -6,61 +6,60 @@ The schema cache versioning system enables automatic detection and refresh of fr
 
 ## Architecture
 
-### Seven-Cache Strategy
+### Cache Rows
 
-The system tracks seven independent caches via the `schema_cache_versions` VIEW:
+The `schema_cache_versions` view returns one row per cache. Every `version` is text, compared for equality only (since v0.101.0): never parse it as a date or order two versions.
 
-1. **Entities Cache** - Depends on:
-   - `metadata.entities` (table display names, sort order, descriptions)
-   - `metadata.permissions` (table-level permissions)
-   - `metadata.roles` (role definitions)
-   - `metadata.permission_roles` (permission-role mappings)
+| `cache_name` | Moves when | Scope |
+|---|---|---|
+| `entities` | `metadata.entities` changes (display names, sort order, descriptions, entity options) | Everyone |
+| `properties` | `metadata.properties`, `metadata.validations` or `metadata.dimensions` (v0.86.0) changes | Everyone |
+| `constraint_messages` | `metadata.constraint_messages` changes | Everyone |
+| `introspection` | Registered RPCs, triggers, their entity effects or notification triggers change | Everyone |
+| `categories` | `metadata.categories` or `metadata.category_groups` changes | Everyone |
+| `translations` | Any translation is written or deleted (`metadata.translations_version`, v0.81.1) | Everyone |
+| `profile_extensions` | `metadata.user_profile_extensions` or an extension table's `metadata.entities` row (v0.100.0) changes | Everyone |
+| `instance_config` | `metadata.instance_config` changes (v0.79.0) | Everyone |
+| `statuses` | `metadata.statuses` or `metadata.status_types` changes | Everyone |
+| `menu` | The menu tree, or a placed dashboard's title, visibility or roles, changes (`metadata.menu_version`, v0.81.0) | Everyone |
+| `reports` | The report registry changes (`metadata.reports_version`, v0.99.0) | Everyone |
+| `roles` | The caller gains or loses a role (derived roles included, v0.101.0), or a grant of one of their roles changes (v0.101.1) | **Per caller** |
 
-2. **Properties Cache** - Depends on:
-   - `metadata.properties` (column labels, visibility, sorting)
-   - `metadata.validations` (validation rules)
+### The `roles` Row and Permission Freshness (v0.101.1)
 
-3. **Constraint Messages Cache** - Depends on:
-   - `metadata.constraint_messages` (friendly error messages for DB constraints)
+Permissions are per caller, so their version is too. The `roles` row is the md5 of each role `get_user_roles()` returns for the caller (JWT roles, derived roles, or the impersonated set) paired with that role's `metadata.roles.updated_at`. Statement-level triggers on `metadata.permission_roles` (insert, update, delete, truncate) and on updates of `metadata.permissions` call `metadata.touch_roles_for_grants()`, which sets `updated_at` on every role whose grants the statement changed. So:
 
-4. **Introspection Cache** - Depends on:
-   - `metadata.rpc_functions` (registered RPC documentation)
-   - `metadata.database_triggers` (registered trigger documentation)
-   - `metadata.rpc_entity_effects` / `metadata.trigger_entity_effects` (entity relationships)
-   - `metadata.notification_triggers` (notification workflow documentation)
+- A grant or a revoke moves the row only for holders of the role it changed. Callers without that role keep their version and refetch nothing.
+- A revoke is seen: it deletes a `permission_roles` row, which leaves no `updated_at` of its own behind, but the touch on the role does.
+- A bulk grant touches each role once.
+- The touch changes only `updated_at`, so the Keycloak role sync (INSERT and DELETE on `metadata.roles`) queues nothing.
 
-5. **Categories Cache** - Depends on:
-   - `metadata.categories` (category values)
-   - `metadata.category_groups` (category group definitions)
+Before v0.101.1 the `entities` row also folded in the latest `updated_at` of `permissions`, `roles` and `permission_roles`: a grant moved it for everyone and a revoke moved it for no one, so open browsers and MCP sessions kept a revoked permission until a reload. The `entities` row now follows `metadata.entities` only.
 
-6. **Translations Cache** - Depends on:
-   - `metadata.translations` (i18n string translations)
+What each client does when `roles` moves:
 
-7. **Profile Extensions Cache** (v0.65.2+) - Depends on:
-   - `metadata.user_profile_extensions` (profile extension configuration)
+- **App**: `schemaVersionGuard` treats it like an `entities` change: it refreshes the entities (permission flags) and reloads roles, permissions, menu and dashboards through `RoleRefreshService`.
+- **Core** (`SchemaClient.applyVersions()`): returns `rolesNeedsRefresh` and invalidates the entities and the menu nodes. A first `roles` version, or a response without one, invalidates nothing.
+- **MCP server**: the shared cache reads the version with the server's own identity, and each session reads its user's `roles` row with the user's token; a session rebuilds its per-user schema only when its own row moved.
 
 ### Components
 
 #### Database Layer
 
-**Civic OS Baseline Migration** (`postgres/migrations/deploy/v0-4-0-baseline.sql`)
-- Adds `updated_at TIMESTAMPTZ` columns to all metadata tables
-- Creates triggers using `set_updated_at()` function to auto-update timestamps
-- Defines `schema_cache_versions` view that returns latest version for each cache
+- `updated_at` columns and `set_updated_at()` triggers on the metadata tables (baseline migration, `postgres/migrations/deploy/v0-4-0-baseline.sql`), plus version tables (`translations_version`, `menu_version`, `reports_version`) for caches whose changes include deletes
+- `schema_cache_versions`: a definer view (allowlisted in `tests/functional/view-security-guard-test.sh`) granted to `web_anon` and `authenticated`. Re-creating it resets its grants, so a migration that replaces it must repeat the `GRANT SELECT`. Last re-created in `v0-101-1-permission-cache-rows`.
 
-**View Output:**
+**View Output** (as `testeditor`):
 ```sql
 SELECT * FROM schema_cache_versions;
 
-     cache_name      |            version
----------------------+-------------------------------
- entities            | 2025-10-13 23:25:34.865997+00
- properties          | 2025-10-13 23:25:56.720367+00
- constraint_messages | 2025-10-13 23:25:34.865997+00
- introspection       | 2025-10-13 23:25:34.865997+00
- categories          | 2025-10-13 23:25:34.865997+00
- translations        | 2025-10-13 23:25:34.865997+00
- profile_extensions  | 2025-10-13 23:25:34.865997+00
+     cache_name      |             version
+---------------------+----------------------------------
+ entities            | 2026-12-19 14:02:11.481203+00
+ properties          | 2026-12-19 14:02:11.481203+00
+ ...
+ reports             | 2026-12-19 14:02:11.481203+00
+ roles               | 3f0c2b7d9a1e4c58b6d2e07f1a9c3b45
 ```
 
 #### Frontend Layer
@@ -125,7 +124,7 @@ Navigation proceeds (cache refresh happens in background)
 ### Performance
 - **Reduced network traffic**: Only refresh changed cache (not both)
 - **Efficient polling**: Only checks on navigation (not timer-based)
-- **Lightweight queries**: Single view query returns 7 rows
+- **Lightweight queries**: Single view query returns one row per cache
 
 ### User Experience
 - **No page refresh needed**: Changes appear on next navigation
@@ -230,6 +229,9 @@ If you add new metadata tables that affect schema cache:
       FROM metadata.new_table)
    )
    ```
+   Replacing the view resets its grants: repeat `GRANT SELECT ON public.schema_cache_versions TO web_anon, authenticated;`. A table whose rows are deleted as part of normal use needs a version table (like `metadata.menu_version`) instead, since a delete leaves no `updated_at` behind.
+
+4. **Per-role data is not a global row.** If the new table changes what a role may do, do not fold it into `entities`: touch `metadata.roles.updated_at` for the affected roles (as `metadata.touch_roles_for_grants()` does for grants), so the per-caller `roles` row moves for their holders only.
 
 ### Debugging Tips
 

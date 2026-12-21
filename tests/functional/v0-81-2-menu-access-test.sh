@@ -281,7 +281,7 @@ SELECT set_config('request.jwt.claims',
 DO $$
 DECLARE
   v_tree JSONB := (SELECT jsonb_agg(to_jsonb(n) - 'created_at' - 'updated_at') FROM metadata.menu_nodes n);
-  v0 TIMESTAMPTZ := (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'menu');
+  v0 TIMESTAMPTZ := (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'menu');
   r JSONB;
   v_hint TEXT;
   v_state TEXT;
@@ -289,7 +289,7 @@ DECLARE
 BEGIN
   r := public.save_menu_tree(v_tree, v0);
   ASSERT (r->>'nodes')::INT = 13, 'the editor saved the tree, got ' || r::TEXT;
-  ASSERT (r->>'menu_version')::TIMESTAMPTZ = (SELECT version FROM public.schema_cache_versions WHERE cache_name = 'menu'),
+  ASSERT (r->>'menu_version')::TIMESTAMPTZ = (SELECT version::timestamptz FROM public.schema_cache_versions WHERE cache_name = 'menu'),
     'the returned version is the cache version';
   ASSERT (r->>'menu_version')::TIMESTAMPTZ <> v0, 'the version moved';
   BEGIN

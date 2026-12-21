@@ -24,6 +24,7 @@ import { SchemaService, MenuState } from './services/schema.service';
 import { VersionService } from './services/version.service';
 import { ThemeService } from './services/theme.service';
 import { ImpersonationService } from './services/impersonation.service';
+import { RoleRefreshService } from './services/role-refresh.service';
 import { OpenAPIV2 } from 'openapi-types';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -146,22 +147,9 @@ export class AppComponent implements AfterViewInit {
     this.schema.refreshMenuCache();
   }
 
-  // The menu shows each dashboard (a dashboard entry, a heading's link) only to roles that can see it, and
-  // who reads every node depends on the roles too, so the cached nodes are stale after an impersonation
-  // start, stop or role change, a login or a logout. The same trigger as DashboardService's roleEffect.
-  // Here rather than in SchemaService, which AuthService itself injects.
-  private readonly menuRoleEffect = (() => {
-    let initial = true;
-    return effect(() => {
-      this.impersonation.headerValue();
-      this.auth.authenticated();
-      if (initial) {
-        initial = false;
-        return;
-      }
-      untracked(() => this.schema.refreshMenuCache());
-    });
-  })();
+  // Reloads the permission cache, entity flags, menu and dashboards on impersonation, login and logout;
+  // injected here so it exists from startup.
+  protected readonly roleRefresh = inject(RoleRefreshService);
 
   // Convert entities to signal for computed checks
   private entities = toSignal(this.schema.getEntities());

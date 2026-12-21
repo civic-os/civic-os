@@ -465,6 +465,63 @@ describe('VersionService', () => {
         });
     });
 
+    describe('derived roles tracking', () => {
+        const withRoles = (version: string): CacheVersion[] =>
+            [...mockVersions, { cache_name: 'roles', version }];
+
+        async function check(rows: CacheVersion[]) {
+            const result$ = firstValueFrom(service.checkForUpdates());
+            httpMock.expectOne(testPostgrestUrl + 'schema_cache_versions').flush(rows);
+            return result$;
+        }
+
+        async function initWith(rows: CacheVersion[]) {
+            const init$ = firstValueFrom(service.init());
+            httpMock.expectOne(testPostgrestUrl + 'schema_cache_versions').flush(rows);
+            await init$;
+        }
+
+        // md5('') and md5('active_client'): the fingerprint is opaque, never a date
+        const NONE = 'd41d8cd98f00b204e9800998ecf8427e';
+        const ACTIVE = '5c0b6a4b1f4f9d3c4e0b1a6f2d7c8e91';
+
+        it('should flag a change of the derived role fingerprint alone', async () => {
+            await initWith(withRoles(NONE));
+
+            const result = await check(withRoles(ACTIVE));
+
+            expect(result.rolesNeedsRefresh).toBe(true);
+            expect(result.entitiesNeedsRefresh).toBe(false);
+            expect(result.hasChanges).toBe(true);
+        });
+
+        it('should seed the first fingerprint without flagging it', async () => {
+            await initWith(mockVersions);
+
+            const result = await check(withRoles(ACTIVE));
+
+            expect(result.rolesNeedsRefresh).toBe(false);
+            expect(result.hasChanges).toBe(false);
+        });
+
+        it('should flag nothing on an instance without a roles row', async () => {
+            await initWith(mockVersions);
+
+            const result = await check(mockVersions);
+
+            expect(result.rolesNeedsRefresh).toBe(false);
+        });
+
+        it('should forget the fingerprint on reset()', async () => {
+            await initWith(withRoles(NONE));
+
+            service.reset();
+            const result = await check(withRoles(ACTIVE));
+
+            expect(result.rolesNeedsRefresh).toBe(false);
+        });
+    });
+
     describe('reset()', () => {
         it('should clear cached versions', async () => {
             // Initialize first
