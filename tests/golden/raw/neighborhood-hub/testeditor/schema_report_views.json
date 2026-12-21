@@ -1,5 +1,64 @@
 [
   {
+    "axes": [],
+    "bucket_kind_column": "bucket_kind",
+    "default_bucket_kind": "fiscal_year",
+    "default_comparison": "prior_year",
+    "default_measure_key": "borrowers",
+    "default_period": "current",
+    "description": "Borrowers, reservations and reservations per borrower by fiscal year",
+    "display_name": "Lending fiscal summary",
+    "grain_columns": [
+      "bucket_kind",
+      "bucket_start"
+    ],
+    "measures": [
+      {
+        "additivity": "non_additive",
+        "cell_size_column": null,
+        "column_name": "borrowers",
+        "display_name": "Borrowers",
+        "format": "number",
+        "measure_key": "borrowers",
+        "sort_order": 10,
+        "suppressed_column": "borrowers_suppressed",
+        "trend": "up_is_good",
+        "unit_label": "people"
+      },
+      {
+        "additivity": "additive",
+        "cell_size_column": null,
+        "column_name": "reservations",
+        "display_name": "Reservations",
+        "format": "number",
+        "measure_key": "reservations",
+        "sort_order": 20,
+        "suppressed_column": null,
+        "trend": "up_is_good",
+        "unit_label": "reservations"
+      },
+      {
+        "additivity": "non_additive",
+        "cell_size_column": null,
+        "column_name": "reservations_per_borrower",
+        "display_name": "Reservations per borrower",
+        "format": "number",
+        "measure_key": "reservations_per_borrower",
+        "sort_order": 30,
+        "suppressed_column": "borrowers_suppressed",
+        "trend": "neutral",
+        "unit_label": null
+      }
+    ],
+    "missing_columns": [],
+    "pack_key": "pack:neh_funder_summary",
+    "period_column": "bucket_start",
+    "report_key": "lending_fiscal_summary",
+    "runs_as": "invoker",
+    "sort_order": 0,
+    "view_name": "report_lending_fiscal_summary"
+  },
+  {
     "axes": [
       {
         "all_values_column": "all_categories",

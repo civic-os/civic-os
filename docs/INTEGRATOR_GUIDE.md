@@ -5610,6 +5610,7 @@ DETAIL: public.programs.parent_id: type integer, required bigint (required by sh
 | `rpc` | **`name`** (`schema.function`), **`args`** (types in order, possibly `[]`), `returns`, `source` | The exact signature resolves; `returns` (`bigint`, `setof bigint`, `TABLE(a integer, b text)`) matches after normalizing type names |
 | `dimension` | **`key`**, `table`, `columns` (roles `key`, `label`, `parent`, `active`, `external_id`, and `sort` since v0.86.0), `keys` (v0.98.0), `source` | The key is registered (`missing_dimension`); `keys` exist in the registry's `external_id` column (below); when given, the registry names the same table and, per declared role, the same column, and that column still exists (`dimension_mismatch`, which is how a registry row left stale by a column rename comes to light). Undeclared roles are not compared. `sort` compares with the registry's sort column, including one taken from the `sort_order` convention. Before v0.85.0: `missing_core_feature` |
 | `module` | **`key`**, `version` (`MAJOR.MINOR`), `source` | The key is registered (`missing_module`); with `version: "1.2"`, the installed version has major 1 and minor 2 or higher (`module_version_mismatch`). Before v0.85.0: `missing_core_feature` |
+| `report` (v0.102.0) | **`key`**, `view`, `runs_as` (`invoker` or `owner`), `measures`, `axes`, `columns` (**`name`**, `type`), `source` | The key is registered in the report registry (`missing_report`, and nothing else is checked); its VIEW exists and, when `view` is given, is that VIEW (`report_mismatch`); the VIEW's `security_invoker` option matches `runs_as` (`runs_as_mismatch`); each listed measure and axis is registered for the report (`missing_measure`, `missing_axis`) and its registered column still exists (`report_mismatch`); each listed column exists on the VIEW with a compatible type (`missing_column`, `type_mismatch`, `widened`). Before v0.102.0: `22023` (unknown kind) |
 
 `template` and `source` are free labels used only in messages. Types are written in SQL spelling and normalized, so `int8`, `bigint` and `BIGINT` are the same and `varchar(50)` carries its length. A malformed declaration (an unknown element kind or key, a missing name, an unqualified name, a type that does not resolve) is a bug in the script, and both functions raise `22023` at once.
 
@@ -5652,7 +5653,31 @@ Keys are checked when the comparison runs, at install and upgrade. A value an or
 DETAIL: public.requests.status_id: key closed is missing (no row in metadata.statuses.status_key for status request) (required by shared/requests)
 ```
 
-**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`; from v0.98.0 also `missing_key`, `keys_unresolved`. Info: `widened`, `now_required`; from v0.98.0 also `inactive_key`.
+**Reports (v0.102.0).** A pack that reads another pack's report, through a VIEW of its own, a query or a dashboard widget, declares it by its registry key (see Reports below). The check reads `metadata.report_views` and the live VIEW, so a report re-registered onto another VIEW, switched to owner rights, or stripped of a measure the reader sums stops the install before it writes anything:
+
+```json
+{"element": "report", "key": "tool_borrowers", "source": "report_lending_fiscal_summary",
+ "view": "report_tool_borrowers", "runs_as": "invoker",
+ "measures": ["borrowers", "reservations"], "axes": ["category"],
+ "columns": [
+   {"name": "bucket_kind", "type": "text"},
+   {"name": "bucket_start", "type": "date"},
+   {"name": "borrowers", "type": "bigint"},
+   {"name": "borrowers_suppressed", "type": "boolean"}]}
+```
+
+- **`view`** is optional. Give it when the reader names the VIEW in SQL (a dependent VIEW, a query): a registration moved to another VIEW is then `report_mismatch`, though the old VIEW may still exist. Leave it out when the reader goes through the registry by key and follows wherever it points.
+- **`runs_as`** is compared both ways. A reader declared `invoker` counts with each caller's rights and must not start seeing every row because the report's VIEW became owner-run; one declared `owner` may rely on rows its callers cannot read themselves. The option is read from the VIEW when the check runs, as the registry's `runs_as` column is.
+- **`measures` and `axes`** are registry keys, not column names. A measure or axis the registry still lists but whose column the VIEW no longer has (renamed, dropped) is `report_mismatch` on that column: re-register the report after renaming its columns.
+- **`columns`** are VIEW columns, checked like table columns with the same type rules; a column without `type` is checked for existence only.
+
+Only what the declaration lists is checked; the owner of the report may add measures, axes and columns, or re-register it with other labels, without breaking a reader. The check runs at install and upgrade. Between installs, a reader that is a VIEW over the report keeps PostgreSQL from dropping or re-typing the columns it selects (`DROP VIEW` without `CASCADE` fails), but not from a re-registration or an `ALTER VIEW ... SET (security_invoker = false)`, which the next check reports. Neighborhood Hub's `51_neh_funder_summary.sql` is a worked reader of its `tool_borrowers` report.
+
+```
+DETAIL: tool_borrowers: the view runs as owner, required invoker (required by report_lending_fiscal_summary)
+```
+
+**Difference codes.** Errors: `missing_table`, `kind_mismatch`, `missing_column`, `type_mismatch`, `nullability_mismatch`, `missing_reference` (no FK, even when the column is intact: reporting axes come from FKs), `reference_mismatch` (the FK points elsewhere), `missing_default`, `missing_rpc`, `missing_core_feature`; from v0.85.0 also `missing_dimension`, `dimension_mismatch`, `missing_module`, `module_version_mismatch`; from v0.98.0 also `missing_key`, `keys_unresolved`; from v0.102.0 also `missing_report`, `report_mismatch`, `runs_as_mismatch`, `missing_measure`, `missing_axis`. Info: `widened`, `now_required`; from v0.98.0 also `inactive_key`.
 
 Both functions write nothing and run as the caller; they read `pg_catalog` and the registries, and, for declared keys, the tables those keys live in. `authenticated` may call them, so other tools can run the same check.
 
@@ -5872,6 +5897,8 @@ Registration refuses (`22023`) an unknown field at any level, a VIEW `public` do
 **Showing it.** A `stat_card` widget names the report key, and optionally a measure, bucket kind, period, comparison, axis pins and a label; see `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig).
 
 Working example: `examples/neighborhood-hub/init-scripts/50_neh_lending_report.sql` builds `report_tool_borrowers` (distinct borrowers and served reservations by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`), registers it as `tool_borrowers`, and adds the four-card "NEH Lending Impact" dashboard.
+
+**Reading another pack's report (v0.102.0).** A pack that builds on a report it does not own declares it as a `report` element in `assert_interface()` (key, optionally the VIEW, the rights it runs with, the measures, axes and columns it reads) and passes the same declaration to `register_module(p_interface)`; see Scripting Instance Changes (`compare_interface()`). `examples/neighborhood-hub/init-scripts/51_neh_funder_summary.sql` reads `tool_borrowers` through its own invoker VIEW `report_lending_fiscal_summary` (one row per fiscal year, with reservations per borrower), registers that as a second report and adds a fifth card to "NEH Lending Impact".
 
 ### Parent-Cycle Guard (v0.85.0+)
 
