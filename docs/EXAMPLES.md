@@ -9,7 +9,7 @@ This guide helps you choose the right example for learning or as a starting poin
 | [Pot Hole](#pot-hole) | Issue reporting | Basics: CRUD, file uploads, notifications |
 | [Community Center](#community-center) | Facility reservations | Calendar, recurring schedules, action buttons, iCal feeds |
 | [Broader Impacts](#broader-impacts) | Research tracking | Many-to-many relationships, dashboards |
-| [Mott Park](#mott-park) | Clubhouse reservations | Payments, virtual entities, schema decisions, iCal feeds |
+| [Mott Park](#mott-park) | Clubhouse reservations | Payments, virtual entities, schema decisions, iCal feeds, money stat card |
 | [Staff Portal](#staff-portal) | Staff management | Action parameters, multi-entity status workflows, three-tier RLS |
 | [StoryMap](#storymap) | Geographic narratives | Map widgets, dashboard storytelling |
 | [Neighborhood Hub](#neighborhood-hub) | Tool lending library | Guided Forms: multi-step data collection with conditional branching; Options Source RPC; FK Search Modal |
@@ -44,6 +44,7 @@ This guide helps you choose the right example for learning or as a starting poin
 | **Filtered List Widgets** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | **Markdown Widgets** | | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | **Dashboard Navigation** | | | | | | ✅ | |
+| **Reports and Stat Cards** | | | | ✅ | | | ✅ |
 | **Menu Layout** (grouped sidebar) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Menu: Nested Entities** | ✅ | | | ✅ | ✅ | ✅ | ✅ |
 | **Menu: Collapsed Headings** | ✅ | ✅ | | ✅ | ✅ | | ✅ |
@@ -195,6 +196,7 @@ docker-compose up -d
 - **Scheduled jobs** (River-based daily automation)
 - **Public/private calendar** (approved events visible publicly)
 - **Local Keycloak** with pre-configured test users
+- **Money report and stat card** (v0.99.0) — `36_mpra_payments_report.sql` builds `report_payments_collected`, a `security_invoker` VIEW of payments collected by month, quarter and fiscal year, with a second measure that leaves out refundable deposits. Both columns are PostgreSQL `money` and neither measure sets `unit_label`, so the card shows US dollars (needs the app fix for issue #313). It adds one `stat_card`, payments collected this month against the month before, to the Reservation Management dashboard, which only admins see. A fresh stack has no payments, so the card reads $0.00
 - Holiday pricing rules
 
 **Key tables:** `reservation_requests`, `reservation_payments`, `reservation_payment_types`, `public_calendar_events`, `holiday_rules`
