@@ -14,6 +14,12 @@
 -- gross. A refund does not lower them, because reservation_payments records that a payment was
 -- refunded but not how much; the refunded amounts are in payment_refunds.
 --
+-- The Stripe handler and the manual recording RPCs set payment_date and paid_amount. The Edit page
+-- lets staff mark a payment Paid without them, so a trigger fills whichever is empty (today, and
+-- the amount due); otherwise the report would miss the payment. Rows already Paid without a date
+-- or an amount are not changed, because the day they were paid is unknown: they stay out of the
+-- report until someone fills them in.
+--
 -- Both measures stay in PostgreSQL's money type, which PostgREST returns as text ("$1,234.50").
 -- A measure registered with format "money" is read as numeric and shown in US dollars unless
 -- unit_label names another currency, so none is given here. The app needs the fix for issue #313,
@@ -27,6 +33,31 @@
 -- Requires: 01_ (reservation_payments), 02_ (dashboard), Civic OS v0.99.0 (report registry).
 
 BEGIN;
+
+-- ============================================================================
+-- PAYMENT DATE AND AMOUNT
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.fill_reservation_payment_paid_fields()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, metadata, pg_temp
+AS $$
+BEGIN
+  IF NEW.status_id = get_status_id('reservation_payment', 'paid') THEN
+    NEW.payment_date := COALESCE(NEW.payment_date, (now() AT TIME ZONE 'America/Detroit')::DATE);
+    NEW.paid_amount := COALESCE(NEW.paid_amount, NEW.amount);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.fill_reservation_payment_paid_fields() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS trg_reservation_payments_fill_paid ON public.reservation_payments;
+CREATE TRIGGER trg_reservation_payments_fill_paid
+  BEFORE INSERT OR UPDATE OF status_id ON public.reservation_payments
+  FOR EACH ROW EXECUTE FUNCTION public.fill_reservation_payment_paid_fields();
 
 -- ============================================================================
 -- VIEW
@@ -120,12 +151,15 @@ SELECT
   'A security_invoker VIEW, report_payments_collected, sums paid_amount by payment_date for Paid '
   'and Refunded payments per month, quarter and fiscal year, with a second measure that leaves '
   'out refundable payment types. It is registered as report payments_collected, and the '
-  'Reservation Management dashboard shows this month in a stat card.',
+  'Reservation Management dashboard shows this month in a stat card. A trigger fills an empty '
+  'payment_date (today) and paid_amount (the amount due) when a payment becomes Paid.',
   'Managers want to see what came in without exporting payments. The amounts are gross because '
   'reservation_payments records that a payment was refunded, not how much, so a net figure would '
   'be wrong for partial refunds. Security deposits are held rather than earned, so fees have '
   'their own measure. The measures keep the money type of the columns they sum, and an invoker '
-  'VIEW keeps payment RLS in force.',
+  'VIEW keeps payment RLS in force. The Edit page can mark a payment Paid without a date or an '
+  'amount, which the report cannot place in a month, so they are stored at that moment: a date '
+  'derived later, from updated_at, would move with every edit.',
   ARRAY['reservation_payments', 'reservation_payment_types']::NAME[]
 WHERE NOT EXISTS (
   SELECT 1 FROM metadata.schema_decisions WHERE title = 'Report payments collected through the report registry'
