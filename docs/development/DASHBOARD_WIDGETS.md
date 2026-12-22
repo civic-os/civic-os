@@ -786,7 +786,7 @@ VALUES (
 );
 ```
 
-`label` is translated by `translate_widget_config()` (key `widget_config:dashboard.<id>.widget.<id>.label`) and listed at `/admin/translations`. The neighborhood-hub example's "NEH Lending Impact" dashboard (`init-scripts/50_neh_lending_report.sql`) has four cards.
+`label` is translated by `translate_widget_config()` (key `widget_config:dashboard.<id>.widget.<id>.label`) and listed at `/admin/translations`. The neighborhood-hub example's "NEH Lending Impact" dashboard (`init-scripts/50_neh_lending_report.sql`) has four cards; the mottpark example (`init-scripts/36_mpra_payments_report.sql`) has a money card.
 
 ### How It Works
 

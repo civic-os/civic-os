@@ -1,1 +1,49 @@
-[]
+[
+  {
+    "axes": [],
+    "bucket_kind_column": "bucket_kind",
+    "default_bucket_kind": "month",
+    "default_comparison": "prior_period",
+    "default_measure_key": "collected",
+    "default_period": "current",
+    "description": "Reservation payments collected by period, before refunds",
+    "display_name": "Payments collected",
+    "grain_columns": [
+      "bucket_kind",
+      "bucket_start"
+    ],
+    "measures": [
+      {
+        "additivity": "additive",
+        "cell_size_column": null,
+        "column_name": "collected",
+        "display_name": "Payments collected",
+        "format": "money",
+        "measure_key": "collected",
+        "sort_order": 10,
+        "suppressed_column": null,
+        "trend": "up_is_good",
+        "unit_label": null
+      },
+      {
+        "additivity": "additive",
+        "cell_size_column": null,
+        "column_name": "fees_collected",
+        "display_name": "Fees collected",
+        "format": "money",
+        "measure_key": "fees_collected",
+        "sort_order": 20,
+        "suppressed_column": null,
+        "trend": "up_is_good",
+        "unit_label": null
+      }
+    ],
+    "missing_columns": [],
+    "pack_key": null,
+    "period_column": "bucket_start",
+    "report_key": "payments_collected",
+    "runs_as": "invoker",
+    "sort_order": 0,
+    "view_name": "report_payments_collected"
+  }
+]
