@@ -172,6 +172,13 @@ describe('statCardWindow and statCardQuery', () => {
     const plain = ready(planStatCard([report()], { report: 'tool_borrowers', measure: 'reservations' }));
     expect(statCardQuery(plain, []).select).toEqual(['bucket_start', 'reservations']);
   });
+
+  it('reads a money measure as numeric, since PostgREST sends a money column as text', () => {
+    const [measure] = report().measures;
+    const money = report({ measures: [{ ...measure, format: 'money' }] });
+    const plan = ready(planStatCard([money], { report: 'tool_borrowers' }));
+    expect(statCardQuery(plan, []).select).toEqual(['bucket_start', 'borrowers::numeric', 'borrowers_suppressed']);
+  });
 });
 
 describe('pickStatCardCells', () => {

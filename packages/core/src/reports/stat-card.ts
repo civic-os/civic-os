@@ -201,12 +201,15 @@ export function statCardWindow(today: string): { from: string; to: string } {
  * The VIEW read for a plan: the columns to select and the filters, which add the period column limited to
  * the window's bucket starts to the plan's pins. One request reads every candidate bucket at once.
  *
+ * A `money` measure is read as `numeric`: PostgREST sends a PostgreSQL `money` column as text in the
+ * database's currency format (`"$1,234.50"`), and the cast keeps the column's name in the row.
+ *
  * @consumer app
  */
 export function statCardQuery(plan: StatCardPlan, periods: readonly ReportPeriodRow[]): { select: string[]; filters: FilterCriteria[] } {
   const select = unique([
     plan.report.period_column,
-    plan.measure.column_name,
+    plan.measure.format === 'money' ? `${plan.measure.column_name}::numeric` : plan.measure.column_name,
     ...(plan.measure.suppressed_column ? [plan.measure.suppressed_column] : []),
   ]);
   const starts = unique(periods.map(p => p.bucket_start));
