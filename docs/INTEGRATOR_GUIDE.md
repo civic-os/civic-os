@@ -5881,7 +5881,7 @@ SELECT public.register_report_view($j${
 | `default_bucket_kind` | `month`, `quarter`, `year`, `fiscal_year` (required) |
 | `default_period` | `current`, `previous`, `last_complete` (`current`) |
 | `default_comparison` | `none`, `prior_period`, `prior_year` (`none`) |
-| measure `format` | `number`, `money`, `percent`, `hours` (`number`); for `money`, an ISO 4217 `unit_label` such as `USD` shows the currency |
+| measure `format` | `number`, `money`, `percent`, `hours` (`number`); a column of type `money` needs format `money`, see below |
 | measure `additivity` | `additive` (sums across axes and periods), `snapshot` (across axes only), `non_additive` (never) — required |
 | measure `trend` | `up_is_good`, `down_is_good`, `neutral` (`neutral`) |
 | measure `suppressed_column`, `cell_size_column` | a boolean flag column; the count column a suppression was decided on |
@@ -5889,6 +5889,8 @@ SELECT public.register_report_view($j${
 | axis `default_pin` | the value a card pins when its config does not (`NULL`: the all-values row) |
 | axis `is_demographic`, `dimension_key` | flags a demographic breakdown; names a registered dimension |
 | `pack_key`, `description`, `runs_as_reason` | optional |
+
+**Money measures.** Give a measure `"format": "money"` when its column holds an amount, whether the column is `numeric` or PostgreSQL `money`. The stat card reads it as `numeric`, so the database's currency setting does not matter. `unit_label` picks the symbol: none shows US dollars (`$1,234.50`), as record pages do; an ISO 4217 code shows that currency (`EUR`: `€1,234.50`); any other label follows a plain number (`1,234.50 dollars`). Registration does not check the column's type: a `money` column left at the default format `number` registers, but the card shows no value, because the API sends `money` as text.
 
 Registration refuses (`22023`) an unknown field at any level, a VIEW `public` does not have, a column the VIEW lacks, a flag column that is not boolean, an unregistered `dimension_key` and a grain column it cannot pin; `42501` without an admin JWT or the deployment role. A re-registration that drops a measure or axis key a stat card still names succeeds and raises a `NOTICE` naming the dashboard and widget; `unregister_report_view(p_report_key)` does the same for every card naming the report, and leaves the VIEW alone.
 

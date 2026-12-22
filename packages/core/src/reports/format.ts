@@ -28,8 +28,8 @@ type MeasureFormat = Pick<ReportMeasure, 'format' | 'unit_label'>;
 /**
  * Formats a measure value in `locale`:
  * - `number`: up to two decimals, grouped.
- * - `money`: two decimals; when `unit_label` is an ISO 4217 code (`USD`), the value is shown in that currency
- *   and the label is not repeated. The registry holds no currency of its own.
+ * - `money`: two decimals, in US dollars when there is no `unit_label`, as record pages show money. An ISO 4217
+ *   code (`EUR`) names another currency and is not repeated; any other label follows a number with no symbol.
  * - `percent`: the value is a number of percent (42.5, not 0.425), shown with up to one decimal.
  * - `hours`: up to one decimal; with no `unit_label`, the locale's own hours unit.
  * Any other `unit_label` is returned as `unit`, for the host to show after the number.
@@ -40,7 +40,7 @@ export function formatReportValue(value: number, measure: MeasureFormat, locale:
   const unit = measure.unit_label && measure.unit_label.trim() !== '' ? measure.unit_label : null;
   switch (measure.format) {
     case 'money': {
-      const currency = unit && /^[A-Z]{3}$/.test(unit) ? unit : null;
+      const currency = unit === null ? 'USD' : /^[A-Z]{3}$/.test(unit) ? unit : null;
       if (currency) {
         const formatted = tryFormat(locale, { style: 'currency', currency }, value);
         if (formatted) return { text: formatted, unit: null };

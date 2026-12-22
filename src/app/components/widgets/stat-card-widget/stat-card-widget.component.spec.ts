@@ -220,6 +220,20 @@ describe('StatCardWidgetComponent', () => {
     expect(text()).not.toContain('Borrowers');
   });
 
+  it('reads a money measure as numeric and shows it and its change in US dollars without a unit label', async () => {
+    const [measure, ...rest] = report().measures;
+    schema.getReports.mockReturnValue(
+      of([report({ measures: [{ ...measure, format: 'money', unit_label: null }, ...rest] })]),
+    );
+    data.getData.mockReturnValue(of([row('2026-11-01', 1000), row('2026-12-01', 1234.5)]));
+    await render(widget({ report: 'tool_borrowers' }));
+
+    expect(data.getData.mock.calls[0][0].fields).toContain('borrowers::numeric');
+    expect(text()).toContain('$1,234.50');
+    expect(badge()?.classList).toContain('badge-success');
+    expect(badge()?.textContent).toContain('23%');
+  });
+
   it('says a suppressed count is too few to show, without a value or comparison', async () => {
     data.getData.mockReturnValue(of([row('2026-11-01', 10), row('2026-12-01', null, { borrowers_suppressed: true })]));
     await render(widget({ report: 'tool_borrowers' }));
