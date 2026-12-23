@@ -44,8 +44,8 @@ Key fields:
 - `description` - Optional description shown on List pages
 - `sort_order` - Default entity order (lower numbers first): Detail related sections, the MCP entity list, and entities with no sidebar menu node. Sidebar placement, nesting and visibility live in `metadata.menu_nodes` (see [Menu Configuration](#menu-configuration-v0810)); `show_in_sidebar` was removed in v0.81.0
 - `search_fields` - TEXT[] array of columns for full-text search
-- `show_on_map` - BOOLEAN - Enable map visualization on List page
-- `map_property_name` - Column name with geography data (requires `show_on_map=true`)
+- `show_map` - BOOLEAN - Enable map visualization on List page
+- `map_property_name` - Column name with geography data (requires `show_map=true`)
 - `show_calendar` - BOOLEAN - Enable calendar visualization on List page
 - `calendar_property_name` - Column name with time_slot data (requires `show_calendar=true`)
 - `calendar_color_property` - Optional hex_color column for event colors
@@ -62,7 +62,7 @@ INSERT INTO metadata.entities (
   description,
   sort_order,
   search_fields,
-  show_on_map,
+  show_map,
   map_property_name,
   show_calendar,
   calendar_property_name,
@@ -399,7 +399,7 @@ SELECT get_role_id('moderator');  -- Returns the role's SMALLINT id
 Fields:
 - `id` (SERIAL PK) - Unique permission identifier
 - `table_name` - PostgreSQL table name
-- `permission` - Enum: 'CREATE', 'READ', 'UPDATE', 'DELETE'
+- `permission` - Enum, lowercase: 'create', 'read', 'update', 'delete'
 
 **Permissions are automatically created** when tables are discovered by the schema service. You rarely need to manually insert into this table.
 
@@ -410,27 +410,28 @@ Fields:
 Fields:
 - `role_id` (FK to roles) - Role being granted permission
 - `permission_id` (FK to permissions) - Permission being granted
-- `granted` (BOOLEAN) - TRUE to grant, FALSE to explicitly deny
+
+A row grants the permission; there is no deny row. Revoking deletes the row.
 
 **Configuration Methods**:
 1. Permissions page UI (`/permissions`) - Admin-only matrix editor
-2. RPC function: `set_role_permission(role_id, table_name, permission, granted)` - Programmatic configuration
+2. RPC function: `set_role_permission(role_id, table_name, permission, enabled)` - Programmatic configuration
 
 **Example**: Grant permissions to custom role
 ```sql
--- Grant moderator role READ and UPDATE on issues table
+-- Grant moderator role read and update on issues table
 -- Use get_role_id() helper or role_key for stable lookups
 SELECT set_role_permission(
   get_role_id('moderator'),
   'issues',
-  'READ',
+  'read',
   TRUE
 );
 
 SELECT set_role_permission(
   get_role_id('moderator'),
   'issues',
-  'UPDATE',
+  'update',
   TRUE
 );
 ```
@@ -1052,7 +1053,7 @@ Check permissions and roles from application code (via PostgREST) or RLS policie
 
 **`has_permission(table_name TEXT, permission TEXT)`** → BOOLEAN
 - Checks if current user has specified permission on table
-- Permission values: 'CREATE', 'READ', 'UPDATE', 'DELETE'
+- Permission values, lowercase: 'create', 'read', 'update', 'delete'. Any other spelling, uppercase included, returns FALSE rather than an error
 - Returns FALSE for anonymous requests
 - **Use case**: RLS policies, RPC authorization checks, any access control logic
 - **Preferred over `is_admin()`** because it integrates with the Permissions UI (`/permissions`), allowing admins to reconfigure access at runtime without SQL changes
@@ -1103,7 +1104,7 @@ Parameters:
 - `p_description` TEXT - Description (NULL = no change)
 - `p_sort_order` INT - Default entity order (NULL = no change); sidebar order is set in `metadata.menu_nodes`
 - `p_search_fields` TEXT[] - Full-text search columns (NULL = no change)
-- `p_show_on_map` BOOLEAN - Enable map view (NULL = no change)
+- `p_show_map` BOOLEAN - Enable map view (NULL = no change)
 - `p_map_property_name` TEXT - Geography column name (NULL = no change)
 - `p_show_calendar` BOOLEAN - Enable calendar view (NULL = no change)
 - `p_calendar_property_name` TEXT - TimeSlot column name (NULL = no change)
@@ -1127,16 +1128,20 @@ Parameters:
 - `p_show_on_create` BOOLEAN - Show in Create form (NULL = no change)
 - `p_show_on_edit` BOOLEAN - Show in Edit form (NULL = no change)
 - `p_show_on_detail` BOOLEAN - Show in Detail page (NULL = no change)
+- `p_is_recurring` BOOLEAN, `p_join_table` NAME, `p_join_column` NAME - Optional, default NULL
 
-**`set_role_permission(p_role_id INT, p_table_name TEXT, p_permission TEXT, p_granted BOOLEAN)`**
+Pass `p_is_recurring` (NULL is fine) in every SQL call. An older 12-parameter version of the function still exists, so a call that stops at `p_show_on_detail` fails with `function upsert_property_metadata(...) is not unique`.
+
+**`set_role_permission(p_role_id SMALLINT, p_table_name TEXT, p_permission TEXT, p_enabled BOOLEAN)`** → JSON
 - Grants or revokes permission for a role on a table
+- Returns `{"success": true}`, or `{"success": false, "error": ...}` without raising: for a caller who is not an admin, or a permission that is not lowercase `create`, `read`, `update` or `delete`
 - Creates permission record if it doesn't exist
 - Since v0.101.1, any write to `metadata.permission_roles` (through this function, the Permissions page or plain SQL) touches the role's `updated_at`, so open sessions of that role's holders pick up the change on their next navigation; other users refetch nothing
 - **Use case**: Seed scripts that configure RBAC
 
-**`create_role(p_display_name TEXT, p_description TEXT)`** → INT
+**`create_role(p_display_name TEXT, p_description TEXT)`** → JSON
 - Creates a new role
-- Returns role ID
+- Returns `{"success": true, "role_id": ..., "role_key": ...}`, or `{"success": false, "error": ...}` without raising
 - **Use case**: Seed scripts that define custom roles
 
 **`add_status_transition(p_entity_type TEXT, p_from_key TEXT, p_to_key TEXT, p_on_transition_rpc NAME, p_display_name VARCHAR, p_description TEXT)`** → INT
@@ -1167,8 +1172,9 @@ SELECT upsert_entity_metadata(
 );
 
 -- Configure properties
-SELECT upsert_property_metadata('issues', 'created_at', NULL, NULL, NULL, NULL, NULL, NULL, FALSE, FALSE, TRUE);  -- Hide from create/edit
-SELECT upsert_property_metadata('issues', 'status_id', 'Status', NULL, 1, 2, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE);  -- Enable filtering
+-- The last argument is p_is_recurring; without it the call is ambiguous (see above)
+SELECT upsert_property_metadata('issues', 'created_at', NULL, NULL, NULL, NULL, NULL, NULL, NULL, FALSE, FALSE, NULL, NULL);  -- Hide from create/edit
+SELECT upsert_property_metadata('issues', 'status_id', 'Status', NULL, 1, 2, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NULL);  -- Enable filtering
 ```
 
 Seed script configuring RBAC:
@@ -1177,8 +1183,8 @@ Seed script configuring RBAC:
 SELECT create_role('Moderator', 'Can review and approve content');
 
 -- Grant permissions using get_role_id() helper
-SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'READ', TRUE);
-SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'UPDATE', TRUE);
+SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'read', TRUE);
+SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'update', TRUE);
 ```
 
 ### Securing RPC Functions (v0.76.5+)
@@ -1422,7 +1428,7 @@ $$ LANGUAGE SQL STABLE;
 
 -- 3. Enable map on List page
 UPDATE metadata.entities SET
-  show_on_map = TRUE,
+  show_map = TRUE,
   map_property_name = 'location'
 WHERE table_name = 'issues';
 ```
@@ -1441,7 +1447,7 @@ $$ LANGUAGE SQL STABLE;
 
 -- 3. Enable map on List page
 UPDATE metadata.entities SET
-  show_on_map = TRUE,
+  show_map = TRUE,
   map_property_name = 'boundary'
 WHERE table_name = 'parcels';
 ```
@@ -2482,8 +2488,8 @@ ALTER TABLE issues ADD COLUMN photos UUID REFERENCES metadata.photo_galleries(id
 CREATE INDEX idx_issues_photos ON issues(photos);
 
 -- 2. Configure gallery limits
-INSERT INTO metadata.photo_gallery_config (entity_table, property_name, max_images, allowed_types, max_file_size)
-VALUES ('issues', 'photos', 20, '{image/jpeg,image/png,image/webp}', 10485760);
+INSERT INTO metadata.photo_gallery_config (table_name, column_name, max_images, allowed_types, max_file_size)
+VALUES ('issues', 'photos', 20, 'image/jpeg,image/png,image/webp', 10485760);
 
 -- 3. (Optional) Customize display properties
 INSERT INTO metadata.properties (table_name, column_name, display_name, description, sort_order)
@@ -2502,13 +2508,13 @@ NOTIFY pgrst, 'reload schema';
 
 | Column | Type | Default | Description |
 |--------|------|---------|-------------|
-| `entity_table` | `TEXT NOT NULL` | required | Target entity table name |
-| `property_name` | `TEXT NOT NULL` | required | Column name on the entity |
+| `table_name` | `NAME NOT NULL` | required | Target entity table name |
+| `column_name` | `NAME NOT NULL` | required | Column name on the entity |
 | `max_images` | `INT` | `20` | Maximum images per gallery |
-| `allowed_types` | `TEXT[]` | `'{image/jpeg,image/png,image/webp}'` | Allowed MIME types |
-| `max_file_size` | `BIGINT` | `10485760` | Max file size in bytes (default 10 MB) |
+| `allowed_types` | `TEXT` | `'image/*'` | Allowed MIME types, separated by commas (`'image/jpeg,image/png'`); not an array |
+| `max_file_size` | `INT` | none | Max file size in bytes |
 
-**Unique constraint**: `(entity_table, property_name)` - one config per gallery column.
+**Unique constraint**: `(table_name, column_name)` - one config per gallery column.
 
 #### Multiple Galleries Per Entity
 
@@ -2522,10 +2528,10 @@ CREATE INDEX idx_work_orders_before_photos ON work_orders(before_photos);
 CREATE INDEX idx_work_orders_after_photos ON work_orders(after_photos);
 
 -- Configure each gallery independently
-INSERT INTO metadata.photo_gallery_config (entity_table, property_name, max_images, allowed_types, max_file_size)
+INSERT INTO metadata.photo_gallery_config (table_name, column_name, max_images, allowed_types, max_file_size)
 VALUES
-  ('work_orders', 'before_photos', 10, '{image/jpeg,image/png}', 5242880),
-  ('work_orders', 'after_photos', 10, '{image/jpeg,image/png}', 5242880);
+  ('work_orders', 'before_photos', 10, 'image/jpeg,image/png', 5242880),
+  ('work_orders', 'after_photos', 10, 'image/jpeg,image/png', 5242880);
 
 -- Customize display names
 INSERT INTO metadata.properties (table_name, column_name, display_name, sort_order)
@@ -2551,9 +2557,9 @@ No separate permission grants are needed for galleries. If a user can view an en
 
 | Function | Description |
 |----------|-------------|
-| `create_draft_gallery(entity_table, property_name, entity_id?)` | Creates a gallery; links to entity if `entity_id` provided, otherwise creates draft |
-| `link_gallery_to_entity(gallery_id, entity_table, entity_id)` | Links a draft gallery to its entity after record creation (Create page flow) |
-| `add_gallery_image(gallery_id, file_data)` | Uploads a new image (creates file record + junction row) |
+| `create_draft_gallery(entity_type, property_name)` | Creates a draft gallery for a column of the entity table; link it with `link_gallery_to_entity` |
+| `link_gallery_to_entity(gallery_id, entity_type, entity_id, column_name)` | Links a draft gallery to its entity after record creation (Create page flow) |
+| `add_gallery_image(entity_type, entity_id, column_name, file_id, sort_order?, caption?, alt_text?)` | Adds an uploaded file to a record's gallery, creating the gallery if the column is empty; returns the gallery id |
 | `add_gallery_image_by_id(gallery_id, file_id)` | Links an existing `metadata.files` record to the gallery |
 | `remove_gallery_image(gallery_id, file_id)` | Removes an image from the gallery |
 | `reorder_gallery_images(gallery_id, file_ids[])` | Reorders images based on the provided UUID array |
@@ -2736,7 +2742,7 @@ Your RPC function must:
 | `success` | boolean | Whether the action succeeded |
 | `message` | string | Message to display to user |
 | `refresh` | boolean | If true, reload the page after action |
-| `navigate` | string | URL to navigate to after action (optional) |
+| `navigate_to` | string | Path to open after the action (optional) |
 
 **Example with validation:**
 
@@ -3238,9 +3244,9 @@ SET enable_notes = TRUE
 WHERE table_name = 'reservations';
 
 -- 2. Grant permissions to roles (virtual permission pattern)
-SELECT set_role_permission('editor', 'reservations:notes', 'create', TRUE);
-SELECT set_role_permission('editor', 'reservations:notes', 'read', TRUE);
-SELECT set_role_permission('user', 'reservations:notes', 'read', TRUE);
+SELECT set_role_permission(get_role_id('editor'), 'reservations:notes', 'create', TRUE);
+SELECT set_role_permission(get_role_id('editor'), 'reservations:notes', 'read', TRUE);
+SELECT set_role_permission(get_role_id('user'), 'reservations:notes', 'read', TRUE);
 ```
 
 After enabling, the Notes section appears on Detail pages for that entity. Users with `read` permission can view notes; users with `create` permission can add notes and edit/delete their own.
