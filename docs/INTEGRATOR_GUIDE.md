@@ -2850,8 +2850,6 @@ Available `button_style` values (DaisyUI 5):
 | `warning` | Caution actions | Yellow/Orange |
 | `error` | Destructive actions | Red |
 | `ghost` | Subtle/minimal | Transparent |
-| `neutral` | Neutral actions | Gray |
-| `info` | Informational | Blue |
 
 **Icons**: Use any [Material Symbols](https://fonts.google.com/icons) name (e.g., `check_circle`, `cancel`, `event_busy`).
 
@@ -2904,6 +2902,73 @@ See `examples/community-center/init-scripts/13_entity_actions.sql` for a complet
 - Status-based visibility and enabled conditions
 - Triggers that create/delete reservations on approval/cancellation
 - Role permission grants
+
+#### Action Parameters (v0.32.0)
+
+An action can ask for input before it runs, such as a reason for a denial. Each row in `metadata.entity_action_params` adds one field to the confirmation modal, and its value is passed to the RPC argument of the same name.
+
+```sql
+-- 1. The RPC takes the parameter after p_entity_id
+CREATE OR REPLACE FUNCTION public.deny_request(p_entity_id BIGINT, p_reason TEXT DEFAULT NULL)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
+AS $$
+BEGIN
+  IF NOT has_permission('my_requests', 'update') THEN
+    RETURN jsonb_build_object('success', false, 'message', 'Permission denied');
+  END IF;
+
+  UPDATE my_requests SET status = 'denied', denial_reason = p_reason WHERE id = p_entity_id;
+
+  RETURN jsonb_build_object('success', true, 'message', 'Request denied', 'refresh', true);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.deny_request(BIGINT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.deny_request(BIGINT, TEXT) TO authenticated;
+
+-- 2. Register the action (grant it to roles as in Quick Setup, step 3)
+INSERT INTO metadata.entity_actions (table_name, action_name, display_name, rpc_function, icon, button_style, sort_order)
+VALUES ('my_requests', 'deny', 'Deny', 'deny_request', 'cancel', 'error', 20);
+
+-- 3. Add the field
+INSERT INTO metadata.entity_action_params (
+  entity_action_id, param_name, display_name, param_type, required, sort_order, placeholder
+)
+SELECT ea.id, 'p_reason', 'Reason for Denial', 'text', FALSE, 10, 'Optional: explain why'
+FROM metadata.entity_actions ea
+WHERE ea.table_name = 'my_requests' AND ea.action_name = 'deny';
+```
+
+**Parameter types:**
+
+| `param_type` | Field shown | RPC argument type | Also set |
+|--------------|-------------|-------------------|----------|
+| `text`, `text_short` | Multi-line or single-line text | `TEXT` | |
+| `number`, `money` | Number | `INT`, `NUMERIC` or `MONEY` | |
+| `boolean` | Checkbox | `BOOLEAN` | |
+| `date` | Date | `DATE` | |
+| `datetime` | Date and time, not converted | `TIMESTAMP` | |
+| `datetime_local` | Date and time, converted to UTC | `TIMESTAMPTZ` | |
+| `color`, `email`, `telephone` | Color, email or phone | `TEXT` | |
+| `status` | Dropdown | `INT` | `status_entity_type` |
+| `category` (v0.41.1) | Dropdown | `INT` | `category_entity_type` |
+| `foreign_key` | Dropdown | Type of the target's key | `join_table` and `join_column` |
+| `user` | Dropdown | `UUID` | |
+| `file` | Upload | `UUID` | `file_type`: `image`, `pdf` or `any` |
+| `photo_gallery` (v0.55.0) | Photo uploader | `UUID` | `target_column`; see [below](#photo-gallery-action-params-v0550) |
+| `geo_point`, `time_slot` | Plain text; no map or range picker yet | `TEXT` | |
+
+**Behavior:**
+- An action with parameters always opens the modal, even when `requires_confirmation` is false
+- An optional parameter left empty is omitted from the call, so give its RPC argument a `DEFAULT`
+- `required` is checked in the form only; the RPC must check any value it depends on
+- `default_value` is text. Detail pages convert it by type (`true` or `1` ticks a boolean); the Profile page does not, so leave it NULL there for an unticked boolean
+- `photo_gallery` ignores `default_value`
+
+Each parameter holds one value. Many-to-many, payment and recurring schedule inputs are not supported. See `docs/development/ENTITY_ACTIONS.md` for more detail.
 
 #### Filtered Action Param Dropdowns (v0.54.0)
 
@@ -2959,6 +3024,7 @@ WHERE entity_action_params.entity_action_id = ea.id
 **Constraints:**
 - `depends_on_params` requires `options_source_rpc` (can't have cascading without an RPC)
 - `options_source_rpc` is only allowed on `foreign_key` param type
+- `join_table` and `join_column` are still required on that param, although the options come from the RPC
 
 See `examples/neighborhood-hub/init-scripts/24_neh_action_param_filters.sql` for a complete working example with checkout item removal and cascading tool type/instance dropdowns.
 

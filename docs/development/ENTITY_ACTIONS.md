@@ -864,7 +864,7 @@ Each param row defines:
 - `placeholder` / `default_value` — UI hints
 
 **Type-specific columns**:
-- `join_table` + `join_column` — For `foreign_key` type (dropdown source)
+- `join_table` + `join_column` — Both required for `foreign_key` type (dropdown source), even when `options_source_rpc` is set
 - `options_source_rpc` — For `foreign_key` type: custom RPC returning `[{id, display_name}]` (v0.54.0)
 - `depends_on_params` — Sibling param names that trigger RPC re-fetch for cascading dropdowns (v0.54.0)
 - `status_entity_type` — For `status` type (statuses discriminator)
@@ -892,8 +892,8 @@ Each param row defines:
 | `foreign_key` | `<select>` from join_table | ForeignKeyName |
 | `user` | `<select>` from civic_os_users | User |
 | `file` | File input (presigned URL) | File/FileImage/FilePDF |
-| `geo_point` | Map picker (fallback: text) | GeoPoint |
-| `time_slot` | Range picker (fallback: text) | TimeSlot |
+| `geo_point` | Plain text input; no map picker yet | GeoPoint |
+| `time_slot` | Plain text input; no range picker yet | TimeSlot |
 | `photo_gallery` | PhotoGalleryEditor | PhotoGallery |
 
 **Not supported** (different interaction model): ManyToMany, Payment, RecurringTimeSlot
@@ -915,6 +915,7 @@ Each param row defines:
 - Gallery params (`photo_gallery`) embed `PhotoGalleryEditorComponent` — always starts blank, draft created on first upload, `saveChanges()` called before RPC execution, gallery UUID passed as param value
 - The Confirm button is disabled when: loading, form invalid, file uploading, **or gallery uploading**
 - Form values are merged with `{ p_entity_id }` when calling the RPC
+- An optional param left empty is omitted from the call, so its RPC argument needs a `DEFAULT`
 - Modal size is `md` when params exist, `sm` when no params
 
 ### SQL Example
@@ -993,8 +994,15 @@ CREATE OR REPLACE FUNCTION confirm_checkout(
     p_checkout_photos UUID DEFAULT NULL
 )
 RETURNS JSONB
-LANGUAGE plpgsql SECURITY DEFINER AS $$
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
+AS $$
 BEGIN
+    IF NOT has_permission('tool_reservation_checkouts', 'update') THEN
+        RETURN jsonb_build_object('success', false, 'message', 'Permission denied');
+    END IF;
+
     -- ... business logic ...
 
     -- Link gallery to entity if photos were uploaded
@@ -1010,6 +1018,9 @@ BEGIN
     RETURN jsonb_build_object('success', true, 'message', 'Checkout confirmed.', 'refresh', true);
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION confirm_checkout(BIGINT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION confirm_checkout(BIGINT, UUID) TO authenticated;
 
 -- 2. Register the gallery param
 INSERT INTO metadata.entity_action_params (
@@ -1070,7 +1081,7 @@ A: Yes, but generally better to have separate functions for clarity and permissi
 A: Phase 2 - implement background jobs. RPC returns job ID, UI polls for completion. Show progress bar in modal.
 
 **Q: Should actions support file uploads or complex inputs?**
-A: Phase 3 - add `parameter_schema` for input fields. For now, create separate page for complex workflows.
+A: Yes, through [Action Parameters](#action-parameters-v0320), including `file` and `photo_gallery` types. Use a separate page for longer forms.
 
 **Q: Can actions create related records?**
 A: Yes! RPC can INSERT into related tables. Consider returning new record ID in response.data and navigating to it.
@@ -1093,13 +1104,3 @@ RETURNS TABLE(id BIGINT, display_name TEXT)
 ```
 - `p_id` = entity ID (the record being viewed on the Detail page)
 - `p_depends_on` = JSONB with sibling param values (e.g., `{"p_tool_type_id": 5}`)
-- [ ] Update `SchemaService.getEntityActions()`
-- [ ] Update `DetailPage` component (TS + template)
-- [ ] Create example in pothole domain
-- [ ] Test with different roles and entity states
-- [ ] Update `CLAUDE.md` with Entity Actions section
-- [ ] Add entry to `docs/ROADMAP.md`
-
----
-
-**Status**: Ready for implementation when approved.
