@@ -156,8 +156,8 @@ ALTER TABLE issues ADD COLUMN photos UUID REFERENCES metadata.photo_galleries(id
 CREATE INDEX idx_issues_photos ON issues(photos);
 
 -- 2. Insert gallery configuration
-INSERT INTO metadata.photo_gallery_config (entity_table, property_name, max_images, allowed_types, max_file_size)
-VALUES ('issues', 'photos', 20, '{image/jpeg,image/png,image/webp}', 10485760);
+INSERT INTO metadata.photo_gallery_config (table_name, column_name, max_images, allowed_types, max_file_size)
+VALUES ('issues', 'photos', 20, 'image/jpeg,image/png,image/webp', 10485760);
 
 -- 3. (Optional) Configure display properties
 INSERT INTO metadata.properties (table_name, column_name, display_name, description, sort_order)

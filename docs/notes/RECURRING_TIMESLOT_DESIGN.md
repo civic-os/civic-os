@@ -2271,7 +2271,7 @@ Integrators configure which roles get series permissions via the Permissions UI.
 
 #### Permissionable Tables
 
-The migration registers these tables in `metadata.entities` so they appear in the Permissions UI:
+The v0.19.0 migration registers these tables in `metadata.entities`, and their permissions in `metadata.permissions`, so they appear in the Permissions UI:
 
 | Table | Suggested Permissions | Description |
 |-------|----------------------|-------------|
@@ -2280,20 +2280,15 @@ The migration registers these tables in `metadata.entities` so they appear in th
 | `time_slot_instances` | read, update | View/modify junction records |
 
 ```sql
--- Register series tables as permissionable entities
-INSERT INTO metadata.entities (table_name, display_name, description, schema_name)
-VALUES
-  ('time_slot_series_groups', 'Recurring Schedule Groups', 'Logical groupings of recurring schedules', 'metadata'),
-  ('time_slot_series', 'Recurring Series', 'RRULE definitions and templates', 'metadata'),
-  ('time_slot_instances', 'Series Instances', 'Individual occurrences within a series', 'metadata');
-
--- Example: Grant series management to 'scheduler' role
--- (Integrators configure this via Permissions UI or SQL)
-INSERT INTO metadata.permission_roles (role_name, table_name, can_create, can_read, can_update, can_delete)
-VALUES
-  ('scheduler', 'time_slot_series_groups', TRUE, TRUE, TRUE, TRUE),
-  ('scheduler', 'time_slot_series', TRUE, TRUE, TRUE, TRUE),
-  ('scheduler', 'time_slot_instances', FALSE, TRUE, TRUE, FALSE);
+-- Example: grant series management to a 'scheduler' role
+-- (integrators configure this in the Permissions UI or in SQL; the role must exist, see Example 2 below)
+INSERT INTO metadata.permission_roles (permission_id, role_id)
+SELECT p.id, r.id
+FROM metadata.permissions p
+JOIN metadata.roles r ON r.role_key = 'scheduler'
+WHERE p.table_name IN ('time_slot_series_groups', 'time_slot_series')
+   OR (p.table_name = 'time_slot_instances' AND p.permission IN ('read', 'update'))
+ON CONFLICT DO NOTHING;
 
 -- Admins always have access (existing admin bypass)
 ```
@@ -2457,23 +2452,29 @@ canManageSeries$ = this.permissionService.hasPermission('time_slot_series_groups
 
 **Example 2: "Scheduler" role can manage schedules**
 ```sql
-INSERT INTO metadata.roles (name, description) VALUES
-  ('scheduler', 'Can create and manage recurring schedules');
+INSERT INTO metadata.roles (role_key, display_name, description)
+VALUES ('scheduler', 'Scheduler', 'Can create and manage recurring schedules')
+ON CONFLICT (role_key) DO NOTHING;
 
-INSERT INTO metadata.permission_roles (role_name, table_name, can_create, can_read, can_update, can_delete)
-VALUES
-  ('scheduler', 'time_slot_series_groups', TRUE, TRUE, TRUE, TRUE),
-  ('scheduler', 'time_slot_series', TRUE, TRUE, TRUE, TRUE),
-  ('scheduler', 'time_slot_instances', FALSE, TRUE, TRUE, FALSE);
+INSERT INTO metadata.permission_roles (permission_id, role_id)
+SELECT p.id, r.id
+FROM metadata.permissions p
+JOIN metadata.roles r ON r.role_key = 'scheduler'
+WHERE p.table_name IN ('time_slot_series_groups', 'time_slot_series')
+   OR (p.table_name = 'time_slot_instances' AND p.permission IN ('read', 'update'))
+ON CONFLICT DO NOTHING;
 ```
 
 **Example 3: Managers can view but not create**
 ```sql
-INSERT INTO metadata.permission_roles (role_name, table_name, can_create, can_read, can_update, can_delete)
-VALUES
-  ('manager', 'time_slot_series_groups', FALSE, TRUE, FALSE, FALSE),
-  ('manager', 'time_slot_series', FALSE, TRUE, FALSE, FALSE),
-  ('manager', 'time_slot_instances', FALSE, TRUE, FALSE, FALSE);
+-- Assumes the instance has a 'manager' role; a new database has only anonymous, user, editor and admin
+INSERT INTO metadata.permission_roles (permission_id, role_id)
+SELECT p.id, r.id
+FROM metadata.permissions p
+JOIN metadata.roles r ON r.role_key = 'manager'
+WHERE p.table_name IN ('time_slot_series_groups', 'time_slot_series', 'time_slot_instances')
+  AND p.permission = 'read'
+ON CONFLICT DO NOTHING;
 ```
 
 #### Why RBAC-Based?
