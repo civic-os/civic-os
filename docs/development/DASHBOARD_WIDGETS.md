@@ -808,7 +808,7 @@ The VIEW's own RLS applies: an invoker VIEW counts only the rows the viewer can 
 | Missing | "This measure is no longer in this report" when the report, the measure, or a registered column of the VIEW is gone; never a load error |
 | Error | "Failed to load this measure" |
 
-Formats: `number` up to two decimals; `money` two decimals, in US dollars when there is no `unit_label`, in the named currency when it is an ISO 4217 code (`EUR`), and as a plain number followed by any other label; `percent` takes a number of percent (42.5, not 0.425); `hours` up to one decimal, with the locale's hours unit when there is no `unit_label`. All use the current language's number and date formats.
+Formats: `number` up to two decimals; `money` two decimals, in US dollars when there is no `unit_label` (since v0.102.1), in the named currency when it is an ISO 4217 code (`EUR`), and as a plain number followed by any other label; `percent` takes a number of percent (42.5, not 0.425); `hours` up to one decimal, with the locale's hours unit when there is no `unit_label`. All use the current language's number and date formats.
 
 A `pins` key the report has no axis for is ignored with a console warning, and the card still shows. Fiscal years are named by the calendar year they start in, or "FY 2025–2026" when they span two.
 

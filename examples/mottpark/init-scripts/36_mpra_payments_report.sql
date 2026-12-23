@@ -22,8 +22,8 @@
 --
 -- Both measures stay in PostgreSQL's money type, which PostgREST returns as text ("$1,234.50").
 -- A measure registered with format "money" is read as numeric and shown in US dollars unless
--- unit_label names another currency, so none is given here. The app needs the fix for issue #313,
--- which reads the column as numeric; without it the card cannot show the text value.
+-- unit_label names another currency, so none is given here. The app must be v0.102.1 or later
+-- (issue #313), which reads the column as numeric; without it the card cannot show the text value.
 --
 -- The VIEW runs as invoker: row level security on reservation_payments applies, so the totals
 -- cover every payment only for roles with reservation_payments:read (editor, manager, admin).
