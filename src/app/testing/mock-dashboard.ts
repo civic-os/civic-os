@@ -25,6 +25,7 @@ import { deepFreeze } from './mock-schema';
 export function createMockDashboard(overrides?: Partial<Dashboard>): Dashboard {
   return {
     id: 1,
+    dashboard_key: null,
     display_name: 'Test Dashboard',
     description: 'A test dashboard for unit tests',
     is_default: false,
