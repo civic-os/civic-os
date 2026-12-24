@@ -354,6 +354,35 @@ describe('EntityActionPanelComponent', () => {
             expect(component.showActionModal()).toBe(false);
             expect(component.actionParamForm()).toBeUndefined();
         });
+
+        it('casts boolean defaults by type, so a default of false starts unticked (#316)', async () => {
+            const boolParam = (id: number, name: string, default_value?: string) => ({
+                id, param_name: name, display_name: name, param_type: 'boolean' as const,
+                required: false, sort_order: id, default_value
+            });
+            createComponent([{
+                ...mockAction,
+                parameters: [
+                    boolParam(1, 'p_false', 'false'),
+                    boolParam(2, 'p_true', 'true'),
+                    boolParam(3, 'p_one', '1'),
+                    boolParam(4, 'p_none')
+                ]
+            }]);
+            await fixture.whenStable();
+
+            component.onActionButtonClick('action:test_action');
+            fixture.detectChanges();
+
+            const form = component.actionParamForm()!;
+            expect(form.get('p_false')!.value).toBe(false);
+            expect(form.get('p_true')!.value).toBe(true);
+            expect(form.get('p_one')!.value).toBe(true);
+            expect(form.get('p_none')!.value).toBeNull();
+
+            const checkbox = fixture.nativeElement.querySelector('#panel-action-param-p_false') as HTMLInputElement;
+            expect(checkbox.checked).toBe(false);
+        });
     });
 
     describe('Button ID Filtering', () => {

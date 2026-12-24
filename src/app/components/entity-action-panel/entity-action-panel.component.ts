@@ -320,7 +320,11 @@ export class EntityActionPanelComponent {
         validators.push(Validators.email);
       }
 
-      const defaultValue = param.default_value ?? null;
+      // default_value is TEXT: a boolean default ticks only for 'true' or '1',
+      // as core's action parameter session casts it on the Detail page.
+      const defaultValue = param.param_type === 'boolean' && param.default_value != null
+        ? param.default_value === 'true' || param.default_value === '1'
+        : param.default_value ?? null;
       controls[param.param_name] = new FormControl(defaultValue, validators);
     }
 
