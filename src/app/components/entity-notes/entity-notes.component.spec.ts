@@ -147,4 +147,45 @@ describe('EntityNotesComponent', () => {
             expect(mockNotesService.getNotes).toHaveBeenCalledTimes(2);
         });
     });
+
+    describe('Edit and Delete follow what the database allows (issue #322)', () => {
+        const systemNote: EntityNote = { ...note, id: 2, content: 'Status changed', note_type: 'system' };
+
+        function buttons(): { edit: number; delete: number } {
+            const labels = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+                .map(b => `${b.textContent ?? ''} ${b.getAttribute('aria-label') ?? ''} ${b.title}`);
+            return {
+                edit: labels.filter(l => /edit/i.test(l)).length,
+                delete: labels.filter(l => /delete/i.test(l)).length
+            };
+        }
+
+        it('offers the author both on an ordinary note', async () => {
+            await settle();
+
+            expect(component.canEditNote(note)).toBe(true);
+            expect(component.canDeleteNote(note)).toBe(true);
+            expect(buttons()).toEqual({ edit: 1, delete: 1 });
+        });
+
+        it('offers the author neither on a system note', async () => {
+            mockNotesService.getNotes.mockReturnValue(of([systemNote]));
+            await settle();
+
+            expect(fixture.nativeElement.textContent).toContain('Status changed');
+            expect(component.canEditNote(systemNote)).toBe(false);
+            expect(component.canDeleteNote(systemNote)).toBe(false);
+            expect(buttons()).toEqual({ edit: 0, delete: 0 });
+        });
+
+        it('offers an admin only Delete on a system note, their own included', async () => {
+            mockAuthService.isAdmin.mockReturnValue(true);
+            mockNotesService.getNotes.mockReturnValue(of([systemNote]));
+            await settle();
+
+            expect(component.canEditNote(systemNote)).toBe(false);
+            expect(component.canDeleteNote(systemNote)).toBe(true);
+            expect(buttons()).toEqual({ edit: 0, delete: 1 });
+        });
+    });
 });
