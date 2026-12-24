@@ -43,5 +43,5 @@
     }
   },
   "management": ["public_calendar_events", "reservation_requests", "holiday_rules", "reservation_payment_types", "festival", "current_festival"],
-  "menu": ["reservation_requests", "public_calendar_events", "holiday_rules", "festival", "reservation_payment_types"]
+  "menu": ["reservation_requests", "public_calendar_events", "festival", "reservation_payment_types"]
 }

@@ -10,8 +10,10 @@
     "node_key": "borrowers",
     "node_kind": "entity",
     "parent_node_key": "tool_lending",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "borrowers"
+    "target_key": "borrowers",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Building Use",
@@ -24,8 +26,10 @@
     "node_key": "building_use",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -38,8 +42,10 @@
     "node_key": "building_use_event_details",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "building_use_event_details"
+    "target_key": "building_use_event_details",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -52,8 +58,10 @@
     "node_key": "building_use_request_rooms",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "building_use_request_rooms"
+    "target_key": "building_use_request_rooms",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -66,8 +74,10 @@
     "node_key": "building_use_requests",
     "node_kind": "entity",
     "parent_node_key": "building_use",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "building_use_requests"
+    "target_key": "building_use_requests",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -80,8 +90,10 @@
     "node_key": "building_use_rooms",
     "node_kind": "entity",
     "parent_node_key": "building_use",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "building_use_rooms"
+    "target_key": "building_use_rooms",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -94,8 +106,10 @@
     "node_key": "census_block_groups",
     "node_kind": "entity",
     "parent_node_key": "community_data",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "census_block_groups"
+    "target_key": "census_block_groups",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -108,8 +122,10 @@
     "node_key": "checkout_items",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "checkout_items"
+    "target_key": "checkout_items",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Community Data",
@@ -122,8 +138,10 @@
     "node_key": "community_data",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 50,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -136,8 +154,10 @@
     "node_key": "dashboard:2",
     "node_kind": "dashboard",
     "parent_node_key": "tool_lending",
+    "role_visible": true,
     "sort_order": 40,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Event Kits",
@@ -150,8 +170,10 @@
     "node_key": "event_kits",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 40,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Inventory",
@@ -164,8 +186,10 @@
     "node_key": "inventory",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -178,8 +202,10 @@
     "node_key": "mek_checkout_items",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "mek_checkout_items"
+    "target_key": "mek_checkout_items",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -192,8 +218,10 @@
     "node_key": "mek_checkouts",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "mek_checkouts"
+    "target_key": "mek_checkouts",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -206,8 +234,10 @@
     "node_key": "mek_request_equipment",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "mek_request_equipment"
+    "target_key": "mek_request_equipment",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -220,8 +250,10 @@
     "node_key": "mek_request_equipment_items",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "mek_request_equipment_items"
+    "target_key": "mek_request_equipment_items",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -234,8 +266,10 @@
     "node_key": "mek_requests",
     "node_kind": "entity",
     "parent_node_key": "event_kits",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "mek_requests"
+    "target_key": "mek_requests",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -248,8 +282,10 @@
     "node_key": "parcels",
     "node_kind": "entity",
     "parent_node_key": "community_data",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "parcels"
+    "target_key": "parcels",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -262,8 +298,10 @@
     "node_key": "project_parcels",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "project_parcels"
+    "target_key": "project_parcels",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -276,8 +314,10 @@
     "node_key": "projects",
     "node_kind": "entity",
     "parent_node_key": "community_data",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "projects"
+    "target_key": "projects",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -290,8 +330,10 @@
     "node_key": "tool_categories",
     "node_kind": "entity",
     "parent_node_key": "inventory",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "tool_categories"
+    "target_key": "tool_categories",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -304,8 +346,10 @@
     "node_key": "tool_instances",
     "node_kind": "entity",
     "parent_node_key": "tool_types",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "tool_instances"
+    "target_key": "tool_instances",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Tool Lending",
@@ -318,8 +362,10 @@
     "node_key": "tool_lending",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -332,8 +378,10 @@
     "node_key": "tool_reservation_checkouts",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "tool_reservation_checkouts"
+    "target_key": "tool_reservation_checkouts",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -346,8 +394,10 @@
     "node_key": "tool_reservation_tool_items",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "tool_reservation_tool_items"
+    "target_key": "tool_reservation_tool_items",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -360,8 +410,10 @@
     "node_key": "tool_reservation_tools",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "tool_reservation_tools"
+    "target_key": "tool_reservation_tools",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -374,8 +426,10 @@
     "node_key": "tool_reservation_work_site",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "tool_reservation_work_site"
+    "target_key": "tool_reservation_work_site",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -388,8 +442,10 @@
     "node_key": "tool_reservations",
     "node_kind": "entity",
     "parent_node_key": "tool_lending",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "tool_reservations"
+    "target_key": "tool_reservations",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -402,8 +458,10 @@
     "node_key": "tool_types",
     "node_kind": "entity",
     "parent_node_key": "inventory",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "tool_types"
+    "target_key": "tool_types",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -416,8 +474,10 @@
     "node_key": "training_records",
     "node_kind": "entity",
     "parent_node_key": "tool_lending",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "training_records"
+    "target_key": "training_records",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -430,7 +490,9 @@
     "node_key": "work_site_parcels",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "work_site_parcels"
+    "target_key": "work_site_parcels",
+    "visible_to_roles": null
   }
 ]

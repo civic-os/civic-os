@@ -11,6 +11,8 @@
 #      - schema_cache_versions' reports row moves on register, replace and unregister.
 #      - get_translation_defaults() lists the report, measure and axis labels and a stat card label.
 #      - translate_widget_config() translates a stat card label.
+#      - A measure on a money column registers with format money, and the numeric cast the stat card reads it
+#        with gives the amount (issue #313).
 #   2. (rolled back) Refusals, each 22023: not a VIEW, a missing column, a bad enum, an uncovered grain
 #      column, a default measure that is not a measure, an unregistered dimension, an unknown field,
 #      a duplicate measure, a non-boolean suppressed column, an unknown report on unregister.
@@ -158,6 +160,22 @@ BEGIN
     "runs_as_reason": "test"}');
   ASSERT (SELECT runs_as FROM metadata.report_views WHERE report_key = 'rr_owner') = 'owner',
     'runs_as is owner for a definer VIEW';
+
+  -- A money column registers as a money measure; the stat card reads it with ::numeric (issue #313)
+  CREATE VIEW public.rr_money_report WITH (security_invoker = true) AS
+    SELECT r.*, 1234.5::money AS spent FROM public.rr_report r;
+  PERFORM public.register_report_view(v_j || '{"report_key": "rr_money", "view_name": "rr_money_report",
+    "measures": [{"measure_key": "spent", "column_name": "spent", "display_name": "Spent",
+                  "additivity": "additive", "format": "money"}]}');
+  ASSERT (SELECT format || '/' || coalesce(unit_label, 'none') FROM metadata.report_view_measures
+          WHERE report_key = 'rr_money') = 'money/none', 'a money column registers as a money measure';
+  ASSERT (SELECT jsonb_agg(DISTINCT jsonb_typeof(to_jsonb(spent))) FROM public.rr_money_report) = '["string"]',
+    'a money column is text in JSON';
+  ASSERT (SELECT jsonb_agg(DISTINCT spent::numeric) FROM public.rr_money_report) = '[1234.50]',
+    'the numeric cast gives the amount as a number';
+  PERFORM public.unregister_report_view('rr_money');
+  DROP VIEW public.rr_money_report;
+  SELECT version INTO v_v1 FROM public.schema_cache_versions WHERE cache_name = 'reports';
 
   -- Replace with one measure
   v_v0 := v_v1;

@@ -40,7 +40,7 @@ RBAC permissions are stored in `metadata.permissions` and `metadata.permission_r
 
 **Users without RBAC permissions are not locked out.** Ownership RLS policies (Layer 3) give users control over records they created — they can see, edit, and delete their own records without any RBAC grants beyond what's needed for the frontend to render.
 
-**Sidebar visibility** is controlled independently by the menu tree (`metadata.menu_nodes`, since v0.81.0; `is_hidden` hides a node and its subtree), not by `read` permission.
+**Sidebar visibility** is controlled independently by the menu tree (`metadata.menu_nodes`, since v0.81.0; `is_hidden` hides a node and its subtree, and since v0.103.0 a node can name the roles that see it), not by `read` permission.
 
 ### Layer 3: RLS (Row-Level Security)
 
@@ -98,7 +98,7 @@ gf_rbac_delete:   has_permission(table, 'delete')    -- blanket delete
 
 | User Action | `user` role | `admin` role |
 |-------------|-------------|--------------|
-| See entity in sidebar | Yes (menu node not hidden) | Yes (menu node not hidden) |
+| See entity in sidebar | Yes (menu node not hidden or limited to other roles) | Yes (menu node not hidden or limited to other roles) |
 | See list page data table | Yes (always renders) | Yes (always renders) |
 | Which rows visible | All (RBAC SELECT via `read`) | All (RBAC SELECT via `read`) |
 | Create new record | Yes (`create` + INSERT policy) | Yes |
@@ -201,6 +201,8 @@ A VIEW runs with its owner's rights by default, and Civic OS views are owned by 
 ### Don't confuse sidebar visibility with RBAC permissions
 
 Sidebar visibility is controlled by the menu tree in `metadata.menu_nodes` (`is_hidden`; entities without a node show at the root). RBAC permissions control data access, not navigation. The one link between them (v0.81.2): RLS on `metadata.menu_nodes` returns each caller only the nodes their sidebar shows, so an entity node whose table the caller cannot read in `schema_entities` is withheld along with its label; holders of `metadata.menu_nodes:update` or `metadata.translations:update` and admins read the whole tree. A table can be visible in the sidebar without granting any RBAC permissions (users would see only their own records via ownership RLS).
+
+Roles on a menu node (v0.103.0, `metadata.menu_node_roles`) decide who sees a link, nothing more. Naming a role grants it nothing, and leaving a role out does not stop it from opening the page by URL or reading the table through the API. Set permissions and policies first, then use menu roles to keep the sidebar short.
 
 ## Derived Roles as a Role Source (v0.101.0)
 

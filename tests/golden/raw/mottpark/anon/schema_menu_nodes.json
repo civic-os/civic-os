@@ -10,8 +10,10 @@
     "node_key": "current_festival",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": null,
-    "target_key": "current_festival"
+    "target_key": "current_festival",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Festivals",
@@ -24,36 +26,26 @@
     "node_key": "festival",
     "node_kind": "entity",
     "parent_node_key": "mottfest",
+    "role_visible": true,
     "sort_order": 50,
-    "target_key": "festival"
+    "target_key": "festival",
+    "visible_to_roles": null
   },
   {
-    "base_display_name": "Holiday Rules",
+    "base_display_name": null,
     "collapsed_by_default": false,
     "dashboard_display_name": null,
     "dashboard_id": null,
-    "display_name": "Holiday Rules",
+    "display_name": null,
     "icon": null,
-    "is_hidden": false,
+    "is_hidden": true,
     "node_key": "holiday_rules",
     "node_kind": "entity",
-    "parent_node_key": "managers",
-    "sort_order": 20,
-    "target_key": "holiday_rules"
-  },
-  {
-    "base_display_name": "Managers",
-    "collapsed_by_default": true,
-    "dashboard_display_name": null,
-    "dashboard_id": null,
-    "display_name": "Managers",
-    "icon": null,
-    "is_hidden": false,
-    "node_key": "managers",
-    "node_kind": "heading",
     "parent_node_key": null,
-    "sort_order": 20,
-    "target_key": null
+    "role_visible": true,
+    "sort_order": null,
+    "target_key": "holiday_rules",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Mott Fest",
@@ -66,8 +58,10 @@
     "node_key": "mottfest",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Public Events",
@@ -80,8 +74,10 @@
     "node_key": "public_calendar_events",
     "node_kind": "entity",
     "parent_node_key": "reservations",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "public_calendar_events"
+    "target_key": "public_calendar_events",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Payment Types",
@@ -94,8 +90,10 @@
     "node_key": "reservation_payment_types",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 40,
-    "target_key": "reservation_payment_types"
+    "target_key": "reservation_payment_types",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Reservation Requests",
@@ -108,8 +106,10 @@
     "node_key": "reservation_requests",
     "node_kind": "entity",
     "parent_node_key": "reservations",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "reservation_requests"
+    "target_key": "reservation_requests",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Reservations",
@@ -122,7 +122,9 @@
     "node_key": "reservations",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   }
 ]

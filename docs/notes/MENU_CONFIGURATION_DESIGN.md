@@ -1,6 +1,6 @@
 # Menu Configuration Design
 
-**Status**: Built (v0.81.0); per-caller reads, a menu permission and stale-save rejection added in v0.81.2 (see Amendment); dashboards in the menu added in v0.83.0 (see Amendment: dashboards)
+**Status**: Built (v0.81.0); per-caller reads, a menu permission and stale-save rejection added in v0.81.2 (see Amendment); dashboards in the menu added in v0.83.0 (see Amendment: dashboards); roles per node added in v0.103.0 (see Amendment: roles per node)
 **Created**: 2026-11-05
 
 **Related docs**:
@@ -29,6 +29,7 @@ The sidebar was one flat list of entities. An integrator could hide an entity (`
 | `is_hidden` | Hides the node and its subtree |
 | `collapsed_by_default` | Initial open state for headings and parent entity nodes |
 | `dashboard_id` | (v0.83.0) The dashboard a dashboard node links to (required), or the dashboard a heading's title opens (optional). `UNIQUE`; foreign key to `metadata.dashboards` with no `ON DELETE` action (see Amendment: dashboards) |
+| `limit_to_roles` | (v0.103.0) When true, only the roles in `metadata.menu_node_roles` and admins see the node. Default false (see Amendment: roles per node) |
 
 Placement rules: depth at most 3 (root is 1); headings at the root or under a heading; entity nodes at the root, under a heading or under an entity node; no cycles; an entity node's `node_key` equals its target; a target must be a `public` table or a view registered in `metadata.entities`, the same eligibility test as `public.schema_entities` (virtual entities qualify).
 
@@ -40,7 +41,7 @@ Placement rules: depth at most 3 (root is 1); headings at the root or under a he
 
 ### `buildMenu` rules
 
-1. `is_hidden` removes a node and its subtree. An entity with a hidden node is not treated as unplaced.
+1. `is_hidden` removes a node and its subtree. An entity with a hidden node is not treated as unplaced. Since v0.103.0 a node whose `role_visible` is `false` is treated the same way.
 2. An entity node whose target is not among the caller's entities is dropped and its children take its place.
 3. A heading with no visible descendant is dropped.
 4. Siblings sort by (`sort_order` with NULL as 0, key in code point order). Entities with no node follow the root nodes, sorted among themselves by (entity `sort_order`, table name).
@@ -52,7 +53,7 @@ Sibling order is the same key as `schema_entities` (`ORDER BY COALESCE(sort_orde
 
 1. `public.schema_menu_nodes` (view) exposes the nodes. `display_name` goes through `metadata.t('menu_node', node_key || '.display_name', display_name)`; `base_display_name` is the untranslated label.
 2. `SchemaClient.getMenuNodes()` fetches and caches the rows per context and shares the in-flight request. A failure rejects and is not cached, so the next call retries. `invalidateMenuNodes()` drops only the menu slot.
-3. `metadata.menu_version` (one row) is stamped by statement-level triggers on every INSERT, UPDATE, DELETE and TRUNCATE of `menu_nodes`. The `menu` row of `schema_cache_versions` reads it. `MAX(updated_at)` would miss deletes, which is why the version is stamped instead.
+3. `metadata.menu_version` (one row) is stamped by statement-level triggers on every INSERT, UPDATE, DELETE and TRUNCATE of `menu_nodes` and (v0.103.0) `menu_node_roles`. The `menu` row of `schema_cache_versions` reads it. `MAX(updated_at)` would miss deletes, which is why the version is stamped instead.
 4. `VersionService` compares the `menu` version on each navigation (`schemaVersionGuard`); a change calls `SchemaService.refreshMenuCache()`, which refetches the nodes. The entities cache is untouched: a menu edit never refetches entities or properties.
 5. `refreshCache()` (used on a locale change) also refetches the nodes once the menu has been requested, because labels are translated server-side.
 
@@ -206,6 +207,63 @@ MCP is unchanged: it does not read the menu and has no dashboard tools.
 
 Reverting v0.83.0 deletes dashboard nodes, clears heading links and restores the v0.81.2 functions and view.
 
+## Amendment: roles per node (v0.103.0)
+
+Migration `v0-103-0-menu-roles` (issue #81) lets any node name the roles that see it. Before, `is_hidden` hid a branch from everyone or no one, so a heading used by one role stayed in every other role's sidebar.
+
+### The rule
+
+1. A node with no roles of its own follows its parent. A root node with no roles shows to everyone.
+2. A node with roles shows to callers who hold at least one of them.
+3. A child only narrows. The caller must pass the node and every ancestor, so a child's roles never reach past its parent's. A different role may satisfy each level: a caller holding `editor` and `finance` sees a `finance` node under an `editor` heading.
+4. A node the caller does not pass takes its whole branch with it, exactly as `is_hidden` does. Its entities are placed, so they do not reappear in the unplaced tail.
+5. Admins pass every node.
+
+It is navigation, not access. A hidden entity still opens by URL for a caller who may read it; grants, RBAC and RLS decide that.
+
+*Rejected:* a child's roles replacing its parent's (a heading for managers could then show to everyone because one child does, and an admin would have to read a whole branch to know who sees its heading). *Rejected:* hiding each entity node the caller lacks `read` on (issue #128): Civic OS does not equate `read` with row visibility (`docs/development/PERMISSIONS_MODEL.md`), so entities whose owners reach their own rows through RLS would vanish. Naming the roles covers the same need, on headings and dashboards too, without tying navigation to RBAC.
+
+### Storage
+
+`metadata.menu_node_roles (node_key, role_id)` has foreign keys to `menu_nodes` and `roles`, both `ON DELETE CASCADE`, so the database refuses an unknown role and a deleted role leaves no residue. *Rejected:* a `TEXT[]` column of role keys, which nothing validates and which goes stale when a role is deleted.
+
+`menu_nodes.limit_to_roles` says whether the limit applies. Without it, "no rows" would have to mean both "everyone" and "nobody": deleting the only role of a limited node would open it to everyone. With it, the node stays limited and only admins see it.
+
+| `limit_to_roles` | Role rows | `visible_to_roles` in the view | Who sees it |
+|---|---|---|---|
+| false | none | NULL | Whoever sees the parent |
+| true | some | `{manager}` | Those roles and admins |
+| true | none | `{}` | Admins |
+
+Because `menu_node_roles` references `menu_nodes`, a plain `TRUNCATE metadata.menu_nodes` is now refused; use `DELETE`, or `TRUNCATE ... CASCADE`.
+
+### Reading
+
+`metadata.menu_role_visible(node_key)` answers for the caller only, from `is_admin()` and `get_user_roles()`, so impersonation and derived roles (v0.101.0) apply. `menu_visible_tree()` treats a node it denies as hidden, so the rest of the walk is unchanged: the branch goes, and readable entities below come back as stubs that keep them out of the unplaced tail.
+
+`schema_menu_nodes` appends two columns. `visible_to_roles` is returned to full readers (admins, menu editors, translators) and is NULL for everyone else, so role names do not leak. `role_visible` is the caller's own answer. A menu editor who is not an admin reads every node, since the editor needs them, and `role_visible = false` is what lets `buildMenu` still drop from their sidebar the branches their roles do not pass.
+
+### Writing
+
+- `save_menu_tree()` reads `visible_to_roles` per node: an array sets the roles, `[]` means admins only, `null` clears the limit, and a **missing key keeps the stored roles**. A client older than v0.103.0 therefore saves the tree without wiping roles it does not know about. An unknown role fails the save (`22023`) and nothing changes.
+- A child lifted past a skipped node (dropped target) takes that node's roles, or the roles both name, so a dropped table never widens what sat under it.
+- `set_menu_node_roles(node_key, role_keys)` is the script path: an array sets, `'{}'` means admins only, NULL removes the limit. It is `SECURITY INVOKER`; RLS and the menu permission apply.
+- `get_menu_roles()` lists the roles the editor offers, with the dashboards each role sees for the preview. It requires the menu permission.
+
+Any change to a node's roles, including the deletion of a role, stamps the menu version. An open draft then gets `PT409`, and browsers refetch the menu on the next navigation. A caller whose own roles change refetches through the `roles` row of `schema_cache_versions`.
+
+### Editor
+
+Each row has a **Visible to** button that opens a panel in the card: "Everyone" (or "Same as" the parent) or "Only these roles" with a checklist. A badge on the row names the roles, including those inherited. A child that shares no role with its parent gets a warning, since usually only admins will see it. **Preview as** runs the draft through `menuNodesForRole()` and `buildMenu()`, so an admin sees one role's sidebar before saving. The preview answers for a single role; a person holding several may see more, and it lists every entity the admin can read, so an entity the role has no database grant on can show in the preview and not in the sidebar.
+
+*Rejected:* a matrix of nodes by roles (unreadable past a handful of roles, and hides inheritance); a modal (the tree around the node is what the choice depends on).
+
+### Tests
+
+`tests/functional/v0-103-0-menu-roles-test.sh` checks the rule at each depth, the stubs, the writes, the refusals and the version stamps, and that `buildMenu` over each caller's rows equals `buildMenu` over the full rows with that caller's roles applied.
+
+Reverting v0.103.0 (`sqitch revert --to v0-102-0-interface-reports`) drops the table, the column and the new functions, and restores the v0.83.0 functions and view. The tree is untouched; every node shows to everyone again.
+
 ## Revert
 
 The revert script restores `metadata.entities.show_in_sidebar` and the previous `schema_entities`, dependents, `upsert_entity_metadata` (17 parameters), `add_guided_form_step`, `schema_cache_versions` and `get_translation_defaults`, then drops the menu objects. It is lossy by design. Every eligible entity (those with a node and the unplaced ones that follow the root nodes) gets `sort_order = rank * 10`, where rank is its position in the depth-first menu order (a hidden root entity node has no place in the menu, so it ranks with the unplaced entities by its entity `sort_order`, keeping the general entity order), and `show_in_sidebar = FALSE` when its node or any ancestor is hidden. Entities without a `metadata.entities` row get one. Headings, nesting, labels, icons, collapsed flags and menu translations are lost; export `schema_menu_nodes` first.
@@ -215,6 +273,6 @@ Reverting v0.81.2 (`sqitch revert --to v0-81-1-instance-config-translation-defau
 ## Out of scope and future
 
 - **Custom-page nodes.** A fourth `node_kind` for custom pages (`docs/notes/CUSTOM_PAGES_DESIGN.md`) is a migration plus a `buildMenu` branch, and a heading could open one the way it opens a dashboard.
-- **Per-role menus.** One tree for everyone; hiding is global. Dashboard nodes and heading links follow dashboard visibility (v0.83.0), but entity nodes and headings are not filtered by role. Role-specific visibility for them would need its own model.
+- **A different tree per role.** There is one tree. Roles (v0.103.0) decide who sees each branch of it; they do not reorder, rename or move nodes for a role.
 - **MCP grouping hint.** Not done.
 - **Plural names.** The convention is a singular entity `display_name` (pages read "Add Work Order") and a plural node label (the sidebar reads "Work Orders"). There is no automatic pluralization, so each entity node carries its plural label, and an entity with no node shows under its singular name. A consequence: renaming an entity no longer renames its sidebar entry.

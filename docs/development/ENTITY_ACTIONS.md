@@ -2,7 +2,9 @@
 
 **Status**: Implemented (v0.18.0)
 **Note**: This is a design document. For usage guide, see `docs/INTEGRATOR_GUIDE.md` (Entity Action Buttons section).
-**Last Updated**: 2025-11-26
+**Last Updated**: 2026-12-23
+
+> **As built.** The SQL in this document matches the database as of v0.102.1. Permissions moved from protected RPCs to `metadata.entity_action_roles` in v0.18.1, and the button's enabled state has always been stored as `enabled_condition` (true = clickable). The Frontend Implementation section is the original Angular sketch; conditions are now evaluated in `packages/core/src/facades/record-viewer.ts`.
 
 ## Overview
 
@@ -12,7 +14,7 @@ Entity action buttons provide a metadata-driven system for executing PostgreSQL 
 
 1. **RPC-Driven Behavior**: The RPC function controls success messages, error messages, and navigation through its return value
 2. **Dual Control**: Both visibility (hide/show) and disabled state (clickable/non-clickable) can be configured
-3. **Per-RPC Permissions**: Granular role-based access control at the function level
+3. **Per-Action Permissions**: Granular role-based access control for each action
 4. **Condition-Based UI**: Buttons adapt to entity state using metadata expressions
 5. **Consistent UX**: Follows existing Civic OS patterns (OnPush, signals, async pipe, modals)
 
@@ -20,24 +22,22 @@ Entity action buttons provide a metadata-driven system for executing PostgreSQL 
 
 ### Permission Model
 
-**Per-RPC Permission System** (parallel to table permissions):
+**Per-Action Permission System** (parallel to table permissions, v0.18.1+):
 
 ```
-metadata.protected_rpcs
-  ├─ rpc_function (NAME, PK)
-  └─ description
-
-metadata.protected_rpc_roles
-  ├─ rpc_function (FK to protected_rpcs)
+metadata.entity_action_roles
+  ├─ entity_action_id (FK to metadata.entity_actions)
   └─ role_id (FK to metadata.roles)
 
-public.has_rpc_permission(p_rpc_function NAME) → BOOLEAN
+public.has_entity_action_permission(p_action_id INT) → BOOLEAN
 ```
 
 **Permission Check Logic**:
-- If RPC is NOT in `protected_rpcs` → Allow execution (unprotected function)
-- If RPC IS in `protected_rpcs` → Check if user's role has permission
-- Admin role always has access to all RPCs
+- Admins can use every action
+- Anyone else needs a role with a row in `entity_action_roles` for that action
+- An action with no rows is available to admins only
+
+This decides whether the button shows (`can_execute` in `schema_entity_actions`). It does not protect the function: anyone with `EXECUTE` can call the RPC directly, so the RPC must check permission itself.
 
 ### Metadata Model
 
@@ -54,33 +54,33 @@ CREATE TABLE metadata.entity_actions (
 
   -- Visual styling
   icon VARCHAR(50),                   -- Material Symbols icon name
-  button_style VARCHAR(20) DEFAULT 'primary',  -- DaisyUI: primary, accent, success, warning, error
-  sort_order INT DEFAULT 0,
+  button_style VARCHAR(20) NOT NULL DEFAULT 'primary',
+  sort_order INT NOT NULL DEFAULT 0,
 
   -- Confirmation modal
-  requires_confirmation BOOLEAN DEFAULT false,
-  confirmation_message TEXT,          -- Override default "Are you sure?"
+  requires_confirmation BOOLEAN NOT NULL DEFAULT FALSE,
+  confirmation_message TEXT,          -- Required when requires_confirmation is true
 
-  -- Visibility & Disabled State (evaluated client-side)
-  visibility_condition JSONB,         -- When to HIDE button entirely
-  disabled_condition JSONB,           -- When to DISABLE button (show but not clickable)
+  -- Visibility & Enabled State (evaluated client-side)
+  visibility_condition JSONB,         -- When to SHOW the button (NULL = always)
+  enabled_condition JSONB,            -- When the button is CLICKABLE (NULL = always)
   disabled_tooltip TEXT,              -- Tooltip when button is disabled
 
   -- Post-action defaults (can be overridden by RPC return value)
   default_success_message TEXT,
   default_navigate_to TEXT,           -- Optional navigation after success
-  refresh_after_action BOOLEAN DEFAULT true,
+  refresh_after_action BOOLEAN NOT NULL DEFAULT TRUE,
 
   -- Page placement
-  show_on_detail BOOLEAN DEFAULT true,
-  show_on_list BOOLEAN DEFAULT false, -- Future: bulk actions
+  show_on_detail BOOLEAN NOT NULL DEFAULT TRUE,
 
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(table_name, action_name)
-);
 
-CREATE INDEX idx_entity_actions_table_name ON metadata.entity_actions(table_name);
+  UNIQUE (table_name, action_name),
+  CHECK (button_style IN ('primary', 'secondary', 'accent', 'success', 'warning', 'error', 'ghost')),
+  CHECK (NOT requires_confirmation OR confirmation_message IS NOT NULL)
+);
 ```
 
 **Condition Format**: JSONB expression evaluated against entity data
@@ -99,49 +99,18 @@ CREATE INDEX idx_entity_actions_table_name ON metadata.entity_actions(table_name
 - `in`: Array membership (e.g., `"value": ["pending", "review"]`)
 - `is_null`, `is_not_null`: Null checks
 
-**Visibility vs Disabled**:
+**Visibility vs Enabled**:
 - **visibility_condition**: When false, button does NOT render at all
-- **disabled_condition**: When true, button renders but is grayed out and non-clickable
+- **enabled_condition**: When false, button renders but is grayed out and non-clickable
 - Use **visibility** for: Actions that never apply (e.g., "Approve" on rejected records)
-- Use **disabled** for: Actions that might apply later (e.g., "Submit" when form incomplete)
+- Use **enabled** for: Actions that might apply later (e.g., "Submit" when form incomplete)
 
 ### View: `schema_entity_actions`
 
-```sql
-CREATE OR REPLACE VIEW public.schema_entity_actions AS
-SELECT
-  ea.id,
-  ea.table_name,
-  ea.action_name,
-  ea.display_name,
-  ea.description,
-  ea.rpc_function,
-  ea.icon,
-  ea.button_style,
-  ea.sort_order,
-  ea.requires_confirmation,
-  ea.confirmation_message,
-  ea.visibility_condition,
-  ea.disabled_condition,
-  ea.disabled_tooltip,
-  ea.default_success_message,
-  ea.default_navigate_to,
-  ea.refresh_after_action,
+The view returns one row per action with `show_on_detail = true`, ordered by `table_name, sort_order`. It selects the columns above with labels and messages translated through `metadata.t()`, and adds:
 
-  -- Permission check: is RPC protected? If yes, check permission. If no, allow.
-  CASE
-    WHEN EXISTS (SELECT 1 FROM metadata.protected_rpcs WHERE rpc_function = ea.rpc_function)
-    THEN public.has_rpc_permission(ea.rpc_function)
-    ELSE true
-  END AS can_execute
-
-FROM metadata.entity_actions ea
-WHERE ea.show_on_detail = true
-ORDER BY ea.table_name, ea.sort_order;
-
-ALTER VIEW public.schema_entity_actions SET (security_invoker = true);
-GRANT SELECT ON public.schema_entity_actions TO web_anon, authenticated;
-```
+- `can_execute`: `has_entity_action_permission(id)`
+- `parameters`: a JSON array of the action's `entity_action_params` rows (v0.32.0, see [Action Parameters](#action-parameters-v0320))
 
 ## RPC Function Contract
 
@@ -154,12 +123,14 @@ CREATE OR REPLACE FUNCTION <action_name>(p_entity_id <PRIMARY_KEY_TYPE>)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
 AS $$
 DECLARE
   -- Local variables
 BEGIN
-  -- 1. Permission check (if protected)
-  IF NOT has_rpc_permission('<function_name>') THEN
+  -- 1. Permission check. The function runs with definer rights, so RLS does not apply:
+  --    if the caller may act on only some rows, check the row here as well.
+  IF NOT has_permission('<table_name>', 'update') THEN
     RETURN jsonb_build_object(
       'success', false,
       'message', 'Permission denied'
@@ -182,6 +153,7 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION <action_name>(<PRIMARY_KEY_TYPE>) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION <action_name>(<PRIMARY_KEY_TYPE>) TO authenticated;
 ```
 
@@ -238,7 +210,7 @@ export interface EntityAction {
   requires_confirmation: boolean;
   confirmation_message?: string;
   visibility_condition?: VisibilityCondition;
-  disabled_condition?: VisibilityCondition;
+  enabled_condition?: VisibilityCondition;
   disabled_tooltip?: string;
   default_success_message?: string;
   default_navigate_to?: string;
@@ -269,7 +241,7 @@ export interface EntityActionResult {
 import { VisibilityCondition } from '../interfaces/entity';
 
 /**
- * Evaluates a visibility or disabled condition against entity data.
+ * Evaluates a visibility or enabled condition against entity data.
  * Returns true if condition is satisfied, false otherwise.
  * If no condition provided, returns true (always visible/enabled).
  */
@@ -465,10 +437,10 @@ closeActionModal() {
 }
 
 /**
- * Checks if an action should be disabled based on its disabled_condition.
+ * Checks if an action should be disabled based on its enabled_condition.
  */
 isActionDisabled(action: EntityAction, data: any): boolean {
-  return !evaluateCondition(action.disabled_condition, data);
+  return !evaluateCondition(action.enabled_condition, data);
 }
 
 /**
@@ -616,240 +588,62 @@ confirmAction() {
 }
 ```
 
-## Database Migration
+## Database Migrations
 
-**File**: `postgres/migrations/deploy/v0-10-0-add-entity-actions.sql`
+In `postgres/migrations/deploy/`:
 
-```sql
--- Deploy civic_os:v0-10-0-add-entity-actions to pg
-
-BEGIN;
-
--- ============================================================
--- RPC Permission System
--- ============================================================
-
-CREATE TABLE metadata.protected_rpcs (
-  rpc_function NAME PRIMARY KEY,
-  description TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE metadata.protected_rpc_roles (
-  rpc_function NAME REFERENCES metadata.protected_rpcs(rpc_function) ON DELETE CASCADE,
-  role_id SMALLINT REFERENCES metadata.roles(id) ON DELETE CASCADE,
-  PRIMARY KEY (rpc_function, role_id)
-);
-
-COMMENT ON TABLE metadata.protected_rpcs IS
-  'Registry of RPC functions that require explicit role permissions';
-COMMENT ON TABLE metadata.protected_rpc_roles IS
-  'Maps roles to RPC functions they can execute';
-
--- Permission check function
-CREATE OR REPLACE FUNCTION public.has_rpc_permission(p_rpc_function NAME)
-RETURNS BOOLEAN AS $$
-  SELECT EXISTS (
-    SELECT 1
-    FROM metadata.protected_rpc_roles prr
-    JOIN metadata.roles r ON r.id = prr.role_id
-    WHERE prr.rpc_function = p_rpc_function
-    AND r.role_key = ANY(public.get_user_roles())
-  );
-$$ LANGUAGE SQL SECURITY DEFINER STABLE;
-
-COMMENT ON FUNCTION public.has_rpc_permission IS
-  'Check if current user has permission to execute a protected RPC function';
-
--- ============================================================
--- Entity Actions Metadata
--- ============================================================
-
-CREATE TABLE metadata.entity_actions (
-  id SERIAL PRIMARY KEY,
-  table_name NAME NOT NULL,
-  action_name VARCHAR(100) NOT NULL,
-  display_name TEXT NOT NULL,
-  description TEXT,
-  rpc_function NAME NOT NULL,
-
-  -- Visual styling
-  icon VARCHAR(50),
-  button_style VARCHAR(20) DEFAULT 'primary',
-  sort_order INT DEFAULT 0,
-
-  -- Confirmation
-  requires_confirmation BOOLEAN DEFAULT false,
-  confirmation_message TEXT,
-
-  -- Conditional UI
-  visibility_condition JSONB,
-  disabled_condition JSONB,
-  disabled_tooltip TEXT,
-
-  -- Post-action behavior (can be overridden by RPC return value)
-  default_success_message TEXT,
-  default_navigate_to TEXT,
-  refresh_after_action BOOLEAN DEFAULT true,
-
-  -- Page placement
-  show_on_detail BOOLEAN DEFAULT true,
-  show_on_list BOOLEAN DEFAULT false,
-
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-  UNIQUE(table_name, action_name),
-  CHECK (button_style IN ('primary', 'secondary', 'accent', 'success', 'warning', 'error'))
-);
-
-CREATE INDEX idx_entity_actions_table_name ON metadata.entity_actions(table_name);
-
-COMMENT ON TABLE metadata.entity_actions IS
-  'Defines action buttons that appear on entity pages';
-COMMENT ON COLUMN metadata.entity_actions.visibility_condition IS
-  'JSONB expression - when false, button is hidden';
-COMMENT ON COLUMN metadata.entity_actions.disabled_condition IS
-  'JSONB expression - when true, button is disabled but visible';
-
--- ============================================================
--- Schema View
--- ============================================================
-
-CREATE OR REPLACE VIEW public.schema_entity_actions AS
-SELECT
-  ea.id,
-  ea.table_name,
-  ea.action_name,
-  ea.display_name,
-  ea.description,
-  ea.rpc_function,
-  ea.icon,
-  ea.button_style,
-  ea.sort_order,
-  ea.requires_confirmation,
-  ea.confirmation_message,
-  ea.visibility_condition,
-  ea.disabled_condition,
-  ea.disabled_tooltip,
-  ea.default_success_message,
-  ea.default_navigate_to,
-  ea.refresh_after_action,
-
-  -- Permission check: is RPC protected? If yes, check permission. If no, allow.
-  CASE
-    WHEN EXISTS (SELECT 1 FROM metadata.protected_rpcs WHERE rpc_function = ea.rpc_function)
-    THEN public.has_rpc_permission(ea.rpc_function)
-    ELSE true
-  END AS can_execute
-
-FROM metadata.entity_actions ea
-WHERE ea.show_on_detail = true
-ORDER BY ea.table_name, ea.sort_order;
-
-ALTER VIEW public.schema_entity_actions SET (security_invoker = true);
-
--- ============================================================
--- Grants
--- ============================================================
-
-GRANT SELECT ON metadata.protected_rpcs TO authenticated;
-GRANT SELECT ON metadata.protected_rpc_roles TO authenticated;
-GRANT SELECT ON metadata.entity_actions TO authenticated;
-GRANT SELECT ON public.schema_entity_actions TO web_anon, authenticated;
-
-COMMIT;
-```
-
-**Revert File**: `postgres/migrations/revert/v0-10-0-add-entity-actions.sql`
-
-```sql
--- Revert civic_os:v0-10-0-add-entity-actions from pg
-
-BEGIN;
-
-DROP VIEW IF EXISTS public.schema_entity_actions;
-DROP TABLE IF EXISTS metadata.entity_actions;
-DROP FUNCTION IF EXISTS public.has_rpc_permission(NAME);
-DROP TABLE IF EXISTS metadata.protected_rpc_roles;
-DROP TABLE IF EXISTS metadata.protected_rpcs;
-
-COMMIT;
-```
-
-**Verify File**: `postgres/migrations/verify/v0-10-0-add-entity-actions.sql`
-
-```sql
--- Verify civic_os:v0-10-0-add-entity-actions on pg
-
-BEGIN;
-
-SELECT 1/COUNT(*) FROM pg_tables WHERE schemaname = 'metadata' AND tablename = 'protected_rpcs';
-SELECT 1/COUNT(*) FROM pg_tables WHERE schemaname = 'metadata' AND tablename = 'protected_rpc_roles';
-SELECT 1/COUNT(*) FROM pg_tables WHERE schemaname = 'metadata' AND tablename = 'entity_actions';
-SELECT 1/COUNT(*) FROM pg_views WHERE schemaname = 'public' AND viewname = 'schema_entity_actions';
-SELECT 1/COUNT(*) FROM pg_proc WHERE proname = 'has_rpc_permission';
-
-ROLLBACK;
-```
+| Migration | Change |
+|-----------|--------|
+| `v0-18-0-entity-actions.sql` | `metadata.entity_actions` and `schema_entity_actions` |
+| `v0-18-1-refactor-entity-action-permissions.sql` | Permissions per action (`entity_action_roles`), replacing `protected_rpcs` and `protected_rpc_roles` |
+| `v0-32-0-entity-action-params.sql` | Action parameters |
+| `v0-41-1-add-category-action-param-type.sql` | `category` parameter type |
+| `v0-54-0-action-param-options-rpc.sql` | `options_source_rpc` and `depends_on_params` |
+| `v0-55-0-photo-gallery-action-param.sql` | `photo_gallery` parameter type |
+| `v0-65-6-fix-entity-action-role-key.sql` | Match roles by `role_key` |
 
 ## Example Implementation: Pothole Approval
 
-### 1. Create RPC Function
+### 1. Create the Functions and Actions
 
-**File**: `examples/pothole/init-scripts/03_entity_actions.sql`
+An illustration, not part of the Pot Hole example. It assumes an `issues` table with a `status_id` column on an `issue` status type that has the keys `pending`, `approved` and `rejected`. For working actions see `examples/staff-portal/init-scripts/04_staff_portal_actions.sql`.
 
 ```sql
 -- ============================================================
 -- Example: Approve Pothole Fix Action
 -- ============================================================
 
-CREATE OR REPLACE FUNCTION approve_pothole_fix(p_entity_id BIGINT)
+CREATE OR REPLACE FUNCTION public.approve_pothole_fix(p_entity_id BIGINT)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
 AS $$
 DECLARE
-  v_current_status TEXT;
   v_issue_name TEXT;
 BEGIN
   -- Permission check
-  IF NOT has_rpc_permission('approve_pothole_fix') THEN
+  IF NOT has_permission('issues', 'update') THEN
     RETURN jsonb_build_object(
       'success', false,
       'message', 'You do not have permission to approve fixes'
     );
   END IF;
 
-  -- Get current status and display name
-  SELECT status, display_name
-  INTO v_current_status, v_issue_name
-  FROM issues
-  WHERE id = p_entity_id;
+  -- State validation and update in one statement
+  UPDATE issues
+  SET status_id = get_status_id('issue', 'approved')
+  WHERE id = p_entity_id
+    AND status_id = get_status_id('issue', 'pending')
+  RETURNING display_name INTO v_issue_name;
 
   IF NOT FOUND THEN
     RETURN jsonb_build_object(
       'success', false,
-      'message', 'Pothole not found'
+      'message', 'Only pending potholes can be approved'
     );
   END IF;
 
-  -- State validation
-  IF v_current_status != 'pending' THEN
-    RETURN jsonb_build_object(
-      'success', false,
-      'message', 'Only pending potholes can be approved. Current status: ' || v_current_status
-    );
-  END IF;
-
-  -- Execute business logic
-  UPDATE issues
-  SET
-    status = 'approved',
-    updated_at = NOW()
-  WHERE id = p_entity_id;
-
-  -- Success with custom message
   RETURN jsonb_build_object(
     'success', true,
     'message', 'Pothole "' || v_issue_name || '" approved successfully!',
@@ -858,85 +652,49 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION approve_pothole_fix(BIGINT) TO authenticated;
-
--- ============================================================
--- Register Protected RPC
--- ============================================================
-
-INSERT INTO metadata.protected_rpcs (rpc_function, description)
-VALUES ('approve_pothole_fix', 'Approve a pothole repair request');
-
--- Grant permission to editor and admin roles
-INSERT INTO metadata.protected_rpc_roles (rpc_function, role_id)
-SELECT 'approve_pothole_fix', id
-FROM metadata.roles
-WHERE display_name IN ('editor', 'admin');
-
--- ============================================================
--- Create Entity Action
--- ============================================================
+REVOKE EXECUTE ON FUNCTION public.approve_pothole_fix(BIGINT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.approve_pothole_fix(BIGINT) TO authenticated;
 
 INSERT INTO metadata.entity_actions (
-  table_name,
-  action_name,
-  display_name,
-  description,
-  rpc_function,
-  icon,
-  button_style,
-  sort_order,
-  requires_confirmation,
-  confirmation_message,
-  default_success_message,
-  visibility_condition,
-  disabled_condition,
-  disabled_tooltip,
-  refresh_after_action
+  table_name, action_name, display_name, description, rpc_function,
+  icon, button_style, sort_order,
+  requires_confirmation, confirmation_message, default_success_message,
+  visibility_condition, enabled_condition, disabled_tooltip
 ) VALUES (
-  'issues',
-  'approve_fix',
-  'Approve Fix',
-  'Approve this pothole repair request',
-  'approve_pothole_fix',
-  'check_circle',
-  'success',
-  10,
-  true,
-  'Are you sure you want to approve this pothole repair?',
-  'Pothole approved!',
-  '{"field": "status", "operator": "ne", "value": "approved"}',  -- Hide if already approved
-  '{"field": "status", "operator": "ne", "value": "pending"}',   -- Disable if not pending
-  'Only pending potholes can be approved',
-  true
+  'issues', 'approve_fix', 'Approve Fix', 'Approve this pothole repair request', 'approve_pothole_fix',
+  'check_circle', 'success', 10,
+  true, 'Are you sure you want to approve this pothole repair?', 'Pothole approved!',
+  '{"field": "status_id.status_key", "operator": "ne", "value": "approved"}',  -- Hide if already approved
+  '{"field": "status_id.status_key", "operator": "eq", "value": "pending"}',   -- Clickable only while pending
+  'Only pending potholes can be approved'
 );
 
 -- ============================================================
 -- Example: Reject Action (similar pattern)
 -- ============================================================
 
-CREATE OR REPLACE FUNCTION reject_pothole_fix(p_entity_id BIGINT)
+CREATE OR REPLACE FUNCTION public.reject_pothole_fix(p_entity_id BIGINT)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
 AS $$
-DECLARE
-  v_current_status TEXT;
 BEGIN
-  IF NOT has_rpc_permission('reject_pothole_fix') THEN
+  IF NOT has_permission('issues', 'update') THEN
     RETURN jsonb_build_object('success', false, 'message', 'Permission denied');
   END IF;
 
-  SELECT status INTO v_current_status FROM issues WHERE id = p_entity_id;
+  UPDATE issues
+  SET status_id = get_status_id('issue', 'rejected')
+  WHERE id = p_entity_id
+    AND status_id = get_status_id('issue', 'pending');
 
-  IF v_current_status != 'pending' THEN
+  IF NOT FOUND THEN
     RETURN jsonb_build_object(
       'success', false,
       'message', 'Only pending potholes can be rejected'
     );
   END IF;
-
-  UPDATE issues SET status = 'rejected', updated_at = NOW() WHERE id = p_entity_id;
 
   RETURN jsonb_build_object(
     'success', true,
@@ -947,32 +705,40 @@ BEGIN
 END;
 $$;
 
-GRANT EXECUTE ON FUNCTION reject_pothole_fix(BIGINT) TO authenticated;
-
-INSERT INTO metadata.protected_rpcs (rpc_function, description)
-VALUES ('reject_pothole_fix', 'Reject a pothole repair request');
-
-INSERT INTO metadata.protected_rpc_roles (rpc_function, role_id)
-SELECT 'reject_pothole_fix', id FROM metadata.roles WHERE role_key IN ('editor', 'admin');
+REVOKE EXECUTE ON FUNCTION public.reject_pothole_fix(BIGINT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.reject_pothole_fix(BIGINT) TO authenticated;
 
 INSERT INTO metadata.entity_actions (
   table_name, action_name, display_name, rpc_function,
-  icon, button_style, sort_order, requires_confirmation,
-  visibility_condition, disabled_condition, disabled_tooltip
+  icon, button_style, sort_order,
+  requires_confirmation, confirmation_message,
+  visibility_condition, enabled_condition, disabled_tooltip
 ) VALUES (
   'issues', 'reject_fix', 'Reject', 'reject_pothole_fix',
-  'cancel', 'error', 11, true,
-  '{"field": "status", "operator": "ne", "value": "rejected"}',
-  '{"field": "status", "operator": "ne", "value": "pending"}',
+  'cancel', 'error', 11,
+  true, 'Are you sure you want to reject this pothole repair?',
+  '{"field": "status_id.status_key", "operator": "ne", "value": "rejected"}',
+  '{"field": "status_id.status_key", "operator": "eq", "value": "pending"}',
   'Only pending potholes can be rejected'
 );
+
+-- ============================================================
+-- Show both buttons to editors (admins always see them)
+-- ============================================================
+
+INSERT INTO metadata.entity_action_roles (entity_action_id, role_id)
+SELECT ea.id, r.id
+FROM metadata.entity_actions ea
+JOIN metadata.roles r ON r.role_key = 'editor'
+WHERE ea.table_name = 'issues' AND ea.action_name IN ('approve_fix', 'reject_fix')
+ON CONFLICT DO NOTHING;
 ```
 
 ### 2. Testing the Example
 
 **Prerequisites**:
-- User with `editor` or `admin` role
-- Pothole record with `status = 'pending'`
+- User with the `editor` or `admin` role, and `update` permission on `issues` granted to that role (admins see every button, but `has_permission()` still needs the grant)
+- Pothole record in the Pending status
 
 **Test Flow**:
 1. Navigate to Detail page for pending pothole
@@ -982,7 +748,7 @@ INSERT INTO metadata.entity_actions (
 5. Confirm in modal
 6. Verify success message displays
 7. Verify page refreshes with updated status
-8. Verify buttons now show as disabled (status no longer 'pending')
+8. Verify "Approve Fix" is hidden (already approved) and "Reject" is disabled (no longer pending)
 
 ## UI/UX Considerations
 
@@ -990,9 +756,9 @@ INSERT INTO metadata.entity_actions (
 
 | State | Condition | Visual | Tooltip | Clickable |
 |-------|-----------|--------|---------|-----------|
-| **Visible & Enabled** | `can_execute = true`, visibility passes, disabled fails | Full color | `description` | ✓ |
-| **Visible & Disabled** | `can_execute = true`, visibility passes, disabled passes | Grayed out | `disabled_tooltip` | ✗ |
-| **Hidden** | `can_execute = false` OR visibility passes | Not rendered | N/A | N/A |
+| **Visible & Enabled** | `can_execute = true`, visibility passes, enabled passes | Full color | `description` | ✓ |
+| **Visible & Disabled** | `can_execute = true`, visibility passes, enabled fails | Grayed out | `disabled_tooltip` | ✗ |
+| **Hidden** | `can_execute = false` OR visibility fails | Not rendered | N/A | N/A |
 
 ### Styling Examples
 
@@ -1070,7 +836,7 @@ describe('Entity Actions', () => {
 - [ ] Button appears on Detail page for configured entity
 - [ ] Button is hidden when user lacks permission
 - [ ] Button is hidden when visibility condition fails
-- [ ] Button is disabled when disabled condition passes
+- [ ] Button is disabled when enabled condition fails
 - [ ] Disabled tooltip shows on hover
 - [ ] Confirmation modal displays correct message
 - [ ] RPC executes with correct entity ID
@@ -1098,7 +864,7 @@ Each param row defines:
 - `placeholder` / `default_value` — UI hints
 
 **Type-specific columns**:
-- `join_table` + `join_column` — For `foreign_key` type (dropdown source)
+- `join_table` + `join_column` — Both required for `foreign_key` type (dropdown source), even when `options_source_rpc` is set
 - `options_source_rpc` — For `foreign_key` type: custom RPC returning `[{id, display_name}]` (v0.54.0)
 - `depends_on_params` — Sibling param names that trigger RPC re-fetch for cascading dropdowns (v0.54.0)
 - `status_entity_type` — For `status` type (statuses discriminator)
@@ -1126,8 +892,8 @@ Each param row defines:
 | `foreign_key` | `<select>` from join_table | ForeignKeyName |
 | `user` | `<select>` from civic_os_users | User |
 | `file` | File input (presigned URL) | File/FileImage/FilePDF |
-| `geo_point` | Map picker (fallback: text) | GeoPoint |
-| `time_slot` | Range picker (fallback: text) | TimeSlot |
+| `geo_point` | Plain text input; no map picker yet | GeoPoint |
+| `time_slot` | Plain text input; no range picker yet | TimeSlot |
 | `photo_gallery` | PhotoGalleryEditor | PhotoGallery |
 
 **Not supported** (different interaction model): ManyToMany, Payment, RecurringTimeSlot
@@ -1149,6 +915,7 @@ Each param row defines:
 - Gallery params (`photo_gallery`) embed `PhotoGalleryEditorComponent` — always starts blank, draft created on first upload, `saveChanges()` called before RPC execution, gallery UUID passed as param value
 - The Confirm button is disabled when: loading, form invalid, file uploading, **or gallery uploading**
 - Form values are merged with `{ p_entity_id }` when calling the RPC
+- An optional param left empty is omitted from the call, so its RPC argument needs a `DEFAULT`
 - Modal size is `md` when params exist, `sm` when no params
 
 ### SQL Example
@@ -1227,8 +994,15 @@ CREATE OR REPLACE FUNCTION confirm_checkout(
     p_checkout_photos UUID DEFAULT NULL
 )
 RETURNS JSONB
-LANGUAGE plpgsql SECURITY DEFINER AS $$
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
+AS $$
 BEGIN
+    IF NOT has_permission('tool_reservation_checkouts', 'update') THEN
+        RETURN jsonb_build_object('success', false, 'message', 'Permission denied');
+    END IF;
+
     -- ... business logic ...
 
     -- Link gallery to entity if photos were uploaded
@@ -1244,6 +1018,9 @@ BEGIN
     RETURN jsonb_build_object('success', true, 'message', 'Checkout confirmed.', 'refresh', true);
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION confirm_checkout(BIGINT, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION confirm_checkout(BIGINT, UUID) TO authenticated;
 
 -- 2. Register the gallery param
 INSERT INTO metadata.entity_action_params (
@@ -1304,7 +1081,7 @@ A: Yes, but generally better to have separate functions for clarity and permissi
 A: Phase 2 - implement background jobs. RPC returns job ID, UI polls for completion. Show progress bar in modal.
 
 **Q: Should actions support file uploads or complex inputs?**
-A: Phase 3 - add `parameter_schema` for input fields. For now, create separate page for complex workflows.
+A: Yes, through [Action Parameters](#action-parameters-v0320), including `file` and `photo_gallery` types. Use a separate page for longer forms.
 
 **Q: Can actions create related records?**
 A: Yes! RPC can INSERT into related tables. Consider returning new record ID in response.data and navigating to it.
@@ -1327,13 +1104,3 @@ RETURNS TABLE(id BIGINT, display_name TEXT)
 ```
 - `p_id` = entity ID (the record being viewed on the Detail page)
 - `p_depends_on` = JSONB with sibling param values (e.g., `{"p_tool_type_id": 5}`)
-- [ ] Update `SchemaService.getEntityActions()`
-- [ ] Update `DetailPage` component (TS + template)
-- [ ] Create example in pothole domain
-- [ ] Test with different roles and entity states
-- [ ] Update `CLAUDE.md` with Entity Actions section
-- [ ] Add entry to `docs/ROADMAP.md`
-
----
-
-**Status**: Ready for implementation when approved.

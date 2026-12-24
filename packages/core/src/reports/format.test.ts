@@ -22,7 +22,11 @@ describe('formatReportValue', () => {
 
   it('formats money with two decimals and the label when the label is not a currency', () => {
     expect(formatReportValue(12.5, { format: 'money', unit_label: 'dollars' }, 'en')).toEqual({ text: '12.50', unit: 'dollars' });
-    expect(formatReportValue(12.5, { format: 'money', unit_label: null }, 'en')).toEqual({ text: '12.50', unit: null });
+  });
+
+  it('formats money in US dollars when there is no unit label', () => {
+    expect(formatReportValue(1234.5, { format: 'money', unit_label: null }, 'en')).toEqual({ text: '$1,234.50', unit: null });
+    expect(formatReportValue(-1234.5, { format: 'money', unit_label: '  ' }, 'en')).toEqual({ text: '-$1,234.50', unit: null });
   });
 
   it('falls back to two decimals when Intl refuses the currency code', () => {

@@ -10,8 +10,10 @@
     "node_key": "administration",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -24,8 +26,10 @@
     "node_key": "document_requirements",
     "node_kind": "entity",
     "parent_node_key": "administration",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "document_requirements"
+    "target_key": "document_requirements",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -38,8 +42,10 @@
     "node_key": "sites",
     "node_kind": "entity",
     "parent_node_key": "administration",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "sites"
+    "target_key": "sites",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -52,7 +58,9 @@
     "node_key": "staff_roles",
     "node_kind": "entity",
     "parent_node_key": "administration",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "staff_roles"
+    "target_key": "staff_roles",
+    "visible_to_roles": null
   }
 ]

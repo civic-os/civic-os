@@ -786,13 +786,13 @@ VALUES (
 );
 ```
 
-`label` is translated by `translate_widget_config()` (key `widget_config:dashboard.<id>.widget.<id>.label`) and listed at `/admin/translations`. The neighborhood-hub example's "NEH Lending Impact" dashboard (`init-scripts/50_neh_lending_report.sql`) has four cards.
+`label` is translated by `translate_widget_config()` (key `widget_config:dashboard.<id>.widget.<id>.label`) and listed at `/admin/translations`. The neighborhood-hub example's "NEH Lending Impact" dashboard (`init-scripts/50_neh_lending_report.sql`) has four cards; the mottpark example (`init-scripts/36_mpra_payments_report.sql`) has a money card.
 
 ### How It Works
 
 1. **Plan** (core `planStatCard()`): finds the report, then the measure; applies the overrides (an unknown value falls back to the default with a console warning); and pins every grain column except the period column. The bucket kind column is pinned to the bucket. Each axis is pinned to the widget's `pins` value, else the axis's `default_pin`; a NULL pin selects the all-values row (`all_values_column = true`, or a NULL axis value when the axis has no such column). So the read returns one row per bucket.
 2. **Buckets**: `POST /rpc/report_periods` for the bucket kind over three years back from today (core `statCardWindow()`), which holds the current bucket, the one before it and either one's bucket a year earlier.
-3. **Read**: one `GET` on the report's VIEW (core `statCardQuery()`) selecting the period column, the measure column and its suppressed column, with the pins and `period_column=in.(…)` over those buckets. Two requests in all, with or without a comparison.
+3. **Read**: one `GET` on the report's VIEW (core `statCardQuery()`) selecting the period column, the measure column (as `<column>::numeric` for format `money`, since PostgREST sends a `money` column as text) and its suppressed column, with the pins and `period_column=in.(…)` over those buckets. Two requests in all, with or without a comparison.
 4. **Pick** (core `pickStatCardCells()`): `current` is the bucket holding today, `previous` the one before it, `last_complete` the newest bucket that ended by today and has a row. The compared bucket is the one before (`prior_period`) or the one starting a year earlier (`prior_year`).
 5. **Compare** (core `compareStatCardCells()`): the change and percent change; the arrow's color follows the measure's `trend` (`up_is_good`, `down_is_good`, `neutral`). No comparison is shown when either cell is suppressed or empty.
 
@@ -808,7 +808,7 @@ The VIEW's own RLS applies: an invoker VIEW counts only the rows the viewer can 
 | Missing | "This measure is no longer in this report" when the report, the measure, or a registered column of the VIEW is gone; never a load error |
 | Error | "Failed to load this measure" |
 
-Formats: `number` up to two decimals; `money` two decimals, in that currency when `unit_label` is an ISO 4217 code (`USD`); `percent` takes a number of percent (42.5, not 0.425); `hours` up to one decimal, with the locale's hours unit when there is no `unit_label`. All use the current language's number and date formats.
+Formats: `number` up to two decimals; `money` two decimals, in US dollars when there is no `unit_label` (since v0.102.1), in the named currency when it is an ISO 4217 code (`EUR`), and as a plain number followed by any other label; `percent` takes a number of percent (42.5, not 0.425); `hours` up to one decimal, with the locale's hours unit when there is no `unit_label`. All use the current language's number and date formats.
 
 A `pins` key the report has no axis for is ignored with a console warning, and the card still shows. Fiscal years are named by the calendar year they start in, or "FY 2025–2026" when they span two.
 

@@ -181,8 +181,6 @@
     "reservation_requests",
     "reservation_payments",
     "public_calendar_events",
-    "manager_events",
-    "holiday_rules",
     "vendor_application",
     "food_truck_application",
     "sponsorship_application",

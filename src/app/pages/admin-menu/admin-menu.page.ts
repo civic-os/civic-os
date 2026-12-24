@@ -20,17 +20,17 @@ import {
 } from '@angular/core';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { forkJoin, take } from 'rxjs';
-import { buildMenu, menuDashboardKey, validateMenuTree } from '@civic-os/core';
+import { buildMenu, menuDashboardKey, menuNodesForRole, validateMenuTree } from '@civic-os/core';
 import { SidebarMenuComponent } from '../../components/sidebar-menu/sidebar-menu.component';
 import { SchemaEntityTable } from '../../interfaces/entity';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { AuthService } from '../../services/auth.service';
-import { MenuAdminService, type MenuDashboard } from '../../services/menu-admin.service';
+import { MenuAdminService, type MenuDashboard, type MenuRole } from '../../services/menu-admin.service';
 import { SchemaService } from '../../services/schema.service';
 import { TranslationService } from '../../services/translation.service';
 import {
   DraftRow, appendRoot, canIndent, canMoveDown, canMoveUp, canOutdent, describePosition, dropReorder,
-  headingKeyFromLabel, indent, moveDown, moveUp, nodesToRows, outdent, removeRow, rowsToNodes,
+  headingKeyFromLabel, indent, moveDown, moveUp, nodesToRows, outdent, removeRow, roleSource, rowsToNodes,
 } from './admin-menu.tree';
 
 /** A validation problem ready to show: the code picks the message, `name` is the row it concerns. */
@@ -41,8 +41,8 @@ export interface MenuIssue {
 
 /**
  * Admin editor for the sidebar menu (`/admin/menu`): arrange headings, entities and dashboards in a tree of
- * up to three levels, link a heading to a dashboard, rename, set icons, hide or collapse entries, then save
- * the whole tree in one call.
+ * up to three levels, link a heading to a dashboard, rename, set icons, hide or collapse entries, limit them to
+ * roles and preview the menu as one role, then save the whole tree in one call.
  * Tree operations are pure functions in `admin-menu.tree.ts`; this page holds the draft and the I/O.
  */
 @Component({
@@ -81,6 +81,17 @@ export class AdminMenuPage {
   /** The dashboards this editor can see (every one, for an admin), with translated titles. */
   dashboards = signal<MenuDashboard[]>([]);
 
+  /** Roles an entry can be limited to. They load apart from the tree, which stays editable without them. */
+  roles = signal<MenuRole[]>([]);
+  rolesError = signal(false);
+  rolesLoading = signal(false);
+  /** The checklist leaves out admin: admins see every entry. */
+  roleChoices = computed(() => this.roles().filter(r => r.role_key !== 'admin'));
+  /** Key of the row whose "Visible to" panel is open. */
+  openRoles = signal<string | null>(null);
+  /** Role key the preview is drawn for; '' draws every entry. */
+  previewRole = signal('');
+
   /** Shared aria-live announcement for keyboard moves and drops. */
   announcement = signal('');
   newHeadingLabel = signal('');
@@ -116,10 +127,17 @@ export class AdminMenuPage {
 
   // The preview shows a dashboard entry or a heading link only when the editor can see the dashboard,
   // as the sidebar does for every caller: the title comes from the editor's dashboards.
-  preview = computed(() => buildMenu(this.entities(), this.draftNodes().map(n => ({
-    ...n,
-    dashboard_display_name: n.dashboard_id != null ? this.dashboardById().get(n.dashboard_id)?.display_name ?? null : null,
-  }))));
+  preview = computed(() => {
+    const nodes = this.draftNodes().map(n => ({
+      ...n,
+      dashboard_display_name: n.dashboard_id != null ? this.dashboardById().get(n.dashboard_id)?.display_name ?? null : null,
+    }));
+    const role = this.roles().find(r => r.role_key === this.previewRole());
+    if (!role) return buildMenu(this.entities(), nodes);
+    // Turned-off entities reach only admins
+    const entities = role.role_key === 'admin' ? this.entities() : this.entities().filter(e => e.is_enabled !== false);
+    return buildMenu(entities, menuNodesForRole(nodes, role.role_key, role.dashboard_ids));
+  });
 
   private loaded = false;
 
@@ -127,7 +145,10 @@ export class AdminMenuPage {
     effect(() => {
       if (this.canManage() && !this.loaded) {
         this.loaded = true;
-        untracked(() => this.load());
+        untracked(() => {
+          this.load();
+          this.loadRoles();
+        });
       }
     });
   }
@@ -210,6 +231,45 @@ export class AdminMenuPage {
     return index + 1 < rows.length && rows[index + 1].depth > rows[index].depth;
   }
 
+  /** Whether roles limit the row, its own or those of an entry above it. */
+  isLimited(index: number): boolean {
+    return this.rows()[index].roles !== null || roleSource(this.rows(), index) !== null;
+  }
+
+  /** The nearest entry above whose roles the row takes when it has none, by name. */
+  roleSourceName(index: number): string | null {
+    const source = roleSource(this.rows(), index);
+    return source && this.rowName(source.key);
+  }
+
+  /** Who sees the row, for its button and badge. */
+  visibleTo(index: number): string {
+    const own = this.rows()[index].roles;
+    if (own) return this.roleNames(own);
+    const source = roleSource(this.rows(), index);
+    return source
+      ? this.translation.get('admin_menu.roles_from', { roles: this.roleNames(source.roles), name: this.rowName(source.key) })
+      : this.translation.get('admin_menu.everyone');
+  }
+
+  /** Set when the row's own roles and those above it share none, so that few or no roles see it. */
+  roleWarning(index: number): string | null {
+    const own = (this.rows()[index].roles ?? []).filter(key => key !== 'admin');
+    const source = roleSource(this.rows(), index);
+    if (own.length === 0 || !source) return null;
+    const above = source.roles.filter(key => key !== 'admin');
+    const name = this.rowName(source.key);
+    if (above.length === 0) return this.translation.get('admin_menu.roles_above_admins_only', { name });
+    if (own.some(key => above.includes(key))) return null;
+    return this.translation.get('admin_menu.roles_disjoint', { name, roles: this.roleNames(above) });
+  }
+
+  private roleNames(keys: readonly string[]): string {
+    const names = new Map(this.roles().map(r => [r.role_key, r.display_name]));
+    const listed = keys.filter(key => key !== 'admin').map(key => names.get(key) ?? key);
+    return listed.length > 0 ? listed.join(', ') : this.translation.get('admin_menu.admins_only');
+  }
+
   canMoveUp(index: number): boolean { return canMoveUp(this.rows(), index); }
   canMoveDown(index: number): boolean { return canMoveDown(this.rows(), index); }
   canIndent(index: number): boolean { return canIndent(this.rows(), index); }
@@ -265,7 +325,7 @@ export class AdminMenuPage {
       ?? this.host.nativeElement.querySelector<HTMLElement>('[data-unplaced-key] button'));
   }
 
-  update(key: string, patch: Partial<Pick<DraftRow, 'label' | 'icon' | 'hidden' | 'collapsed' | 'dashboardId'>>): void {
+  update(key: string, patch: Partial<Pick<DraftRow, 'label' | 'icon' | 'hidden' | 'collapsed' | 'dashboardId' | 'roles'>>): void {
     this.rows.update(rows => rows.map(r => (r.key === key ? { ...r, ...patch } : r)));
     this.saved.set(false);
   }
@@ -277,7 +337,7 @@ export class AdminMenuPage {
     this.apply(
       appendRoot(this.rows(), {
         key: table.table_name, kind: 'entity', targetKey: table.table_name, dashboardId: null,
-        label: null, icon: null, hidden: false, collapsed: false
+        label: null, icon: null, hidden: false, collapsed: false, roles: null
       }),
       undefined
     );
@@ -295,7 +355,7 @@ export class AdminMenuPage {
     this.apply(
       appendRoot(this.rows(), {
         key: menuDashboardKey(dashboard.id), kind: 'dashboard', targetKey: null, dashboardId: dashboard.id,
-        label: null, icon: null, hidden: false, collapsed: false
+        label: null, icon: null, hidden: false, collapsed: false, roles: null
       }),
       undefined
     );
@@ -314,7 +374,7 @@ export class AdminMenuPage {
     for (const e of this.entities()) taken.add(e.table_name);
     const key = headingKeyFromLabel(label, taken);
     this.apply(
-      appendRoot(this.rows(), { key, kind: 'heading', targetKey: null, dashboardId: null, label, icon: null, hidden: false, collapsed: false }),
+      appendRoot(this.rows(), { key, kind: 'heading', targetKey: null, dashboardId: null, label, icon: null, hidden: false, collapsed: false, roles: null }),
       undefined
     );
     this.newHeadingLabel.set('');
@@ -402,5 +462,51 @@ export class AdminMenuPage {
   toggleHidden(key: string): void {
     const row = this.rows().find(r => r.key === key);
     if (row) this.update(key, { hidden: !row.hidden });
+  }
+
+  /** Loads the role list. A failure leaves the tree editable and its stored roles as they are. */
+  loadRoles(): void {
+    if (this.rolesLoading()) return;
+    this.rolesLoading.set(true);
+    this.menuAdmin.getRoles().subscribe({
+      next: roles => {
+        this.roles.set(roles);
+        this.rolesError.set(false);
+        this.rolesLoading.set(false);
+      },
+      error: err => {
+        console.error('Failed to load the roles for the menu editor:', err);
+        this.rolesError.set(true);
+        this.rolesLoading.set(false);
+      }
+    });
+  }
+
+  toggleRolesPanel(key: string): void {
+    this.openRoles.set(this.openRoles() === key ? null : key);
+  }
+
+  closeRolesPanel(key: string): void {
+    this.openRoles.set(null);
+    this.restoreFocus(() => this.rowAction(key, 'roles'));
+  }
+
+  /** Gives the row roles of its own, starting from those above it, or takes them away. */
+  setLimited(index: number, limited: boolean): void {
+    const row = this.rows()[index];
+    if (limited === (row.roles !== null)) return;
+    this.update(row.key, { roles: limited ? [...(roleSource(this.rows(), index)?.roles ?? [])] : null });
+  }
+
+  /** Sorted, as nodesToRows reads them, so that ticking a role off and on again leaves the draft clean. */
+  toggleRole(row: DraftRow, roleKey: string): void {
+    const own = row.roles ?? [];
+    this.update(row.key, {
+      roles: own.includes(roleKey) ? own.filter(key => key !== roleKey) : [...own, roleKey].sort()
+    });
+  }
+
+  onPreviewRole(event: Event): void {
+    this.previewRole.set((event.target as HTMLSelectElement).value);
   }
 }

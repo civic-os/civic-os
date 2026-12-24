@@ -10,8 +10,10 @@
     "node_key": "administration",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -24,8 +26,10 @@
     "node_key": "document_requirements",
     "node_kind": "entity",
     "parent_node_key": "administration",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "document_requirements"
+    "target_key": "document_requirements",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -38,8 +42,10 @@
     "node_key": "incident_reports",
     "node_kind": "entity",
     "parent_node_key": "my_work",
+    "role_visible": true,
     "sort_order": 50,
-    "target_key": "incident_reports"
+    "target_key": "incident_reports",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "My Work",
@@ -52,8 +58,10 @@
     "node_key": "my_work",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -66,8 +74,10 @@
     "node_key": "offboarding_feedback",
     "node_kind": "entity",
     "parent_node_key": "people",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "offboarding_feedback"
+    "target_key": "offboarding_feedback",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "People",
@@ -80,8 +90,10 @@
     "node_key": "people",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -94,8 +106,10 @@
     "node_key": "reimbursements",
     "node_kind": "entity",
     "parent_node_key": "my_work",
+    "role_visible": true,
     "sort_order": 40,
-    "target_key": "reimbursements"
+    "target_key": "reimbursements",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -108,8 +122,10 @@
     "node_key": "sites",
     "node_kind": "entity",
     "parent_node_key": "administration",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "sites"
+    "target_key": "sites",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -122,8 +138,10 @@
     "node_key": "staff_directory",
     "node_kind": "entity",
     "parent_node_key": "people",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "staff_directory"
+    "target_key": "staff_directory",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -136,8 +154,10 @@
     "node_key": "staff_documents",
     "node_kind": "entity",
     "parent_node_key": "staff_members",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "staff_documents"
+    "target_key": "staff_documents",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -150,8 +170,10 @@
     "node_key": "staff_members",
     "node_kind": "entity",
     "parent_node_key": "people",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "staff_members"
+    "target_key": "staff_members",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -164,8 +186,10 @@
     "node_key": "staff_roles",
     "node_kind": "entity",
     "parent_node_key": "administration",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "staff_roles"
+    "target_key": "staff_roles",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -178,8 +202,10 @@
     "node_key": "staff_tasks",
     "node_kind": "entity",
     "parent_node_key": "my_work",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "staff_tasks"
+    "target_key": "staff_tasks",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -192,8 +218,10 @@
     "node_key": "time_entries",
     "node_kind": "entity",
     "parent_node_key": "my_work",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "time_entries"
+    "target_key": "time_entries",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -206,7 +234,9 @@
     "node_key": "time_off_requests",
     "node_kind": "entity",
     "parent_node_key": "my_work",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "time_off_requests"
+    "target_key": "time_off_requests",
+    "visible_to_roles": null
   }
 ]

@@ -44,8 +44,8 @@ Key fields:
 - `description` - Optional description shown on List pages
 - `sort_order` - Default entity order (lower numbers first): Detail related sections, the MCP entity list, and entities with no sidebar menu node. Sidebar placement, nesting and visibility live in `metadata.menu_nodes` (see [Menu Configuration](#menu-configuration-v0810)); `show_in_sidebar` was removed in v0.81.0
 - `search_fields` - TEXT[] array of columns for full-text search
-- `show_on_map` - BOOLEAN - Enable map visualization on List page
-- `map_property_name` - Column name with geography data (requires `show_on_map=true`)
+- `show_map` - BOOLEAN - Enable map visualization on List page
+- `map_property_name` - Column name with geography data (requires `show_map=true`)
 - `show_calendar` - BOOLEAN - Enable calendar visualization on List page
 - `calendar_property_name` - Column name with time_slot data (requires `show_calendar=true`)
 - `calendar_color_property` - Optional hex_color column for event colors
@@ -62,7 +62,7 @@ INSERT INTO metadata.entities (
   description,
   sort_order,
   search_fields,
-  show_on_map,
+  show_map,
   map_property_name,
   show_calendar,
   calendar_property_name,
@@ -411,7 +411,7 @@ SELECT get_role_id('moderator');  -- Returns the role's SMALLINT id
 Fields:
 - `id` (SERIAL PK) - Unique permission identifier
 - `table_name` - PostgreSQL table name
-- `permission` - Enum: 'CREATE', 'READ', 'UPDATE', 'DELETE'
+- `permission` - Enum, lowercase: 'create', 'read', 'update', 'delete'
 
 **Permissions are automatically created** when tables are discovered by the schema service. You rarely need to manually insert into this table.
 
@@ -422,27 +422,28 @@ Fields:
 Fields:
 - `role_id` (FK to roles) - Role being granted permission
 - `permission_id` (FK to permissions) - Permission being granted
-- `granted` (BOOLEAN) - TRUE to grant, FALSE to explicitly deny
+
+A row grants the permission; there is no deny row. Revoking deletes the row.
 
 **Configuration Methods**:
 1. Permissions page UI (`/permissions`) - Admin-only matrix editor
-2. RPC function: `set_role_permission(role_id, table_name, permission, granted)` - Programmatic configuration
+2. RPC function: `set_role_permission(role_id, table_name, permission, enabled)` - Programmatic configuration
 
 **Example**: Grant permissions to custom role
 ```sql
--- Grant moderator role READ and UPDATE on issues table
+-- Grant moderator role read and update on issues table
 -- Use get_role_id() helper or role_key for stable lookups
 SELECT set_role_permission(
   get_role_id('moderator'),
   'issues',
-  'READ',
+  'read',
   TRUE
 );
 
 SELECT set_role_permission(
   get_role_id('moderator'),
   'issues',
-  'UPDATE',
+  'update',
   TRUE
 );
 ```
@@ -1064,7 +1065,7 @@ Check permissions and roles from application code (via PostgREST) or RLS policie
 
 **`has_permission(table_name TEXT, permission TEXT)`** → BOOLEAN
 - Checks if current user has specified permission on table
-- Permission values: 'CREATE', 'READ', 'UPDATE', 'DELETE'
+- Permission values, lowercase: 'create', 'read', 'update', 'delete'. Any other spelling, uppercase included, returns FALSE rather than an error
 - Returns FALSE for anonymous requests
 - **Use case**: RLS policies, RPC authorization checks, any access control logic
 - **Preferred over `is_admin()`** because it integrates with the Permissions UI (`/permissions`), allowing admins to reconfigure access at runtime without SQL changes
@@ -1115,7 +1116,7 @@ Parameters:
 - `p_description` TEXT - Description (NULL = no change)
 - `p_sort_order` INT - Default entity order (NULL = no change); sidebar order is set in `metadata.menu_nodes`
 - `p_search_fields` TEXT[] - Full-text search columns (NULL = no change)
-- `p_show_on_map` BOOLEAN - Enable map view (NULL = no change)
+- `p_show_map` BOOLEAN - Enable map view (NULL = no change)
 - `p_map_property_name` TEXT - Geography column name (NULL = no change)
 - `p_show_calendar` BOOLEAN - Enable calendar view (NULL = no change)
 - `p_calendar_property_name` TEXT - TimeSlot column name (NULL = no change)
@@ -1139,16 +1140,20 @@ Parameters:
 - `p_show_on_create` BOOLEAN - Show in Create form (NULL = no change)
 - `p_show_on_edit` BOOLEAN - Show in Edit form (NULL = no change)
 - `p_show_on_detail` BOOLEAN - Show in Detail page (NULL = no change)
+- `p_is_recurring` BOOLEAN, `p_join_table` NAME, `p_join_column` NAME - Optional, default NULL
 
-**`set_role_permission(p_role_id INT, p_table_name TEXT, p_permission TEXT, p_granted BOOLEAN)`**
+Pass `p_is_recurring` (NULL is fine) in every SQL call. An older 12-parameter version of the function still exists, so a call that stops at `p_show_on_detail` fails with `function upsert_property_metadata(...) is not unique`.
+
+**`set_role_permission(p_role_id SMALLINT, p_table_name TEXT, p_permission TEXT, p_enabled BOOLEAN)`** → JSON
 - Grants or revokes permission for a role on a table
+- Returns `{"success": true}`, or `{"success": false, "error": ...}` without raising: for a caller who is not an admin, or a permission that is not lowercase `create`, `read`, `update` or `delete`
 - Creates permission record if it doesn't exist
 - Since v0.101.1, any write to `metadata.permission_roles` (through this function, the Permissions page or plain SQL) touches the role's `updated_at`, so open sessions of that role's holders pick up the change on their next navigation; other users refetch nothing
 - **Use case**: Seed scripts that configure RBAC
 
-**`create_role(p_display_name TEXT, p_description TEXT)`** → INT
+**`create_role(p_display_name TEXT, p_description TEXT)`** → JSON
 - Creates a new role
-- Returns role ID
+- Returns `{"success": true, "role_id": ..., "role_key": ...}`, or `{"success": false, "error": ...}` without raising
 - **Use case**: Seed scripts that define custom roles
 
 **`add_status_transition(p_entity_type TEXT, p_from_key TEXT, p_to_key TEXT, p_on_transition_rpc NAME, p_display_name VARCHAR, p_description TEXT)`** → INT
@@ -1179,8 +1184,9 @@ SELECT upsert_entity_metadata(
 );
 
 -- Configure properties
-SELECT upsert_property_metadata('issues', 'created_at', NULL, NULL, NULL, NULL, NULL, NULL, FALSE, FALSE, TRUE);  -- Hide from create/edit
-SELECT upsert_property_metadata('issues', 'status_id', 'Status', NULL, 1, 2, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE);  -- Enable filtering
+-- The last argument is p_is_recurring; without it the call is ambiguous (see above)
+SELECT upsert_property_metadata('issues', 'created_at', NULL, NULL, NULL, NULL, NULL, NULL, NULL, FALSE, FALSE, NULL, NULL);  -- Hide from create/edit
+SELECT upsert_property_metadata('issues', 'status_id', 'Status', NULL, 1, 2, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NULL);  -- Enable filtering
 ```
 
 Seed script configuring RBAC:
@@ -1189,8 +1195,8 @@ Seed script configuring RBAC:
 SELECT create_role('Moderator', 'Can review and approve content');
 
 -- Grant permissions using get_role_id() helper
-SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'READ', TRUE);
-SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'UPDATE', TRUE);
+SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'read', TRUE);
+SELECT set_role_permission(get_role_id('moderator'), 'submissions', 'update', TRUE);
 ```
 
 ### Securing RPC Functions (v0.76.5+)
@@ -1434,7 +1440,7 @@ $$ LANGUAGE SQL STABLE;
 
 -- 3. Enable map on List page
 UPDATE metadata.entities SET
-  show_on_map = TRUE,
+  show_map = TRUE,
   map_property_name = 'location'
 WHERE table_name = 'issues';
 ```
@@ -1453,7 +1459,7 @@ $$ LANGUAGE SQL STABLE;
 
 -- 3. Enable map on List page
 UPDATE metadata.entities SET
-  show_on_map = TRUE,
+  show_map = TRUE,
   map_property_name = 'boundary'
 WHERE table_name = 'parcels';
 ```
@@ -2494,8 +2500,8 @@ ALTER TABLE issues ADD COLUMN photos UUID REFERENCES metadata.photo_galleries(id
 CREATE INDEX idx_issues_photos ON issues(photos);
 
 -- 2. Configure gallery limits
-INSERT INTO metadata.photo_gallery_config (entity_table, property_name, max_images, allowed_types, max_file_size)
-VALUES ('issues', 'photos', 20, '{image/jpeg,image/png,image/webp}', 10485760);
+INSERT INTO metadata.photo_gallery_config (table_name, column_name, max_images, allowed_types, max_file_size)
+VALUES ('issues', 'photos', 20, 'image/jpeg,image/png,image/webp', 10485760);
 
 -- 3. (Optional) Customize display properties
 INSERT INTO metadata.properties (table_name, column_name, display_name, description, sort_order)
@@ -2514,13 +2520,13 @@ NOTIFY pgrst, 'reload schema';
 
 | Column | Type | Default | Description |
 |--------|------|---------|-------------|
-| `entity_table` | `TEXT NOT NULL` | required | Target entity table name |
-| `property_name` | `TEXT NOT NULL` | required | Column name on the entity |
+| `table_name` | `NAME NOT NULL` | required | Target entity table name |
+| `column_name` | `NAME NOT NULL` | required | Column name on the entity |
 | `max_images` | `INT` | `20` | Maximum images per gallery |
-| `allowed_types` | `TEXT[]` | `'{image/jpeg,image/png,image/webp}'` | Allowed MIME types |
-| `max_file_size` | `BIGINT` | `10485760` | Max file size in bytes (default 10 MB) |
+| `allowed_types` | `TEXT` | `'image/*'` | Allowed MIME types, separated by commas (`'image/jpeg,image/png'`); not an array |
+| `max_file_size` | `INT` | none | Max file size in bytes |
 
-**Unique constraint**: `(entity_table, property_name)` - one config per gallery column.
+**Unique constraint**: `(table_name, column_name)` - one config per gallery column.
 
 #### Multiple Galleries Per Entity
 
@@ -2534,10 +2540,10 @@ CREATE INDEX idx_work_orders_before_photos ON work_orders(before_photos);
 CREATE INDEX idx_work_orders_after_photos ON work_orders(after_photos);
 
 -- Configure each gallery independently
-INSERT INTO metadata.photo_gallery_config (entity_table, property_name, max_images, allowed_types, max_file_size)
+INSERT INTO metadata.photo_gallery_config (table_name, column_name, max_images, allowed_types, max_file_size)
 VALUES
-  ('work_orders', 'before_photos', 10, '{image/jpeg,image/png}', 5242880),
-  ('work_orders', 'after_photos', 10, '{image/jpeg,image/png}', 5242880);
+  ('work_orders', 'before_photos', 10, 'image/jpeg,image/png', 5242880),
+  ('work_orders', 'after_photos', 10, 'image/jpeg,image/png', 5242880);
 
 -- Customize display names
 INSERT INTO metadata.properties (table_name, column_name, display_name, sort_order)
@@ -2563,9 +2569,9 @@ No separate permission grants are needed for galleries. If a user can view an en
 
 | Function | Description |
 |----------|-------------|
-| `create_draft_gallery(entity_table, property_name, entity_id?)` | Creates a gallery; links to entity if `entity_id` provided, otherwise creates draft |
-| `link_gallery_to_entity(gallery_id, entity_table, entity_id)` | Links a draft gallery to its entity after record creation (Create page flow) |
-| `add_gallery_image(gallery_id, file_data)` | Uploads a new image (creates file record + junction row) |
+| `create_draft_gallery(entity_type, property_name)` | Creates a draft gallery for a column of the entity table; link it with `link_gallery_to_entity` |
+| `link_gallery_to_entity(gallery_id, entity_type, entity_id, column_name)` | Links a draft gallery to its entity after record creation (Create page flow) |
+| `add_gallery_image(entity_type, entity_id, column_name, file_id, sort_order?, caption?, alt_text?)` | Adds an uploaded file to a record's gallery, creating the gallery if the column is empty; returns the gallery id |
 | `add_gallery_image_by_id(gallery_id, file_id)` | Links an existing `metadata.files` record to the gallery |
 | `remove_gallery_image(gallery_id, file_id)` | Removes an image from the gallery |
 | `reorder_gallery_images(gallery_id, file_ids[])` | Reorders images based on the provided UUID array |
@@ -2748,7 +2754,7 @@ Your RPC function must:
 | `success` | boolean | Whether the action succeeded |
 | `message` | string | Message to display to user |
 | `refresh` | boolean | If true, reload the page after action |
-| `navigate` | string | URL to navigate to after action (optional) |
+| `navigate_to` | string | Path to open after the action (optional) |
 
 **Example with validation:**
 
@@ -2856,8 +2862,6 @@ Available `button_style` values (DaisyUI 5):
 | `warning` | Caution actions | Yellow/Orange |
 | `error` | Destructive actions | Red |
 | `ghost` | Subtle/minimal | Transparent |
-| `neutral` | Neutral actions | Gray |
-| `info` | Informational | Blue |
 
 **Icons**: Use any [Material Symbols](https://fonts.google.com/icons) name (e.g., `check_circle`, `cancel`, `event_busy`).
 
@@ -2910,6 +2914,73 @@ See `examples/community-center/init-scripts/13_entity_actions.sql` for a complet
 - Status-based visibility and enabled conditions
 - Triggers that create/delete reservations on approval/cancellation
 - Role permission grants
+
+#### Action Parameters (v0.32.0)
+
+An action can ask for input before it runs, such as a reason for a denial. Each row in `metadata.entity_action_params` adds one field to the confirmation modal, and its value is passed to the RPC argument of the same name.
+
+```sql
+-- 1. The RPC takes the parameter after p_entity_id
+CREATE OR REPLACE FUNCTION public.deny_request(p_entity_id BIGINT, p_reason TEXT DEFAULT NULL)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, metadata, pg_catalog
+AS $$
+BEGIN
+  IF NOT has_permission('my_requests', 'update') THEN
+    RETURN jsonb_build_object('success', false, 'message', 'Permission denied');
+  END IF;
+
+  UPDATE my_requests SET status = 'denied', denial_reason = p_reason WHERE id = p_entity_id;
+
+  RETURN jsonb_build_object('success', true, 'message', 'Request denied', 'refresh', true);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.deny_request(BIGINT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.deny_request(BIGINT, TEXT) TO authenticated;
+
+-- 2. Register the action (grant it to roles as in Quick Setup, step 3)
+INSERT INTO metadata.entity_actions (table_name, action_name, display_name, rpc_function, icon, button_style, sort_order)
+VALUES ('my_requests', 'deny', 'Deny', 'deny_request', 'cancel', 'error', 20);
+
+-- 3. Add the field
+INSERT INTO metadata.entity_action_params (
+  entity_action_id, param_name, display_name, param_type, required, sort_order, placeholder
+)
+SELECT ea.id, 'p_reason', 'Reason for Denial', 'text', FALSE, 10, 'Optional: explain why'
+FROM metadata.entity_actions ea
+WHERE ea.table_name = 'my_requests' AND ea.action_name = 'deny';
+```
+
+**Parameter types:**
+
+| `param_type` | Field shown | RPC argument type | Also set |
+|--------------|-------------|-------------------|----------|
+| `text`, `text_short` | Multi-line or single-line text | `TEXT` | |
+| `number`, `money` | Number | `INT`, `NUMERIC` or `MONEY` | |
+| `boolean` | Checkbox | `BOOLEAN` | |
+| `date` | Date | `DATE` | |
+| `datetime` | Date and time, not converted | `TIMESTAMP` | |
+| `datetime_local` | Date and time, converted to UTC | `TIMESTAMPTZ` | |
+| `color`, `email`, `telephone` | Color, email or phone | `TEXT` | |
+| `status` | Dropdown | `INT` | `status_entity_type` |
+| `category` (v0.41.1) | Dropdown | `INT` | `category_entity_type` |
+| `foreign_key` | Dropdown | Type of the target's key | `join_table` and `join_column` |
+| `user` | Dropdown | `UUID` | |
+| `file` | Upload | `UUID` | `file_type`: `image`, `pdf` or `any` |
+| `photo_gallery` (v0.55.0) | Photo uploader | `UUID` | `target_column`; see [below](#photo-gallery-action-params-v0550) |
+| `geo_point`, `time_slot` | Plain text; no map or range picker yet | `TEXT` | |
+
+**Behavior:**
+- An action with parameters always opens the modal, even when `requires_confirmation` is false
+- An optional parameter left empty is omitted from the call, so give its RPC argument a `DEFAULT`
+- `required` is checked in the form only; the RPC must check any value it depends on
+- `default_value` is text. Detail pages convert it by type (`true` or `1` ticks a boolean); the Profile page does not, so leave it NULL there for an unticked boolean
+- `photo_gallery` ignores `default_value`
+
+Each parameter holds one value. Many-to-many, payment and recurring schedule inputs are not supported. See `docs/development/ENTITY_ACTIONS.md` for more detail.
 
 #### Filtered Action Param Dropdowns (v0.54.0)
 
@@ -2965,6 +3036,7 @@ WHERE entity_action_params.entity_action_id = ea.id
 **Constraints:**
 - `depends_on_params` requires `options_source_rpc` (can't have cascading without an RPC)
 - `options_source_rpc` is only allowed on `foreign_key` param type
+- `join_table` and `join_column` are still required on that param, although the options come from the RPC
 
 See `examples/neighborhood-hub/init-scripts/24_neh_action_param_filters.sql` for a complete working example with checkout item removal and cascading tool type/instance dropdowns.
 
@@ -3250,9 +3322,9 @@ SET enable_notes = TRUE
 WHERE table_name = 'reservations';
 
 -- 2. Grant permissions to roles (virtual permission pattern)
-SELECT set_role_permission('editor', 'reservations:notes', 'create', TRUE);
-SELECT set_role_permission('editor', 'reservations:notes', 'read', TRUE);
-SELECT set_role_permission('user', 'reservations:notes', 'read', TRUE);
+SELECT set_role_permission(get_role_id('editor'), 'reservations:notes', 'create', TRUE);
+SELECT set_role_permission(get_role_id('editor'), 'reservations:notes', 'read', TRUE);
+SELECT set_role_permission(get_role_id('user'), 'reservations:notes', 'read', TRUE);
 ```
 
 After enabling, the Notes section appears on Detail pages for that entity. Users with `read` permission can view notes; users with `create` permission can add notes and edit/delete their own.
@@ -5893,7 +5965,7 @@ SELECT public.register_report_view($j${
 | `default_bucket_kind` | `month`, `quarter`, `year`, `fiscal_year` (required) |
 | `default_period` | `current`, `previous`, `last_complete` (`current`) |
 | `default_comparison` | `none`, `prior_period`, `prior_year` (`none`) |
-| measure `format` | `number`, `money`, `percent`, `hours` (`number`); for `money`, an ISO 4217 `unit_label` such as `USD` shows the currency |
+| measure `format` | `number`, `money`, `percent`, `hours` (`number`); a column of type `money` needs format `money`, see below |
 | measure `additivity` | `additive` (sums across axes and periods), `snapshot` (across axes only), `non_additive` (never) — required |
 | measure `trend` | `up_is_good`, `down_is_good`, `neutral` (`neutral`) |
 | measure `suppressed_column`, `cell_size_column` | a boolean flag column; the count column a suppression was decided on |
@@ -5902,13 +5974,15 @@ SELECT public.register_report_view($j${
 | axis `is_demographic`, `dimension_key` | flags a demographic breakdown; names a registered dimension |
 | `pack_key`, `description`, `runs_as_reason` | optional |
 
+**Money measures.** Give a measure `"format": "money"` when its column holds an amount, whether the column is `numeric` or PostgreSQL `money`. Since v0.102.1 the stat card reads it as `numeric`, so the database's currency setting does not matter. `unit_label` picks the symbol: none shows US dollars (`$1,234.50`), as record pages do; an ISO 4217 code shows that currency (`EUR`: `€1,234.50`); any other label follows a plain number (`1,234.50 dollars`). Registration does not check the column's type: a `money` column left at the default format `number` registers, but the card shows no value, because the API sends `money` as text.
+
 Registration refuses (`22023`) an unknown field at any level, a VIEW `public` does not have, a column the VIEW lacks, a flag column that is not boolean, an unregistered `dimension_key` and a grain column it cannot pin; `42501` without an admin JWT or the deployment role. A re-registration that drops a measure or axis key a stat card still names succeeds and raises a `NOTICE` naming the dashboard and widget; `unregister_report_view(p_report_key)` does the same for every card naming the report, and leaves the VIEW alone.
 
 **Reading.** `public.schema_report_views` (every role, anonymous included: a public dashboard reads it first) returns one row per report with its measures and axes as JSON arrays and labels translated through `metadata.t()` (source types `report_view`, `report_view_measure` and `report_view_axis`, under Reports at `/admin/translations`). `missing_columns` names registered columns the VIEW no longer has, after a VIEW changed outside registration; clients treat those measures and axes as missing until you re-register. Every registration moves the `reports` row of `schema_cache_versions`, so open browsers pick it up on their next navigation.
 
 **Showing it.** A `stat_card` widget names the report key, and optionally a measure, bucket kind, period, comparison, axis pins and a label; see `docs/development/DASHBOARD_WIDGETS.md` (StatCardWidgetConfig).
 
-Working example: `examples/neighborhood-hub/init-scripts/50_neh_lending_report.sql` builds `report_tool_borrowers` (distinct borrowers and served reservations by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`), registers it as `tool_borrowers`, and adds the four-card "NEH Lending Impact" dashboard.
+Working example: `examples/neighborhood-hub/init-scripts/50_neh_lending_report.sql` builds `report_tool_borrowers` (distinct borrowers and served reservations by month, quarter and fiscal year, per tool category rolled up through `dimension_closure()`), registers it as `tool_borrowers`, and adds the four-card "NEH Lending Impact" dashboard. For a money measure, `examples/mottpark/init-scripts/36_mpra_payments_report.sql` registers `payments_collected` over two PostgreSQL `money` columns and adds one card to an existing dashboard.
 
 **Reading another pack's report (v0.102.0).** A pack that builds on a report it does not own declares it as a `report` element in `assert_interface()` (key, optionally the VIEW, the rights it runs with, the measures, axes and columns it reads) and passes the same declaration to `register_module(p_interface)`; see Scripting Instance Changes (`compare_interface()`). `examples/neighborhood-hub/init-scripts/51_neh_funder_summary.sql` reads `tool_borrowers` through its own invoker VIEW `report_lending_fiscal_summary` (one row per fiscal year, with reservations per borrower), registers that as a second report and adds a fifth card to "NEH Lending Impact".
 
@@ -6142,6 +6216,7 @@ The sidebar lists your entities as a tree of headings and entity links, stored i
 - `is_hidden = TRUE` hides the node and everything under it. A hidden entity is not offered again as "unplaced".
 - An entity with no node still appears at the root, after every root node, ordered among the other unplaced entities by its `sort_order` and then its table name. A new table shows up at the end of the menu without any menu SQL; place it when you want it elsewhere.
 - Siblings order by `sort_order` (NULL counts as 0) and then `node_key`.
+- A node may name the roles that see it (v0.103.0). A node that names none follows its parent, and a root node that names none shows to everyone. See [Menu nodes by role](#menu-nodes-by-role-v01030).
 - A node whose target is no longer listable (the table was dropped, or it is a junction table) is dropped and its children take its place. A heading with no visible entry under it disappears.
 - Label: the node's `display_name`, else the entity's display name. Since entity names are singular, give each entity node the plural as its label ("Work Orders"); an entity without a node shows under its singular name, so add a node for any entity you want listed in the plural. `collapsed_by_default` starts a heading or parent entity closed. The branch that holds the current page is always open, and each user's open and closed choices persist in the browser (`localStorage` key `civic-os.menu.open`).
 - A root heading renders as a section title like the sidebar's About and Admin, with its entries at the root indent. Root entities that follow a heading (usually the unplaced ones), or every root entity when there is no heading, sit under a **Data** title, so they never read as part of the heading above. Root entities placed before the first heading show untitled, under Home. Data, About and Admin collapse like headings, start open, and stay open while they hold the current page.
@@ -6150,7 +6225,7 @@ The sidebar lists your entities as a tree of headings and entity links, stored i
 **Who sees what (v0.81.2).** Row-level security on `metadata.menu_nodes` filters `schema_menu_nodes` per caller, by the rules the sidebar applies, so a user never receives a hidden node, or a label or table name for a table they cannot read:
 
 - Admins, holders of `metadata.menu_nodes:update` and holders of `metadata.translations:update` read every node with its stored parent. The editor and Translation Admin need the hidden ones.
-- Everyone else, anonymous users included, gets only the nodes their sidebar shows. A hidden node and its subtree are left out, and so is an entity node whose table the caller cannot read (it is not in their `schema_entities`); its children are returned with the nearest kept ancestor as `parent_node_key`. A heading with no visible entry under it is left out.
+- Everyone else, anonymous users included, gets only the nodes their sidebar shows. A hidden node and its subtree are left out, a node limited to roles the caller does not hold counts as hidden (v0.103.0), and so is an entity node whose table the caller cannot read (it is not in their `schema_entities`); its children are returned with the nearest kept ancestor as `parent_node_key`. A heading with no visible entry under it is left out.
 - One exception keeps hidden entities hidden: an entity node inside a hidden subtree whose table the caller can read is returned as a stub (`node_key`, `node_kind`, `target_key`, `is_hidden = true`, every other column NULL). Without it the sidebar would treat the entity as unplaced and list it at the root. The stub names only a table the caller already sees in `schema_entities`.
 
 #### Dashboards in the menu (v0.83.0)
@@ -6162,7 +6237,7 @@ A dashboard can sit in the sidebar next to the entities it belongs to, in two wa
 
 A dashboard has one place in the menu: one dashboard node or one heading link (a `UNIQUE` constraint). Dashboards without a node are not in the menu at all; unlike entities, they are never listed as unplaced.
 
-**Who sees it.** A dashboard node shows, and a heading's title links, only for callers who can see the dashboard under the dashboard visibility rule (admin, the creator, `is_public`, or a `dashboard_roles` row for one of their roles; see [Dashboard System](#dashboard-system)). For everyone else the dashboard node is left out, and a linked heading stays as a plain heading when it has entries under it, or disappears when its link was all it had. `schema_menu_nodes` returns the dashboard's translated title as `dashboard_display_name`, which is NULL when the caller cannot see it, so a heading's label is the only text a caller ever gets about a dashboard they cannot open. Entity nodes still show regardless of permission.
+**Who sees it.** A dashboard node shows, and a heading's title links, only for callers who can see the dashboard under the dashboard visibility rule (admin, the creator, `is_public`, or a `dashboard_roles` row for one of their roles; see [Dashboard System](#dashboard-system)). For everyone else the dashboard node is left out, and a linked heading stays as a plain heading when it has entries under it, or disappears when its link was all it had. `schema_menu_nodes` returns the dashboard's translated title as `dashboard_display_name`, which is NULL when the caller cannot see it, so a heading's label is the only text a caller ever gets about a dashboard they cannot open. Entity nodes show regardless of permission, unless they or a node above them are [limited to roles](#menu-nodes-by-role-v01030).
 
 **Placement is not access, and not listing.** Putting a dashboard in the menu changes neither who can open it nor whether the navbar's dashboard selector lists it (`show_in_selector`, v0.82.0): a dashboard can be in the menu, the selector, both or neither. To keep a dashboard from some people, use `is_public = false` and `dashboard_roles`.
 
@@ -6181,6 +6256,32 @@ ON CONFLICT (node_key) DO UPDATE SET parent_node_key = EXCLUDED.parent_node_key,
 ```
 
 Dashboard ids differ between instances, so install scripts resolve them by a stable column such as `display_name`. `examples/neighborhood-hub/init-scripts/47_neh_menu_dashboards.sql` is a working example. A dashboard node's label override translates like any node label, under `menu_node` and `dashboard:<id>.display_name`.
+
+#### Menu nodes by role (v0.103.0)
+
+Any node, a heading, an entity or a dashboard, can name the roles that see it. Set them at `/admin/menu` (**Visible to** on the row) or in install SQL:
+
+```sql
+-- Only managers and editors see the Operations heading and everything under it
+SELECT set_menu_node_roles('operations', '{manager,editor}');
+
+-- One entry under it, for managers only
+SELECT set_menu_node_roles('work_orders', '{manager}');
+
+-- Remove the limit: the node follows its parent again, or shows to everyone at the root
+SELECT set_menu_node_roles('work_orders', NULL);
+```
+
+- **Roles pass down.** A node that names no roles takes its parent's. Set the roles once on a heading and everything under it follows, at any depth.
+- **A node's own roles only narrow.** The caller must pass every limit from the root down to the node, so a child can never show to someone its heading leaves out. A caller with several roles may pass each limit with a different one.
+- **A denied node takes its branch with it**, exactly as `is_hidden` does. Its entities are not listed again as unplaced.
+- **Admins see every node**, whatever it names. `set_menu_node_roles('operations', '{}')` names nobody and so leaves a node to admins only.
+- **Any role works**, including `anonymous`, `user` and derived roles. An unknown role key fails with `22023`, a missing node with `P0002`, and a caller without `metadata.menu_nodes:update` (or admin) with `42501`. The deployment role may call it from install scripts.
+- **Deleting a role** removes it from every node. A node that loses its last role stays limited and shows to admins only; it never opens up to everyone.
+
+**This is navigation, not access control.** A limited node leaves the sidebar; the page behind it still opens by its URL for anyone whose grants and row-level security allow it. Protect records with permissions and policies, and dashboards with `is_public` and `dashboard_roles`. Limiting a dashboard's node does not change who can open the dashboard, and naming a role on it does not let that role see a dashboard it otherwise cannot.
+
+Roles live in `metadata.menu_node_roles`, with foreign keys to the node and to `metadata.roles`. Because of the first, a script that clears the tree with a plain `TRUNCATE metadata.menu_nodes` now needs `CASCADE`; a `DELETE` needs no change. `schema_menu_nodes` returns `visible_to_roles` (the roles the node names itself, NULL when it names none) to callers who read the whole tree, and `role_visible` for the caller. `examples/mottpark/init-scripts/37_mpra_menu_roles.sql` is a working example.
 
 **Seeding the tree.** Seed the tree from migrations and init scripts, which run as a database role and are not subject to the policies. The `metadata` schema is not exposed by PostgREST, so API callers change the menu only through `save_menu_tree()`. Insert parents before children.
 
@@ -6221,9 +6322,10 @@ Menu labels translate through source type `menu_node` and key `<node_key>.displa
 - A **Not shown** badge marks an entity row the sidebar leaves out for you: a junction table, a table you cannot read (it still shows to users who can), or a table or view that no longer exists. These rows never block saving.
 - **Not in the menu** lists tables and views that have no row. They show at the root until placed; **Add to menu** places one. Removing a row from the tree returns it there.
 - **Dashboards not in the menu** (v0.83.0) lists the dashboards you can see that have no row, listed in the selector or not. **Add to menu** appends a dashboard node at the root; move or indent it from there (it cannot take children). A heading's **Opens dashboard** select links the heading to one of them; choosing None returns the dashboard to the list. A dashboard row or link to a dashboard you cannot see (a non-admin menu editor) gets the **Not shown** badge and is saved back unchanged.
+- **Visible to** (v0.103.0) opens a role list on the row: **Everyone** (or **Same as** the parent), or **Only these roles**. A limited row carries a badge naming its roles, and the list warns when a row and its parent have no role in common, since then only admins or someone holding a role from each see it. If the roles cannot be loaded, the page says so and offers a retry.
 - **Add a heading** creates a root heading whose key is a slug of its label. The key never changes after that, so renaming the label later keeps its translations.
-- A live preview shows the menu as users will see it. Structural problems (depth, a heading under an entity, duplicates) are reported before save.
-- Saving calls `save_menu_tree(p_nodes jsonb, p_expected_version timestamptz DEFAULT NULL)`, which replaces the whole tree in one transaction. It requires `is_admin()` or `metadata.menu_nodes:update` (error `42501` otherwise) and runs as the caller, so the table's write policies apply too. A stored entity node whose table or view has since been dropped (or the view unregistered) is skipped and its children move up to its parent, so a dropped table never makes the menu unsaveable; the result lists the skipped keys in `skipped`, and the editor reloads to show the stored tree. A new node with a bad target is still rejected. The result is `{nodes, skipped, menu_version}`.
+- A live preview shows the menu as users will see it. **Preview as** (v0.103.0) shows it for one role; a user holding several roles sees the entries of all of them, and the preview can list an entity the role has no database grant on, which their sidebar leaves out. Structural problems (depth, a heading under an entity, duplicates) are reported before save.
+- Saving calls `save_menu_tree(p_nodes jsonb, p_expected_version timestamptz DEFAULT NULL)`, which replaces the whole tree in one transaction. It requires `is_admin()` or `metadata.menu_nodes:update` (error `42501` otherwise) and runs as the caller, so the table's write policies apply too. A stored entity node whose table or view has since been dropped (or the view unregistered) is skipped and its children move up to its parent, so a dropped table never makes the menu unsaveable; the result lists the skipped keys in `skipped`, and the editor reloads to show the stored tree. Since v0.103.0 a node may carry `visible_to_roles`: an array of role keys limits it (`[]` means admins only), `null` removes the limit, and leaving the key out keeps the roles already stored, so a script or an app from before v0.103.0 never clears them. An unknown role fails with `22023`. A new node with a bad target is still rejected. The result is `{nodes, skipped, menu_version}`.
 - **Stale saves are rejected (v0.81.2).** The editor sends the menu version it loaded (the `menu` row of `schema_cache_versions`) as `p_expected_version`. If someone saved since, the call fails with code `PT409` (HTTP 409) and a hint naming the stored version, and the editor shows "Someone changed the menu since you opened it" with a **Reload** button beside Discard; Reload replaces the draft with the stored tree. Concurrent saves queue on a lock rather than fail. A script that passes no version (or `NULL`) is not checked and overwrites the tree, as in v0.81.0.
 
 Open browsers pick up a saved menu on their next navigation. Menu edits refresh only the menu, not the entity schema.
@@ -6241,6 +6343,8 @@ ON CONFLICT (node_key) DO UPDATE SET is_hidden = TRUE;
 ```
 
 Drop `p_show_in_sidebar` from `upsert_entity_metadata()` calls (the function now takes 16 parameters; named-argument calls just remove the argument). A script that sets `show_in_sidebar = TRUE` needs nothing: entities without a node already show. `add_guided_form_step()` hides step tables with a hidden node. Entities registered after the migration have no node until you place or hide them.
+
+**Rolling back v0.103.0** drops the roles set on menu nodes, so limited nodes show to everyone again; hide them first if that matters. The tree itself is untouched.
 
 **Rolling back v0.83.0** deletes dashboard nodes and clears heading links; the rest of the tree is untouched.
 
@@ -7439,7 +7543,7 @@ Only an admin JWT or the deployment role (no JWT, as install scripts run) may ca
 
 **Impersonation.** While an admin impersonates roles, derived roles are hidden so the impersonated set is exact; impersonate the derived role's key from the Settings list to see what its holders see (the list includes derived roles).
 
-**Removing a rule.** There is no remove function. As the deployment role (or an admin over the API), delete the rule: `DELETE FROM metadata.profile_extension_roles WHERE role_id = (SELECT id FROM metadata.roles WHERE role_key = 'active_client');`. The role then holds for no one, and the role row stays; delete it from `metadata.roles` once no `dashboard_roles`, `dashboard_role_defaults` or `permission_roles` rows name it. Deleting the extension's registration removes its rules.
+**Removing a rule.** There is no remove function. As the deployment role (or an admin over the API), delete the rule: `DELETE FROM metadata.profile_extension_roles WHERE role_id = (SELECT id FROM metadata.roles WHERE role_key = 'active_client');`. The role then holds for no one, and the role row stays; delete it from `metadata.roles` once no `dashboard_roles`, `dashboard_role_defaults`, `permission_roles` or (since v0.103.0) `menu_node_roles` rows name it. A menu node limited only to that role shows to admins only from the moment the rule is gone, so change its roles first (`/admin/menu` or `set_menu_node_roles()`). Deleting the extension's registration removes its rules.
 
 **Freshness.** Core publishes a per-caller `roles` row in `schema_cache_versions`. Since v0.101.1 it is a hash of all the caller's roles (derived roles included) with each role's `updated_at`, which core moves whenever the role's grants change, so a record's status change, a grant and a revoke all reach the caller's open browser and MCP session on the next navigation or tool call. Since v0.101.0 every `version` in that view is text, compared for equality only; a client that parses versions as dates must stop. See `docs/notes/USER_PROFILE_EXTENSION_DESIGN.md` (Amendment: Derived Roles).
 

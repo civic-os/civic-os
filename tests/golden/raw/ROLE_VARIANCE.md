@@ -65,7 +65,7 @@ For each example and endpoint (default locale), roles are grouped by byte-identi
 | `schema_entities.mcp` | anon / testuser / testeditor / testmanager / testadmin | anon 6 rows vs testadmin 15; only-anon 0, only-admin 9, changed 4; fields: select(3), delete(2), insert(2), update(2) |
 | `schema_entity_actions` | anon+testuser+testeditor / testmanager / testadmin | anon 29 rows vs testadmin 29; only-anon 0, only-admin 0, changed 29; fields: can_execute(29) |
 | `schema_entity_actions.mcp` | anon+testuser+testeditor / testmanager / testadmin | anon 29 rows vs testadmin 29; only-anon 0, only-admin 0, changed 29; fields: can_execute(29) |
-| `schema_menu_nodes` | anon / testuser+testeditor+testmanager / testadmin | anon 9 rows vs testadmin 18; only-anon 0, only-admin 9, changed 9; fields: sort_order(8), base_display_name(8), display_name(8), node_key(8), target_key(7), parent_node_key(6), node_kind(3), collapsed_by_default(2), icon(2), is_hidden(1) |
+| `schema_menu_nodes` | anon / testuser+testeditor / testmanager / testadmin | anon 8 rows vs testadmin 18; only-anon 0, only-admin 10, changed 8; fields: node_key(7), sort_order(6), base_display_name(6), display_name(6), target_key(6), parent_node_key(4), icon(1), node_kind(1), collapsed_by_default(1), visible_to_roles(1) |
 | `schema_properties` | anon / testuser+testeditor+testmanager+testadmin | anon 90 rows vs testadmin 268; only-anon 0, only-admin 178, changed 0 |
 | `schema_properties.mcp` | anon / testuser+testeditor+testmanager+testadmin | anon 90 rows vs testadmin 268; only-anon 0, only-admin 178, changed 0 |
 

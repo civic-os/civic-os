@@ -18,13 +18,13 @@
 import { MAX_MENU_DEPTH, MENU_HEADING_KEY, type MenuNodeRow } from '@civic-os/core';
 import {
   DraftRow, appendRoot, canIndent, canMoveDown, canMoveUp, canOutdent, describePosition, dropReorder,
-  headingKeyFromLabel, indent, isValidShape, moveDown, moveUp, nodesToRows, outdent, removeRow, rowsToNodes,
+  headingKeyFromLabel, indent, isValidShape, moveDown, moveUp, nodesToRows, outdent, removeRow, roleSource, rowsToNodes,
 } from './admin-menu.tree';
 
 const h = (key: string, depth = 1): DraftRow =>
-  ({ key, kind: 'heading', targetKey: null, dashboardId: null, label: key.toUpperCase(), icon: null, hidden: false, collapsed: false, depth });
+  ({ key, kind: 'heading', targetKey: null, dashboardId: null, label: key.toUpperCase(), icon: null, hidden: false, collapsed: false, roles: null, depth });
 const e = (key: string, depth = 1): DraftRow =>
-  ({ key, kind: 'entity', targetKey: key, dashboardId: null, label: null, icon: null, hidden: false, collapsed: false, depth });
+  ({ key, kind: 'entity', targetKey: key, dashboardId: null, label: null, icon: null, hidden: false, collapsed: false, roles: null, depth });
 const keys = (rows: DraftRow[]) => rows.map(r => `${r.depth}:${r.key}`);
 
 describe('admin-menu tree', () => {
@@ -32,7 +32,7 @@ describe('admin-menu tree', () => {
     const node = (key: string, over: Partial<MenuNodeRow>): MenuNodeRow => ({
       node_key: key, node_kind: 'entity', target_key: key, display_name: null, icon: null,
       parent_node_key: null, sort_order: 0, is_hidden: false, collapsed_by_default: false,
-      dashboard_id: null, dashboard_display_name: null, ...over,
+      dashboard_id: null, dashboard_display_name: null, visible_to_roles: null, ...over,
     });
 
     it('orders siblings by sort_order then key, depth first', () => {
@@ -72,6 +72,24 @@ describe('admin-menu tree', () => {
       expect(nodesToRows([{ ...node('a', {}), dashboard_id: undefined } as unknown as MenuNodeRow])[0].dashboardId).toBeNull();
     });
 
+    it('round trips roles, keeping no limit, admins only and a list apart', () => {
+      const db: MenuNodeRow[] = [
+        node('a', { sort_order: 0, visible_to_roles: null }),
+        node('b', { sort_order: 10, visible_to_roles: [] }),
+        node('c', { sort_order: 20, visible_to_roles: ['editor', 'manager'] }),
+      ];
+      expect(nodesToRows(db).map(r => r.roles)).toEqual([null, [], ['editor', 'manager']]);
+      expect(rowsToNodes(nodesToRows(db))).toEqual(db);
+    });
+
+    it('sorts roles without touching the node, and reads a server without the column as no limit', () => {
+      const stored = node('a', { visible_to_roles: ['manager', 'editor'] });
+      expect(nodesToRows([stored])[0].roles).toEqual(['editor', 'manager']);
+      expect(stored.visible_to_roles).toEqual(['manager', 'editor']);
+      const { visible_to_roles: _, ...older } = node('b', {});
+      expect(nodesToRows([older])[0].roles).toBeNull();
+    });
+
     it('surfaces orphans and cycle members at the root', () => {
       const rows = nodesToRows([
         node('x', { node_kind: 'heading', target_key: null, display_name: 'X', parent_node_key: 'y' }),
@@ -87,6 +105,24 @@ describe('admin-menu tree', () => {
         ['g', null, 0, 'G'], ['a', 'g', 0, null], ['b', 'g', 10, null], ['c', null, 10, null],
       ]);
       expect(nodes[0].target_key).toBeNull();
+    });
+  });
+
+  describe('roleSource', () => {
+    const limited = (row: DraftRow, roles: string[]): DraftRow => ({ ...row, roles });
+
+    it('finds the nearest limited entry above, at depth 2 and 3', () => {
+      const rows = [limited(h('top'), ['manager']), h('mid', 2), e('leaf', 3), e('child', 2)];
+      expect([0, 1, 2, 3].map(i => roleSource(rows, i)?.key ?? null)).toEqual([null, 'top', 'top', 'top']);
+      const narrowed = [rows[0], limited(h('mid', 2), ['editor']), rows[2], rows[3]];
+      expect([1, 2, 3].map(i => roleSource(narrowed, i)?.key)).toEqual(['top', 'mid', 'top']);
+    });
+
+    it('ignores earlier siblings and other branches', () => {
+      const rows = [limited(h('one'), ['editor']), limited(e('x', 2), ['manager']), e('y', 2), h('two'), e('z', 2)];
+      expect(roleSource(rows, 2)?.key).toBe('one');
+      expect(roleSource(rows, 3)).toBeNull();
+      expect(roleSource(rows, 4)).toBeNull();
     });
   });
 

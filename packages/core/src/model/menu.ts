@@ -38,6 +38,17 @@ export interface MenuNodeRow {
    * (or the node has none). A dashboard node or heading link shows only when it is set.
    */
   dashboard_display_name: string | null;
+  /**
+   * The keys of the node's own roles (v0.103.0): `null` when it has none and follows its parent, empty
+   * when only admins see it. Only callers who read the whole tree (menu managers, translators) receive
+   * it; for everyone else it is `null`. Absent on an instance older than v0.103.0.
+   */
+  visible_to_roles?: string[] | null;
+  /**
+   * Whether the node's own roles admit the caller (v0.103.0). `false` hides the node and its whole branch,
+   * as `is_hidden` does; absent counts as `true`.
+   */
+  role_visible?: boolean;
 }
 
 /**

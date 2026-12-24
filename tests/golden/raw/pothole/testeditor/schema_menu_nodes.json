@@ -10,8 +10,10 @@
     "node_key": "Bid",
     "node_kind": "entity",
     "parent_node_key": "repair_work",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "Bid"
+    "target_key": "Bid",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -24,8 +26,10 @@
     "node_key": "Issue",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "Issue"
+    "target_key": "Issue",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Work Details",
@@ -38,8 +42,10 @@
     "node_key": "WorkDetail",
     "node_kind": "entity",
     "parent_node_key": "WorkPackage",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "WorkDetail"
+    "target_key": "WorkDetail",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Work Packages",
@@ -52,8 +58,10 @@
     "node_key": "WorkPackage",
     "node_kind": "entity",
     "parent_node_key": "repair_work",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "WorkPackage"
+    "target_key": "WorkPackage",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -66,8 +74,10 @@
     "node_key": "issue_status_summary",
     "node_kind": "entity",
     "parent_node_key": "reports",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "issue_status_summary"
+    "target_key": "issue_status_summary",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Repair Work",
@@ -80,8 +90,10 @@
     "node_key": "repair_work",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Reports",
@@ -94,7 +106,9 @@
     "node_key": "reports",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   }
 ]

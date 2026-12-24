@@ -53,13 +53,13 @@ Configuration table controlling gallery behavior per entity type.
 | Column | Type | Description |
 |--------|------|-------------|
 | `id` | `SERIAL PRIMARY KEY` | Auto-generated ID |
-| `entity_table` | `TEXT NOT NULL` | Target entity table |
-| `property_name` | `TEXT NOT NULL` | Column name on the entity |
-| `max_images` | `INT DEFAULT 20` | Maximum images per gallery |
-| `allowed_types` | `TEXT[] DEFAULT '{image/jpeg,image/png,image/webp}'` | Allowed MIME types |
-| `max_file_size` | `BIGINT DEFAULT 10485760` | Max file size in bytes (default 10 MB) |
+| `table_name` | `NAME NOT NULL` | Target entity table |
+| `column_name` | `NAME NOT NULL` | Column name on the entity |
+| `max_images` | `INT NOT NULL DEFAULT 20` | Maximum images per gallery |
+| `allowed_types` | `TEXT NOT NULL DEFAULT 'image/*'` | Allowed MIME types, separated by commas |
+| `max_file_size` | `INT` | Max file size in bytes; no default |
 
-**Unique constraint**: `(entity_table, property_name)` ensures one config per gallery column.
+**Unique constraint**: `(table_name, column_name)` ensures one config per gallery column.
 
 ### Entity Table Column
 
@@ -194,9 +194,9 @@ All gallery mutations go through PostgreSQL RPCs for consistent business logic e
 
 | Function | Description |
 |----------|-------------|
-| `create_draft_gallery(entity_table, property_name, entity_id?)` | Creates a gallery. If `entity_id` is provided, links immediately; otherwise creates draft |
-| `link_gallery_to_entity(gallery_id, entity_table, entity_id)` | Links a draft gallery to its entity after record creation |
-| `add_gallery_image(gallery_id, file_data)` | Uploads a new image to the gallery (creates file record + gallery junction) |
+| `create_draft_gallery(entity_type, property_name)` | Creates a draft gallery for a column of the entity table; link it with `link_gallery_to_entity` |
+| `link_gallery_to_entity(gallery_id, entity_type, entity_id, column_name)` | Links a draft gallery to its entity after record creation |
+| `add_gallery_image(entity_type, entity_id, column_name, file_id, sort_order?, caption?, alt_text?)` | Adds an uploaded file to a record's gallery, creating the gallery if the column is empty; returns the gallery id |
 | `add_gallery_image_by_id(gallery_id, file_id)` | Links an existing `metadata.files` record to the gallery |
 | `remove_gallery_image(gallery_id, file_id)` | Removes an image from the gallery (deletes junction row) |
 | `reorder_gallery_images(gallery_id, file_ids[])` | Updates `sort_order` for all images based on the provided array order |

@@ -10,8 +10,10 @@
     "node_key": "participants",
     "node_kind": "entity",
     "parent_node_key": "program",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "participants"
+    "target_key": "participants",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Program",
@@ -24,8 +26,10 @@
     "node_key": "program",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -38,8 +42,10 @@
     "node_key": "sponsors",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "sponsors"
+    "target_key": "sponsors",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -52,8 +58,10 @@
     "node_key": "team_rosters",
     "node_kind": "entity",
     "parent_node_key": "teams",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "team_rosters"
+    "target_key": "team_rosters",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -66,7 +74,9 @@
     "node_key": "teams",
     "node_kind": "entity",
     "parent_node_key": "program",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "teams"
+    "target_key": "teams",
+    "visible_to_roles": null
   }
 ]

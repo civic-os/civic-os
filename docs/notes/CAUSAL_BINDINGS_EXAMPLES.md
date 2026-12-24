@@ -1,17 +1,20 @@
 # Causal Bindings: Example Catalog
 
-**Version:** v0.33.0
+**Version:** v0.33.0; counts and Staff Portal transitions checked against the example scripts at v0.102.1
 **Purpose:** Complete reference of all status transitions and property change triggers declared across examples. Use this to inform statechart visualization (Session 2), context diagram layout (Session 3), and causal chain UI (Session 4).
 
 ---
 
 ## Summary
 
+Counts are the rows in `metadata.status_transitions` and `metadata.property_change_triggers` after every init script of the example has run. Client Intake is counted here but has no section below; Neighborhood Hub declares none.
+
 | Example | Entity Types | Status Transitions | Property Change Triggers | Pattern |
 |---------|:------------:|:-----------------:|:------------------------:|---------|
 | **Community Center** | 1 | 4 | 7 | Simple approval workflow |
-| **Mott Park** | 2 | 10 | 15 | Multi-stage workflow with payments |
-| **Staff Portal** | 4 | 8 | 10 | Review loops, computed status, file triggers |
+| **Mott Park** | 2 | 10 | 14 | Multi-stage workflow with payments |
+| **Staff Portal** | 6 | 15 | 10 | Review loops, computed status, file triggers |
+| **Client Intake** | 5 | 14 | 1 | Client, referral, survey, consent and newsletter statuses |
 | **Pothole** | 0 (legacy) | 0 | 1 | Legacy tables, notification only |
 | **Broader Impacts** | 0 (legacy) | 0 | 0 | No automation |
 | **StoryMap** | 0 | 0 | 0 | Static content, no workflows |
@@ -135,7 +138,7 @@ Card payments and refunds no longer reach the reservation through a trigger on `
 
 ## Staff Portal
 
-**File:** `examples/staff-portal/init-scripts/09_staff_portal_causal_bindings.sql`
+**Files:** `examples/staff-portal/init-scripts/09_staff_portal_causal_bindings.sql`; `10_staff_tasks.sql` (`staff_task`); `14_ffsc_updates.sql` (`incident_report`); `17_ffsc_doc_simplify_and_action_fix.sql` (current `staff_task` functions)
 
 ### Status Transitions: `staff_document` (review loop)
 
@@ -192,6 +195,34 @@ Pending ──→ Approved (terminal)
 | Pending | Denied | `deny_reimbursement` | Deny | Optional response_notes param |
 
 **Pattern:** `time_off_request` and `reimbursement` share the identical approve/deny workflow shape. Only the RPCs and permission rules differ.
+
+### Status Transitions: `staff_task`
+
+```
+Open ──┬──→ In Progress ──┬──→ Completed (terminal)
+       │                  └──→ Cancelled (terminal)
+       ├──→ Completed (terminal)
+       └──→ Cancelled (terminal)
+```
+
+| From | To | RPC | Display Name | Notes |
+|------|----|-----|-------------|-------|
+| Open | In Progress | `start_staff_task` | Start | Assignees (by person, site or role), or anyone with `update` permission |
+| Open | Completed | `complete_staff_task` | Complete | Optional completion_notes param. Same callers as Start |
+| Open | Cancelled | `cancel_staff_task` | Cancel | Optional cancel_reason param. Button shown to editors, managers and admins |
+| In Progress | Completed | `complete_staff_task` | Complete | Optional completion_notes param. Same callers as Start |
+| In Progress | Cancelled | `cancel_staff_task` | Cancel | Optional cancel_reason param. Button shown to editors, managers and admins |
+
+### Status Transitions: `incident_report`
+
+```
+New ──→ Reviewed ──→ Closed
+```
+
+| From | To | RPC | Display Name | Notes |
+|------|----|-----|-------------|-------|
+| New | Reviewed | — | Mark Reviewed | No RPC binding |
+| Reviewed | Closed | — | Close | No RPC binding |
 
 ### Property Change Triggers: `staff_documents.status_id`
 

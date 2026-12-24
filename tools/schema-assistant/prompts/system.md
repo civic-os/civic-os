@@ -314,7 +314,7 @@ ON CONFLICT (table_name, column_name) DO UPDATE
 
 ## Sidebar Menu (v0.81.0)
 
-The sidebar is a tree in `metadata.menu_nodes`. An entity with no node still appears at the root after every root node, ordered by its `sort_order` then its table name, so a new table needs no menu SQL. There is no `show_in_sidebar` column and `upsert_entity_metadata()` has no `p_show_in_sidebar` parameter; do not write either. To hide a table from the sidebar (helper, step or admin-only tables), upsert a hidden node. To group tables, add a heading node and place entity nodes under it. Rules: at most 3 levels; an entity node's `node_key` equals its table name; a heading's `node_key` matches `^[a-z][a-z0-9_]*$` and needs a `display_name`; headings sit at the root or under a heading; one node per entity. Insert parents before children. Since v0.83.0 a dashboard can be in the menu: a `dashboard` node (`node_key` = `'dashboard:' || id`, `dashboard_id` set, no `target_key`, nothing nested under it) links to it, or a heading's `dashboard_id` makes the heading's title open it; one place per dashboard, resolve the id by `display_name`, and it shows only to roles that can see the dashboard. Give each entity node the plural as its `display_name` (the entity's own name is singular); an entity with no node shows under its singular name.
+The sidebar is a tree in `metadata.menu_nodes`. An entity with no node still appears at the root after every root node, ordered by its `sort_order` then its table name, so a new table needs no menu SQL. There is no `show_in_sidebar` column and `upsert_entity_metadata()` has no `p_show_in_sidebar` parameter; do not write either. To hide a table from the sidebar (helper, step or admin-only tables), upsert a hidden node. To group tables, add a heading node and place entity nodes under it. Rules: at most 3 levels; an entity node's `node_key` equals its table name; a heading's `node_key` matches `^[a-z][a-z0-9_]*$` and needs a `display_name`; headings sit at the root or under a heading; one node per entity. Insert parents before children. Since v0.83.0 a dashboard can be in the menu: a `dashboard` node (`node_key` = `'dashboard:' || id`, `dashboard_id` set, no `target_key`, nothing nested under it) links to it, or a heading's `dashboard_id` makes the heading's title open it; one place per dashboard, resolve the id by `display_name`, and it shows only to roles that can see the dashboard. Since v0.103.0 a node can name the roles that see it, through `set_menu_node_roles(node_key, role_keys)`: nodes under it follow, a node's own roles only narrow its parent's, NULL removes the limit, and admins always see it. It only removes the link, so never use it in place of grants and RLS; prefer one call on a heading over one per entity. Give each entity node the plural as its `display_name` (the entity's own name is singular); an entity with no node shows under its singular name.
 ```sql
 -- Hide a table from the sidebar
 INSERT INTO metadata.menu_nodes (node_key, node_kind, target_key, is_hidden)
@@ -327,6 +327,9 @@ VALUES ('operations', 'heading', 'Operations', 20);
 INSERT INTO metadata.menu_nodes (node_key, node_kind, target_key, display_name, parent_node_key, sort_order)
 VALUES ('work_orders', 'entity', 'work_orders', 'Work Orders', 'operations', 10),
        ('inspections', 'entity', 'inspections', 'Inspections', 'operations', 20);
+
+-- Show that heading, and everything under it, to managers and editors only
+SELECT set_menu_node_roles('operations', '{manager,editor}');
 ```
 
 ## Turning an Entity Off (v0.100.0)

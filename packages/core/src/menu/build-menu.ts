@@ -115,6 +115,8 @@ function effectiveParents(nodes: readonly MenuNodeRow[]): Map<string, string | n
  * `entities` are the caller's eligible menu entities (non-junction, in
  * `schema_entities` order). Rules:
  * - `is_hidden` removes a node and its whole subtree (an entity with a hidden node is not unplaced).
+ *   So does `role_visible` `false` (v0.103.0), a node whose own roles do not admit the caller: roles below a
+ *   limited node can only narrow it. An absent `role_visible` counts as visible.
  * - An entity node whose target is not in `entities`, or a dashboard node whose row carries no
  *   `dashboard_display_name` (the caller cannot see the dashboard), is dropped and its children take its place.
  * - A heading opens its dashboard (`dashboardId`) when its row carries both `dashboard_id` and
@@ -172,7 +174,7 @@ export function buildMenu(entities: readonly MenuEntity[], nodes: readonly MenuN
     return id;
   };
   const build = (node: MenuNodeRow): MenuEntry[] => {
-    if (node.is_hidden) return [];
+    if (node.is_hidden || node.role_visible === false) return [];
     if (node.node_kind === 'heading') {
       const dashboardId = visibleDashboard(node);
       const children = sortNodes(childrenOf.get(node.node_key) ?? []).flatMap(build);
@@ -239,6 +241,30 @@ export function buildMenu(entities: readonly MenuEntity[], nodes: readonly MenuN
     });
   }
   return result;
+}
+
+/**
+ * The nodes as a caller holding only `roleKey` would receive them, for a preview: pass the result to
+ * {@link buildMenu}. `nodes` are rows with `visible_to_roles` filled in (a menu manager's), and
+ * `dashboardIds` the dashboards the role can open. Mirrors the database rule: a node with no roles of its
+ * own admits everyone its parent admits, and `admin` is always admitted. A caller with several roles sees
+ * what all of them admit, which can be more than the previews of each.
+ *
+ * @consumer app
+ */
+export function menuNodesForRole(
+  nodes: readonly MenuNodeRow[],
+  roleKey: string,
+  dashboardIds: readonly number[],
+): MenuNodeRow[] {
+  const dashboards = new Set(dashboardIds);
+  return nodes.map(n => ({
+    ...n,
+    role_visible: roleKey === 'admin' || n.visible_to_roles == null || n.visible_to_roles.includes(roleKey),
+    // The role may see a dashboard whose title the previewing caller cannot read: keep it, named by its key
+    dashboard_display_name:
+      n.dashboard_id != null && dashboards.has(n.dashboard_id) ? (n.dashboard_display_name ?? n.node_key) : null,
+  }));
 }
 
 /**
