@@ -72,6 +72,23 @@ describe('MenuAdminService', () => {
     expect(await result).toEqual([{ id: 2, display_name: 'Staff', show_in_selector: false }]);
   });
 
+  it('reads the roles a node can name from get_menu_roles', async () => {
+    const roles = [{ role_key: 'editor', display_name: 'Editor', is_derived: false, dashboard_ids: [1] }];
+    const result = firstValueFrom(service.getRoles());
+    const req = httpMock.expectOne(r => r.url.endsWith('rpc/get_menu_roles'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush(roles);
+    expect(await result).toEqual(roles);
+  });
+
+  it('passes a failed read of the roles on, so the editor can say so', async () => {
+    const result = firstValueFrom(service.getRoles());
+    httpMock.expectOne(r => r.url.endsWith('rpc/get_menu_roles'))
+      .flush({ code: '42501', message: 'no' }, { status: 403, statusText: 'Forbidden' });
+    await expect(result).rejects.toBeTruthy();
+  });
+
   it('reports no version when the server has no menu row', async () => {
     const result = firstValueFrom(service.getNodes());
     flushVersion(null);
