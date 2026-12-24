@@ -200,3 +200,4 @@ v0-103-0-menu-roles [v0-102-0-interface-reports] 2026-12-23T12:00:00Z Daniel Kur
 v0-103-0-menu-roles-translations [v0-103-0-menu-roles] 2026-12-23T12:30:00Z Daniel Kurin <dkurin@civic-os.org> # Translate the menu admin page's role control and role preview into the six core locales
 v0-103-1-drop-upsert-property-metadata-12 [v0-103-0-menu-roles-translations] 2026-12-24T12:00:00Z Daniel Kurin <dkurin@civic-os.org> # Drop the leftover 12-parameter upsert_property_metadata(), whose overlap with the 15-parameter version made 12-argument calls ambiguous
 v0-104-0-dashboard-key [v0-103-1-drop-upsert-property-metadata-12] 2026-12-24T13:00:00Z Daniel Kurin <dkurin@civic-os.org> # Give dashboards a stable, write-once key that scripts can find them by
+v0-104-1-system-notes [v0-104-0-dashboard-key] 2026-12-24T14:00:00Z Daniel Kurin <dkurin@civic-os.org> # Refuse system notes written directly over the API, and keep existing ones from being edited

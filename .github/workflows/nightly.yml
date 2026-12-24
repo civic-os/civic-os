@@ -123,6 +123,7 @@ jobs:
               recurring-until-local-test.sh
               recurring-conflict-check-test.sh
               payment-events-fullstack-test.sh
+              v0-104-1-system-notes-test.sh
               recurring-sweep-test.sh
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
