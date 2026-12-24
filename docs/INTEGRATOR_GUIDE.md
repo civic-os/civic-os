@@ -1130,7 +1130,7 @@ Parameters:
 - `p_show_on_detail` BOOLEAN - Show in Detail page (NULL = no change)
 - `p_is_recurring` BOOLEAN, `p_join_table` NAME, `p_join_column` NAME - Optional, default NULL
 
-Pass `p_is_recurring` (NULL is fine) in every SQL call. An older 12-parameter version of the function still exists, so a call that stops at `p_show_on_detail` fails with `function upsert_property_metadata(...) is not unique`.
+Before v0.103.1 an older 12-parameter version of the function also existed, so a call that stopped at `p_show_on_detail` failed with `function upsert_property_metadata(...) is not unique`. A script that must run on an older instance passes `p_is_recurring` (NULL is fine).
 
 **`set_role_permission(p_role_id SMALLINT, p_table_name TEXT, p_permission TEXT, p_enabled BOOLEAN)`** → JSON
 - Grants or revokes permission for a role on a table
@@ -1172,9 +1172,8 @@ SELECT upsert_entity_metadata(
 );
 
 -- Configure properties
--- The last argument is p_is_recurring; without it the call is ambiguous (see above)
-SELECT upsert_property_metadata('issues', 'created_at', NULL, NULL, NULL, NULL, NULL, NULL, NULL, FALSE, FALSE, NULL, NULL);  -- Hide from create/edit
-SELECT upsert_property_metadata('issues', 'status_id', 'Status', NULL, 1, 2, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NULL);  -- Enable filtering
+SELECT upsert_property_metadata('issues', 'created_at', NULL, NULL, NULL, NULL, NULL, NULL, NULL, FALSE, FALSE, NULL);  -- Hide from create/edit
+SELECT upsert_property_metadata('issues', 'status_id', 'Status', NULL, 1, 2, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE);  -- Enable filtering
 ```
 
 Seed script configuring RBAC:
