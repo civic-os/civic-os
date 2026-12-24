@@ -10,8 +10,10 @@
     "node_key": "contacts",
     "node_kind": "entity",
     "parent_node_key": "engagement",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "contacts"
+    "target_key": "contacts",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Engagement",
@@ -24,8 +26,10 @@
     "node_key": "engagement",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -38,8 +42,10 @@
     "node_key": "organizations",
     "node_kind": "entity",
     "parent_node_key": "engagement",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "organizations"
+    "target_key": "organizations",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -52,7 +58,9 @@
     "node_key": "projects",
     "node_kind": "entity",
     "parent_node_key": "engagement",
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": "projects"
+    "target_key": "projects",
+    "visible_to_roles": null
   }
 ]

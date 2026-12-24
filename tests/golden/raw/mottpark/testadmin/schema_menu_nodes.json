@@ -10,8 +10,10 @@
     "node_key": "holiday_rules",
     "node_kind": "entity",
     "parent_node_key": "managers",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "holiday_rules"
+    "target_key": "holiday_rules",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -24,8 +26,10 @@
     "node_key": "manager_events",
     "node_kind": "entity",
     "parent_node_key": "managers",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "manager_events"
+    "target_key": "manager_events",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Managers",
@@ -38,8 +42,12 @@
     "node_key": "managers",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": [
+      "manager"
+    ]
   },
   {
     "base_display_name": null,
@@ -52,8 +60,10 @@
     "node_key": "public_calendar_events",
     "node_kind": "entity",
     "parent_node_key": "reservations",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "public_calendar_events"
+    "target_key": "public_calendar_events",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -66,8 +76,10 @@
     "node_key": "reservation_payments",
     "node_kind": "entity",
     "parent_node_key": "reservation_requests",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "reservation_payments"
+    "target_key": "reservation_payments",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -80,8 +92,10 @@
     "node_key": "reservation_requests",
     "node_kind": "entity",
     "parent_node_key": "reservations",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "reservation_requests"
+    "target_key": "reservation_requests",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Reservations",
@@ -94,7 +108,9 @@
     "node_key": "reservations",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   }
 ]
