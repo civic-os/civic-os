@@ -10,8 +10,10 @@
     "node_key": "bookings",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -24,8 +26,10 @@
     "node_key": "payment_transactions",
     "node_kind": "entity",
     "parent_node_key": "payments",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "payment_transactions"
+    "target_key": "payment_transactions",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Payments",
@@ -38,8 +42,10 @@
     "node_key": "payments",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 30,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -52,8 +58,10 @@
     "node_key": "reservation_requests",
     "node_kind": "entity",
     "parent_node_key": "bookings",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "reservation_requests"
+    "target_key": "reservation_requests",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -66,8 +74,10 @@
     "node_key": "reservations",
     "node_kind": "entity",
     "parent_node_key": "bookings",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "reservations"
+    "target_key": "reservations",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -80,7 +90,9 @@
     "node_key": "resources",
     "node_kind": "entity",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "resources"
+    "target_key": "resources",
+    "visible_to_roles": null
   }
 ]

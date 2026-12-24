@@ -620,6 +620,11 @@
     "translated_text": "Mostrar {{name}}"
   },
   {
+    "source_key": "a11y.admin_menu.visible_to",
+    "source_type": "ui",
+    "translated_text": "Visible para: {{roles}}, {{name}}"
+  },
+  {
     "source_key": "a11y.apply_coordinates",
     "source_type": "ui",
     "translated_text": "Aplicar coordenadas"
@@ -1835,6 +1840,11 @@
     "translated_text": "Agregar al menú"
   },
   {
+    "source_key": "admin_menu.admins_only",
+    "source_type": "ui",
+    "translated_text": "Solo administradores"
+  },
+  {
     "source_key": "admin_menu.collapsed",
     "source_type": "ui",
     "translated_text": "Contraído de forma predeterminada"
@@ -1950,6 +1960,11 @@
     "translated_text": "\"{{name}}\" no es una entidad a la que este menú pueda enlazar."
   },
   {
+    "source_key": "admin_menu.everyone",
+    "source_type": "ui",
+    "translated_text": "Todos"
+  },
+  {
     "source_key": "admin_menu.heading_badge",
     "source_type": "ui",
     "translated_text": "Encabezado"
@@ -2020,14 +2035,69 @@
     "translated_text": "Las tablas de unión nunca aparecen en el menú lateral, una tabla solo aparece para los usuarios que pueden leerla, y una entrada cuya tabla ya no existe se quita al volver a guardar."
   },
   {
+    "source_key": "admin_menu.only_these_roles",
+    "source_type": "ui",
+    "translated_text": "Solo estos roles"
+  },
+  {
     "source_key": "admin_menu.preview",
     "source_type": "ui",
     "translated_text": "Vista previa"
   },
   {
+    "source_key": "admin_menu.preview_anonymous_help",
+    "source_type": "ui",
+    "translated_text": "Los visitantes que no han iniciado sesión pueden ver menos entradas, ya que algunas tablas requieren iniciar sesión."
+  },
+  {
+    "source_key": "admin_menu.preview_as",
+    "source_type": "ui",
+    "translated_text": "Vista previa como"
+  },
+  {
+    "source_key": "admin_menu.preview_everything",
+    "source_type": "ui",
+    "translated_text": "Todo"
+  },
+  {
+    "source_key": "admin_menu.preview_role_help",
+    "source_type": "ui",
+    "translated_text": "Una persona con varios roles puede ver más de lo que muestra cada uno por separado."
+  },
+  {
     "source_key": "admin_menu.reload",
     "source_type": "ui",
     "translated_text": "Volver a cargar el menú"
+  },
+  {
+    "source_key": "admin_menu.roles_above_admins_only",
+    "source_type": "ui",
+    "translated_text": "Solo los administradores ven {{name}}, así que solo ellos ven esto."
+  },
+  {
+    "source_key": "admin_menu.roles_disjoint",
+    "source_type": "ui",
+    "translated_text": "{{name}} solo se muestra a {{roles}}, así que solo ve esto quien también tenga uno de esos roles."
+  },
+  {
+    "source_key": "admin_menu.roles_from",
+    "source_type": "ui",
+    "translated_text": "{{roles}} (de {{name}})"
+  },
+  {
+    "source_key": "admin_menu.roles_help",
+    "source_type": "ui",
+    "translated_text": "Los administradores siempre ven todas las entradas. Esto solo organiza el menú; no cambia quién puede abrir una página."
+  },
+  {
+    "source_key": "admin_menu.roles_load_error",
+    "source_type": "ui",
+    "translated_text": "No se pudieron cargar los roles. Aún puede organizar y guardar el menú; quién ve cada entrada no cambia."
+  },
+  {
+    "source_key": "admin_menu.same_as",
+    "source_type": "ui",
+    "translated_text": "Igual que {{name}}"
   },
   {
     "source_key": "admin_menu.save",
@@ -2078,6 +2148,21 @@
     "source_key": "admin_menu.view",
     "source_type": "ui",
     "translated_text": "Vista"
+  },
+  {
+    "source_key": "admin_menu.visible_to",
+    "source_type": "ui",
+    "translated_text": "Visible para"
+  },
+  {
+    "source_key": "admin_menu.visible_to_value",
+    "source_type": "ui",
+    "translated_text": "Visible para: {{roles}}"
+  },
+  {
+    "source_key": "admin_menu.who_sees",
+    "source_type": "ui",
+    "translated_text": "Quién ve {{name}}"
   },
   {
     "source_key": "admin_translations.all_complete",

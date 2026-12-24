@@ -6,26 +6,14 @@
     "dashboard_id": null,
     "display_name": null,
     "icon": null,
-    "is_hidden": false,
+    "is_hidden": true,
     "node_key": "holiday_rules",
     "node_kind": "entity",
-    "parent_node_key": "managers",
-    "sort_order": 20,
-    "target_key": "holiday_rules"
-  },
-  {
-    "base_display_name": "Managers",
-    "collapsed_by_default": true,
-    "dashboard_display_name": null,
-    "dashboard_id": null,
-    "display_name": "Managers",
-    "icon": null,
-    "is_hidden": false,
-    "node_key": "managers",
-    "node_kind": "heading",
     "parent_node_key": null,
-    "sort_order": 20,
-    "target_key": null
+    "role_visible": true,
+    "sort_order": null,
+    "target_key": "holiday_rules",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -38,8 +26,10 @@
     "node_key": "public_calendar_events",
     "node_kind": "entity",
     "parent_node_key": "reservations",
+    "role_visible": true,
     "sort_order": 20,
-    "target_key": "public_calendar_events"
+    "target_key": "public_calendar_events",
+    "visible_to_roles": null
   },
   {
     "base_display_name": null,
@@ -52,8 +42,10 @@
     "node_key": "reservation_requests",
     "node_kind": "entity",
     "parent_node_key": "reservations",
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": "reservation_requests"
+    "target_key": "reservation_requests",
+    "visible_to_roles": null
   },
   {
     "base_display_name": "Reservations",
@@ -66,7 +58,9 @@
     "node_key": "reservations",
     "node_kind": "heading",
     "parent_node_key": null,
+    "role_visible": true,
     "sort_order": 10,
-    "target_key": null
+    "target_key": null,
+    "visible_to_roles": null
   }
 ]
