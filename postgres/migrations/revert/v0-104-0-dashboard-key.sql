@@ -121,6 +121,9 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE
 SET search_path = public, metadata;
 
+-- PUBLIC could execute get_dashboard() before the deploy revoked it, and CREATE OR REPLACE keeps the grants.
+GRANT EXECUTE ON FUNCTION public.get_dashboard(INT) TO PUBLIC;
+
 DROP TRIGGER trg_dashboards_protect_key ON metadata.dashboards;
 DROP FUNCTION metadata.protect_dashboard_key();
 
