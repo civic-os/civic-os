@@ -22,7 +22,7 @@ import { Observable, map, of, throwError } from 'rxjs';
 import type { MenuNodeRow } from '@civic-os/core';
 import { provideTranslationTesting } from '../../testing/translation-testing';
 import { AdminMenuPage } from './admin-menu.page';
-import { MenuAdminService, MenuDashboard, SaveMenuResult } from '../../services/menu-admin.service';
+import { MenuAdminService, MenuDashboard, MenuRole, SaveMenuResult } from '../../services/menu-admin.service';
 import { SchemaService } from '../../services/schema.service';
 import { AuthService } from '../../services/auth.service';
 import { SchemaEntityTable } from '../../interfaces/entity';
@@ -30,7 +30,7 @@ import { SchemaEntityTable } from '../../interfaces/entity';
 const node = (key: string, over: Partial<MenuNodeRow> = {}): MenuNodeRow => ({
   node_key: key, node_kind: 'entity', target_key: key, display_name: null, icon: null,
   parent_node_key: null, sort_order: 0, is_hidden: false, collapsed_by_default: false,
-  dashboard_id: null, dashboard_display_name: null, ...over,
+  dashboard_id: null, dashboard_display_name: null, visible_to_roles: null, ...over,
 });
 
 const entity = (table: string, over: Partial<SchemaEntityTable> = {}): SchemaEntityTable =>
@@ -46,6 +46,12 @@ const DASHBOARDS: MenuDashboard[] = [
   { id: 1, display_name: 'Overview', show_in_selector: true },
   { id: 2, display_name: 'Staff', show_in_selector: false },
 ];
+const ROLES: MenuRole[] = [
+  { role_key: 'user', display_name: 'User', is_derived: false, dashboard_ids: [1] },
+  { role_key: 'editor', display_name: 'Editor', is_derived: false, dashboard_ids: [1] },
+  { role_key: 'manager', display_name: 'Manager', is_derived: false, dashboard_ids: [1, 2] },
+  { role_key: 'admin', display_name: 'Administrator', is_derived: false, dashboard_ids: [1, 2] },
+];
 
 describe('AdminMenuPage', () => {
   let fixture: ComponentFixture<AdminMenuPage>;
@@ -55,6 +61,7 @@ describe('AdminMenuPage', () => {
   let saveTree: ReturnType<typeof vi.fn>;
   let refreshMenuCache: ReturnType<typeof vi.fn>;
   let getDashboards: ReturnType<typeof vi.fn>;
+  let getRoles: ReturnType<typeof vi.fn>;
   let permissionsLoaded: WritableSignal<boolean>;
 
   /** getNodes' reply: the nodes at a menu version. */
@@ -62,9 +69,11 @@ describe('AdminMenuPage', () => {
 
   async function create(options: {
     admin?: boolean; permissions?: string[]; loaded?: boolean; nodes?: Observable<MenuNodeRow[]>; dashboards?: MenuDashboard[];
+    roles?: Observable<MenuRole[]>;
   } = {}) {
     permissionsLoaded = signal(options.loaded ?? true);
     getDashboards = vi.fn().mockReturnValue(of(options.dashboards ?? DASHBOARDS));
+    getRoles = vi.fn().mockReturnValue(options.roles ?? of(ROLES));
     getNodes = vi.fn().mockReturnValue(snapshot(options.nodes ?? of(NODES)));
     saveTree = vi.fn().mockReturnValue(of<SaveMenuResult>({ success: true }));
     refreshMenuCache = vi.fn();
@@ -74,7 +83,7 @@ describe('AdminMenuPage', () => {
         provideTranslationTesting(),
         provideZonelessChangeDetection(),
         provideRouter([]),
-        { provide: MenuAdminService, useValue: { getNodes, saveTree, getDashboards } },
+        { provide: MenuAdminService, useValue: { getNodes, saveTree, getDashboards, getRoles } },
         { provide: SchemaService, useValue: { getEntitiesForManagement: () => of(ENTITIES), refreshMenuCache } },
         {
           provide: AuthService,
@@ -513,6 +522,158 @@ describe('AdminMenuPage', () => {
       await create({ nodes: of([dashboardNode(1), node('notes', { parent_node_key: 'dashboard:1' })]) });
       expect(component.issues().map(i => i.code)).toEqual(['dashboard-children']);
       expect(el.querySelector('[data-testid="menu-issues"]')!.textContent).toContain('cannot be nested under a dashboard');
+    });
+  });
+
+  describe('who sees each entry', () => {
+    const NESTED: MenuNodeRow[] = [
+      node('issues', { sort_order: 0 }),
+      node('intake', { node_kind: 'heading', target_key: null, display_name: 'Intake', sort_order: 10, visible_to_roles: ['manager'] }),
+      node('referrals', { parent_node_key: 'intake', sort_order: 0 }),
+    ];
+    const badge = (key: string) => rowEl(key).querySelector('[data-testid="menu-roles-badge"]');
+    const panel = (key: string) => rowEl(key).querySelector('[data-testid="menu-roles-panel"]');
+    const box = (key: string, role: string) => el.querySelector(`#menu-role-${key}-${role}`) as HTMLInputElement;
+    const warning = (key: string) => rowEl(key).querySelector('[data-testid="menu-roles-warning"]')?.lastChild?.textContent?.trim();
+    const index = (key: string) => component.rows().findIndex(r => r.key === key);
+    const rolesOf = (key: string) => component.rows()[index(key)].roles;
+    async function click(target: HTMLElement) {
+      target.click();
+      await flush();
+      fixture.detectChanges();
+    }
+
+    it('says who sees each row: everyone, its own roles, or those of the heading above', async () => {
+      await create({ nodes: of(NESTED) });
+      expect(badge('issues')).toBeNull();
+      expect(badge('intake')!.textContent).toContain('Manager');
+      expect(component.visibleTo(index('issues'))).toBe('Everyone');
+      expect(component.visibleTo(index('referrals'))).toBe('Manager (from Intake)');
+      expect(button('intake', 'roles').getAttribute('aria-label')).toBe('Visible to: Manager, Intake');
+    });
+
+    it('limits a row to roles, marks the draft changed, and saves the keys', async () => {
+      await create();
+      expect(panel('issues')).toBeNull();
+      await click(button('issues', 'roles'));
+      expect(button('issues', 'roles').getAttribute('aria-expanded')).toBe('true');
+      expect(panel('issues')!.id).toBe(button('issues', 'roles').getAttribute('aria-controls'));
+      expect(box('issues', 'editor')).toBeNull();
+      await click(el.querySelector('#menu-roles-only-issues') as HTMLElement);
+      expect(rolesOf('issues')).toEqual([]);
+      expect(component.visibleTo(0)).toBe('Admins only');
+      await click(box('issues', 'manager'));
+      await click(box('issues', 'editor'));
+      expect(rolesOf('issues')).toEqual(['editor', 'manager']);
+      expect(saveButton().disabled).toBe(false);
+      await click(saveButton());
+      const body = saveTree.mock.calls[0][0] as MenuNodeRow[];
+      expect(body.map(n => [n.node_key, n.visible_to_roles])).toEqual([
+        ['issues', ['editor', 'manager']], ['intake', null], ['referrals', null],
+      ]);
+    });
+
+    it('offers no box for admin, and unticking then ticking a role leaves the draft clean', async () => {
+      await create({ nodes: of(NESTED) });
+      await click(button('intake', 'roles'));
+      expect(box('intake', 'admin')).toBeNull();
+      expect(box('intake', 'manager').checked).toBe(true);
+      await click(box('intake', 'manager'));
+      expect(saveButton().disabled).toBe(false);
+      await click(box('intake', 'manager'));
+      expect(saveButton().disabled).toBe(true);
+    });
+
+    it('clears a limit back to the heading\'s roles, and starts a new one from them', async () => {
+      await create({ nodes: of(NESTED) });
+      await click(button('referrals', 'roles'));
+      expect(panel('referrals')!.textContent).toContain('Same as Intake');
+      await click(el.querySelector('#menu-roles-only-referrals') as HTMLElement);
+      expect(rolesOf('referrals')).toEqual(['manager']);
+      await click(el.querySelector('#menu-roles-all-referrals') as HTMLElement);
+      expect(rolesOf('referrals')).toBeNull();
+    });
+
+    it('warns when a row and the heading above share no role', async () => {
+      await create({ nodes: of(NESTED) });
+      expect(warning('referrals')).toBeUndefined();
+      component.update('referrals', { roles: ['editor'] });
+      fixture.detectChanges();
+      expect(warning('referrals')).toBe('Intake shows only to Manager, so only someone who also holds one of those roles sees this.');
+      component.update('referrals', { roles: ['editor', 'manager'] });
+      fixture.detectChanges();
+      expect(warning('referrals')).toBeUndefined();
+      component.update('intake', { roles: [] });
+      fixture.detectChanges();
+      expect(warning('referrals')).toBe('Only admins see Intake, so only admins see this.');
+    });
+
+    it('closes the panel on Escape and returns focus to its button', async () => {
+      await create();
+      document.body.appendChild(el);
+      await click(button('issues', 'roles'));
+      panel('issues')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flush();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(panel('issues')).toBeNull();
+      expect(document.activeElement).toBe(button('issues', 'roles'));
+    });
+
+    it('keeps a role this instance no longer lists', async () => {
+      await create({ nodes: of([node('issues', { visible_to_roles: ['retired'] })]) });
+      expect(component.visibleTo(0)).toBe('retired');
+      component.toggleRole(component.rows()[0], 'editor');
+      expect(rolesOf('issues')).toEqual(['editor', 'retired']);
+    });
+
+    it('previews the menu as one role sees it', async () => {
+      await create({ nodes: of(NESTED) });
+      const preview = () => el.querySelector('[data-testid="menu-preview"]')!.textContent!;
+      const select = el.querySelector('#menu-preview-role') as HTMLSelectElement;
+      const as = async (role: string) => {
+        select.value = role;
+        select.dispatchEvent(new Event('change'));
+        await flush();
+        fixture.detectChanges();
+      };
+      expect(preview()).toContain('Referrals');
+      await as('editor');
+      expect(preview()).not.toContain('Intake');
+      expect(preview()).not.toContain('Referrals');
+      expect(preview()).toContain('Issues');
+      await as('manager');
+      expect(preview()).toContain('Referrals');
+      await as('admin');
+      expect(preview()).toContain('Referrals');
+      await as('');
+      expect(preview()).toContain('Referrals');
+    });
+
+    it('previews turned-off entities only for admins', async () => {
+      await create();
+      component.entities.set([entity('issues', { is_enabled: false }), entity('referrals')]);
+      const targets = () => JSON.stringify(component.preview());
+      component.previewRole.set('editor');
+      expect(targets()).not.toContain('"issues"');
+      component.previewRole.set('admin');
+      expect(targets()).toContain('"issues"');
+    });
+
+    it('says when the roles fail to load, keeps the tree editable and its roles, and retries', async () => {
+      await create({ nodes: of(NESTED), roles: throwError(() => new Error('boom')) });
+      const error = () => el.querySelector('[data-testid="menu-roles-error"]');
+      expect(error()).toBeTruthy();
+      expect(button('intake', 'roles').disabled).toBe(true);
+      expect(draft()).toEqual(['1:issues', '1:intake', '2:referrals']);
+      await click(button('issues', 'down'));
+      await click(saveButton());
+      const body = saveTree.mock.calls[0][0] as MenuNodeRow[];
+      expect(body.find(n => n.node_key === 'intake')!.visible_to_roles).toEqual(['manager']);
+      getRoles.mockReturnValue(of(ROLES));
+      await click(error()!.querySelector('button') as HTMLElement);
+      expect(error()).toBeNull();
+      expect(button('intake', 'roles').disabled).toBe(false);
     });
   });
 

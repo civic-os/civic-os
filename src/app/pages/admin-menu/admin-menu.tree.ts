@@ -37,6 +37,11 @@ export interface DraftRow {
   icon: string | null;
   hidden: boolean;
   collapsed: boolean;
+  /**
+   * The keys of the roles that see this row and what is under it; null for no limit of its own (it takes the
+   * limit of the nearest limited row above it), empty for admins only.
+   */
+  roles: string[] | null;
   /** 1 = root. */
   depth: number;
 }
@@ -51,6 +56,11 @@ function sortSiblings(list: MenuNodeRow[]): MenuNodeRow[] {
     if (bySort !== 0) return bySort;
     return a.node_key < b.node_key ? -1 : a.node_key > b.node_key ? 1 : 0;
   });
+}
+
+/** Sorted, so that the order roles are ticked in never makes a draft differ from the stored tree. */
+function sortedRoles(node: MenuNodeRow): string[] | null {
+  return node.visible_to_roles ? [...node.visible_to_roles].sort() : null;
 }
 
 /** Menu nodes (from the database) to draft rows in depth-first order. Orphans and cycle members surface at the root. */
@@ -79,6 +89,7 @@ export function nodesToRows(nodes: readonly MenuNodeRow[]): DraftRow[] {
         icon: n.icon,
         hidden: n.is_hidden,
         collapsed: n.collapsed_by_default,
+        roles: sortedRoles(n),
         depth,
       });
       walk(n.node_key, depth + 1);
@@ -91,7 +102,8 @@ export function nodesToRows(nodes: readonly MenuNodeRow[]): DraftRow[] {
       visited.add(n.node_key);
       rows.push({
         key: n.node_key, kind: n.node_kind, targetKey: n.target_key, dashboardId: n.dashboard_id ?? null, label: n.display_name,
-        icon: n.icon, hidden: n.is_hidden, collapsed: n.collapsed_by_default, depth: 1,
+        icon: n.icon, hidden: n.is_hidden, collapsed: n.collapsed_by_default,
+        roles: sortedRoles(n), depth: 1,
       });
       walk(n.node_key, 2);
     }
@@ -106,6 +118,15 @@ export function parentIndex(rows: readonly DraftRow[], index: number): number {
     if (rows[i].depth === depth - 1) return i;
   }
   return -1;
+}
+
+/** The nearest row above `rows[index]` in its branch that has roles of its own, or null when none does. */
+export function roleSource(rows: readonly DraftRow[], index: number): (DraftRow & { roles: string[] }) | null {
+  for (let i = parentIndex(rows, index); i !== -1; i = parentIndex(rows, i)) {
+    const row = rows[i];
+    if (row.roles !== null) return { ...row, roles: row.roles };
+  }
+  return null;
 }
 
 /**
@@ -136,6 +157,8 @@ export function rowsToNodes(rows: readonly DraftRow[]): MenuNodeRow[] {
       collapsed_by_default: row.collapsed,
       dashboard_id: row.kind === 'entity' ? null : row.dashboardId,
       dashboard_display_name: null,
+      // Always sent: the server keeps the stored roles of a node that leaves the key out.
+      visible_to_roles: row.roles,
     };
   });
 }

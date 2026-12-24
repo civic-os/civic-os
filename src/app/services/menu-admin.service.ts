@@ -44,6 +44,16 @@ export interface SaveMenuResult {
 /** The slice of a dashboard the menu editor needs: what it is called and whether the selector lists it. */
 export type MenuDashboard = Pick<Dashboard, 'id' | 'display_name' | 'show_in_selector'>;
 
+/** A role the editor can limit a menu node to, with what the "Preview as" selector needs to know about it. */
+export interface MenuRole {
+  role_key: string;
+  display_name: string;
+  /** Computed from the caller's profile record on each request, never assigned. */
+  is_derived: boolean;
+  /** The dashboards someone holding only this role can open. */
+  dashboard_ids: number[];
+}
+
 /** SQLSTATE that save_menu_tree raises for a stale expected version (PostgREST answers 409). */
 const STALE_MENU_CODE = 'PT409';
 
@@ -89,6 +99,14 @@ export class MenuAdminService {
     return this.http.post<Dashboard[]>(getPostgrestUrl() + 'rpc/get_dashboards', {}).pipe(
       map(rows => rows.map(({ id, display_name, show_in_selector }) => ({ id, display_name, show_in_selector })))
     );
+  }
+
+  /**
+   * The roles a node can be limited to (`get_menu_roles()`), in the order the server lists them. Errors
+   * reach the caller: an empty list would read as "this instance has no roles".
+   */
+  getRoles(): Observable<MenuRole[]> {
+    return this.http.post<MenuRole[]>(getPostgrestUrl() + 'rpc/get_menu_roles', {});
   }
 
   /**
