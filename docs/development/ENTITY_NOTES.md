@@ -13,7 +13,7 @@ This feature enables internal agency staff to communicate about work items witho
 ## Key Design Principles
 
 1. **Human-focused**: Primary use case is staff adding contextual notes, not automated activity logging
-2. **API for triggers**: `create_entity_note()` RPC allows triggers to add system notes (similar to `create_notification()`)
+2. **API for triggers**: `create_entity_note()` lets triggers and `SECURITY DEFINER` actions add system notes (similar to `create_notification()`); a direct API call cannot (v0.104.1)
 3. **Simple formatting**: Bold, italic, links - not full Markdown (reduces complexity)
 4. **Opt-in per entity**: Entities must explicitly enable notes via `metadata.entities.enable_notes`
 5. **Consistent UX**: Same notes component renders on all entity Detail pages
@@ -78,59 +78,38 @@ COMMENT ON COLUMN metadata.entities.enable_notes IS
 ## RPC: Create Note
 
 ```sql
--- ============================================================
--- RPC: Create Note (for humans and triggers)
--- ============================================================
-CREATE OR REPLACE FUNCTION create_entity_note(
+create_entity_note(
     p_entity_type NAME,
-    p_entity_id TEXT,
-    p_content TEXT,
-    p_note_type VARCHAR DEFAULT 'note',
+    p_entity_id   TEXT,
+    p_content     TEXT,
+    p_note_type   VARCHAR DEFAULT 'note',   -- 'note' or 'system'
     p_is_internal BOOLEAN DEFAULT TRUE,
-    p_author_id UUID DEFAULT NULL  -- NULL = current_user_id()
-)
-RETURNS BIGINT
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = metadata, public
-AS $$
-DECLARE
-    v_note_id BIGINT;
-    v_author UUID;
-BEGIN
-    -- Determine author
-    v_author := COALESCE(p_author_id, current_user_id());
-
-    -- Validate entity type has notes enabled
-    IF NOT EXISTS (
-        SELECT 1 FROM metadata.entities
-        WHERE table_name = p_entity_type AND enable_notes = TRUE
-    ) THEN
-        RAISE EXCEPTION 'Notes are not enabled for entity type: %', p_entity_type;
-    END IF;
-
-    -- Validate content not empty
-    IF TRIM(p_content) = '' THEN
-        RAISE EXCEPTION 'Note content cannot be empty';
-    END IF;
-
-    -- Insert note
-    INSERT INTO metadata.entity_notes (
-        entity_type, entity_id, author_id, content, note_type, is_internal
-    ) VALUES (
-        p_entity_type, p_entity_id, v_author, p_content, p_note_type, p_is_internal
-    )
-    RETURNING id INTO v_note_id;
-
-    RETURN v_note_id;
-END;
-$$;
-
-GRANT EXECUTE ON FUNCTION create_entity_note TO authenticated;
-
-COMMENT ON FUNCTION create_entity_note IS
-    'Create a note on any entity. Use note_type="system" for trigger-generated notes.';
+    p_author_id   UUID    DEFAULT NULL      -- NULL = current_user_id()
+) RETURNS BIGINT
 ```
+
+The function checks that the entity has notes enabled and that the content is not empty, then writes the note. Current source: `postgres/migrations/deploy/v0-104-1-system-notes.sql`.
+
+### Who may write which note (v0.104.1)
+
+Until v0.104.0 the function was `SECURITY DEFINER` and skipped the `{entity}:notes:create` check for `note_type = 'system'`, on the assumption that only triggers and actions send it. It could not tell a trigger from a direct API call, so any signed-in user could write a system note on any record (issue #322).
+
+It is now `SECURITY INVOKER`, so `current_user` names the rights it was called with:
+
+| Called with | `note` | `system` |
+|---|---|---|
+| The owner's rights: a `SECURITY DEFINER` function or trigger, a migration, a worker | Checks permission (admins always pass), unless there is no user in the session | Written |
+| The caller's rights, inside a trigger | Checks permission (admins always pass); own name only | Written, own name only (admins may name another author) |
+| The caller's rights, outside a trigger: a direct API call, an action that is not `SECURITY DEFINER` | Checks permission (admins always pass); own name only | Refused, `42501` |
+
+Two helpers in `metadata`, which PostgREST does not expose, do the writing:
+
+- `metadata._create_entity_note()` holds the previous body. No API role can execute it, so only owner-run code reaches it.
+- `metadata.create_trigger_system_note()` serves triggers that run with the caller's rights. `authenticated` can execute it, so it refuses when `pg_trigger_depth()` is 0.
+
+**Why triggers keep a path of their own**: many audit notes come from triggers that react to a user's change, and an integrator who left out `SECURITY DEFINER` would otherwise see that user's save fail. A user cannot create a trigger, so a running trigger is proof that installed code is asking. An action that runs with the caller's rights offers no such proof, since PostgreSQL gives the function no way to tell it from a direct call.
+
+**Limit**: a trigger that calls a function whose name or text the user controls would pass that check. The same is true of any `SECURITY DEFINER` function, and neither pattern has a place in an instance.
 
 ## View: Schema Notes Configuration
 
@@ -193,6 +172,17 @@ CREATE POLICY "Users can delete own notes" ON metadata.entity_notes
         AND (has_permission(entity_type || ':notes', 'create') OR is_admin())
     );
 ```
+
+Since v0.104.1, restrictive policies and column grants on top of these keep system notes as written:
+
+| Rule | Held by |
+|---|---|
+| A direct insert cannot be a system note or name another author | `entity_notes_no_direct_system_insert` (restrictive) |
+| Nobody updates a system note | `entity_notes_no_system_update` (restrictive) |
+| Only admins delete a system note | `entity_notes_system_delete_admin` (restrictive) |
+| An update changes only `content`, `is_internal` and `updated_at` | Column-level `UPDATE` grants on `metadata.entity_notes` and `public.entity_notes` |
+
+The policies filter rows, so a refused `PATCH` or `DELETE` of a system note answers `200` or `204` with no rows changed, not an error. Changing a column outside the grant is an error (`42501`).
 
 See the [Permissions](#permissions) section for permission setup and defaults.
 
@@ -330,7 +320,7 @@ export class NotesService {
 - Notes list (newest first, paginated)
 - Add note textarea with simple formatting toolbar (B, I, link)
 - System notes styled differently (lighter background, robot/system icon)
-- Edit/Delete buttons on own notes
+- Edit/Delete buttons on own notes; on system notes only Delete, and only for admins (v0.104.1)
 - Relative timestamps ("2 hours ago")
 - Author avatar and display name
 - **Export button** to download notes as Excel (.xlsx)
@@ -452,7 +442,9 @@ POST /rpc/create_entity_note
   "p_content": "Contacted citizen, awaiting response."
 }
 
-# Update own note
+# Sending "p_note_type": "system" here is refused with 42501 (v0.104.1)
+
+# Update own note (content and is_internal only; a system note matches no row)
 PATCH /entity_notes?id=eq.456
 { "content": "Updated note content" }
 
@@ -548,6 +540,6 @@ Users must have `{entity}:notes:read` permission to export notes. The export res
 ### Why RPC for Creation?
 
 - **Validation**: Ensure entity has notes enabled before inserting
-- **Flexibility**: Triggers can pass explicit author_id for system notes
+- **Flexibility**: `SECURITY DEFINER` triggers and actions can write system notes, which a direct call cannot
 - **Consistency**: Matches `create_notification()` pattern
 - **Future-proof**: Can add side effects (notifications, audit) without schema changes

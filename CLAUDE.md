@@ -55,7 +55,7 @@ The `EntityPropertyType` enum maps PostgreSQL types to UI components:
 
 **Category** (`Category`, v0.34.0+): Simple enum categorization using `metadata.categories` table with `entity_type` discriminator. No workflow semantics (unlike Status). Use for name/color/sort_order values; use a custom lookup table if categories need extended properties. See `docs/INTEGRATOR_GUIDE.md` (Category System section) and `examples/staff-portal/`.
 
-**Entity Notes** (v0.16.0+): Polymorphic notes system any entity can opt into. Features permission-isolated notes (`{entity}:notes:read/create`), system notes for audit trails, Markdown formatting, and export support. Enable via `SELECT enable_entity_notes('entity_type')`. See `docs/INTEGRATOR_GUIDE.md` (Entity Notes System section) for complete guide.
+**Entity Notes** (v0.16.0+): Polymorphic notes system any entity can opt into. Features permission-isolated notes (`{entity}:notes:read/create`), system notes for audit trails, Markdown formatting, and export support. Enable via `SELECT enable_entity_notes('entity_type')`. Since v0.104.1 (issue #322) only triggers, `SECURITY DEFINER` actions, migrations and workers write system notes, by calling `create_entity_note()`; a direct API call or an action with the caller's rights is refused (`42501`), nobody edits a system note, only admins delete one, and every note a user writes carries their own name, admins included. See `docs/INTEGRATOR_GUIDE.md` (Entity Notes System section) for complete guide and `docs/development/ENTITY_NOTES.md` for design.
 
 **Static Text Blocks** (v0.17.0+): Display-only markdown content blocks interspersed with properties on Detail, Create, and Edit pages. See `docs/INTEGRATOR_GUIDE.md` (Static Text Blocks section) for usage guide.
 

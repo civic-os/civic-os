@@ -71,6 +71,7 @@ For authors of new migrations:
 
 - **Revoke from `PUBLIC`, never from `web_anon`.** Revoking from `web_anon` does nothing while the `PUBLIC` grant exists. Then `GRANT EXECUTE` explicitly to the roles that need it.
 - **Every `SECURITY DEFINER` function needs an in-body guard**, even when the GRANT looks sufficient. Use `current_user_id()` for authentication, `has_permission()` for entity-level checks, `is_admin()` for admin-only paths.
+- **Never let a parameter switch the guard off.** The guard added to `create_entity_note` here did not apply to `p_note_type = 'system'`, which any caller could send. v0.104.1 (issue #322) made the function `SECURITY INVOKER` over an internal definer writer, so the rights it is called with decide instead.
 - **Never take table or column names from parameters** into dynamic SQL without validating them against `metadata.entities` and checking the caller's permission on that table.
 - **Start from the template** at `postgres/migrations/templates/add_rpc_function.sql`.
 - **Anonymous-facing functions need an explicit GRANT** to `web_anon` now. This includes helpers that RLS policies or other objects evaluate as the anonymous role, which no longer inherit access from `PUBLIC`.
