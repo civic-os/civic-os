@@ -2580,7 +2580,17 @@ interface MenuNodeRow {
   collapsed_by_default: boolean;
   dashboard_id: number | null;
   dashboard_display_name: string | null;
+  visible_to_roles?: Array<string> | null | undefined;
+  role_visible?: boolean | undefined;
 }
+```
+
+### `menuNodesForRole`
+
+Kind: function. Consumer: app.
+
+```ts
+function menuNodesForRole(nodes: readonly MenuNodeRow[], roleKey: string, dashboardIds: readonly number[]): MenuNodeRow[];
 ```
 
 ### `menuPlacementAllowed`

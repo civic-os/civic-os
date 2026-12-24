@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { MenuEntry, MenuNodeRow } from '../model/menu.js';
-import { buildMenu, MAX_MENU_DEPTH, MENU_HEADING_KEY, menuBranchKeys, menuDashboardKey, menuPlacementAllowed, validateMenuTree } from './build-menu.js';
+import { buildMenu, MAX_MENU_DEPTH, MENU_HEADING_KEY, menuBranchKeys, menuDashboardKey, menuNodesForRole, menuPlacementAllowed, validateMenuTree } from './build-menu.js';
 
 type E = { table_name: string; display_name: string; sort_order: number; is_enabled?: boolean };
 const ent = (table_name: string, sort_order = 0, display_name = table_name.toUpperCase()): E => ({ table_name, display_name, sort_order });
@@ -490,5 +490,86 @@ describe('menuBranchKeys', () => {
     expect(menuBranchKeys(menu, 'loose')).toEqual([]);
     expect(menuBranchKeys(menu, 'nope')).toEqual([]);
     expect(menuBranchKeys([], 'a')).toEqual([]);
+  });
+});
+
+describe('role visibility', () => {
+  const entities = [ent('cases'), ent('files'), ent('loose')];
+
+  it('drops the whole branch of a node whose roles do not admit the caller, and never lists its entities at the root', () => {
+    const nodes = [
+      heading('staff', { role_visible: false }),
+      entityNode('cases', { parent_node_key: 'staff', role_visible: true }),
+      entityNode('files', { parent_node_key: 'cases', role_visible: true }),
+    ];
+    expect(shape(buildMenu(entities, nodes))).toEqual(['loose']);
+  });
+
+  it('drops a denied entity or dashboard node with its children, unlike an entity the caller cannot read', () => {
+    const child = entityNode('files', { parent_node_key: 'cases' });
+    expect(shape(buildMenu(entities, [entityNode('cases', { role_visible: false }), child]))).toEqual(['loose']);
+    expect(shape(buildMenu([ent('files')], [entityNode('cases'), child]))).toEqual(['files']);
+    expect(shape(buildMenu([], [dashboardNode(1, { role_visible: false }), dashboardNode(2)]))).toEqual(['dashboard:2']);
+  });
+
+  it('drops a heading left empty by its children, and a denied heading with a dashboard link', () => {
+    const nodes = [
+      heading('staff'),
+      entityNode('cases', { parent_node_key: 'staff', role_visible: false }),
+      heading('denied', { role_visible: false, dashboard_id: 1, dashboard_display_name: 'D1' }),
+    ];
+    expect(shape(buildMenu([ent('cases')], nodes))).toEqual([]);
+  });
+
+  it('treats an absent role_visible as visible (an instance older than v0.103.0)', () => {
+    const node = entityNode('cases');
+    expect('role_visible' in node).toBe(false);
+    expect(shape(buildMenu([ent('cases')], [node]))).toEqual(['cases']);
+  });
+});
+
+describe('menuNodesForRole', () => {
+  const entities = [ent('cases'), ent('files')];
+  const preview = (nodes: readonly MenuNodeRow[], role: string, dashboardIds: number[] = []): string[] =>
+    shape(buildMenu(entities, menuNodesForRole(nodes, role, dashboardIds)));
+
+  // staff (manager, editor) > cases (no roles of its own) > files (manager)
+  const nodes = [
+    heading('staff', { visible_to_roles: ['manager', 'editor'] }),
+    entityNode('cases', { parent_node_key: 'staff', visible_to_roles: null }),
+    entityNode('files', { parent_node_key: 'cases', visible_to_roles: ['manager'] }),
+  ];
+
+  it('gives a node without roles its parent\'s, at every depth, and lets a child only narrow', () => {
+    expect(preview(nodes, 'manager')).toEqual(['staff[cases[files]]']);
+    expect(preview(nodes, 'editor')).toEqual(['staff[cases]']);
+    expect(preview(nodes, 'user')).toEqual([]);
+    const wider = [heading('staff', { visible_to_roles: ['manager'] }), entityNode('cases', { parent_node_key: 'staff', visible_to_roles: ['user'] })];
+    expect(preview(wider, 'user')).toEqual(['files']);
+    expect(preview(wider, 'manager')).toEqual(['files']);
+  });
+
+  it('shows admins everything, and only admins a node with an empty role list', () => {
+    const adminsOnly = [heading('staff', { visible_to_roles: [] }), entityNode('cases', { parent_node_key: 'staff' })];
+    expect(preview(adminsOnly, 'admin')).toEqual(['staff[cases]', 'files']);
+    expect(preview(adminsOnly, 'manager')).toEqual(['files']);
+    expect(preview(nodes, 'admin')).toEqual(['staff[cases[files]]']);
+  });
+
+  it('replaces the caller\'s own role_visible with the role\'s, treats absent roles as none, and leaves the rows alone', () => {
+    const own = [entityNode('cases', { visible_to_roles: ['editor'], role_visible: false }), entityNode('files')];
+    expect(preview(own, 'editor')).toEqual(['cases', 'files']);
+    expect(own[0].role_visible).toBe(false);
+    expect('role_visible' in own[1]).toBe(false);
+  });
+
+  it('shows the dashboards the role can open, whether or not the caller can', () => {
+    const rows = [dashboardNode(1), dashboardNode(2, { dashboard_display_name: null }), heading('mod', { dashboard_id: 3, dashboard_display_name: 'D3' })];
+    const built = buildMenu([], menuNodesForRole(rows, 'user', [2, 3]));
+    expect(built.map(e => [e.key, e.label, e.dashboardId])).toEqual([
+      ['dashboard:2', 'dashboard:2', 2],
+      ['mod', 'MOD', 3],
+    ]);
+    expect(buildMenu([], menuNodesForRole(rows, 'user', []))).toEqual([]);
   });
 });
