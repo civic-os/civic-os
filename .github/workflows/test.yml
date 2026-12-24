@@ -202,11 +202,12 @@ jobs:
           npm ci --ignore-scripts
           npm run build:packages
 
-      - name: Verify the sidebar menu (rules, per-caller rows, menu permission, stale saves, dashboards in the menu)
+      - name: Verify the sidebar menu (rules, per-caller rows, menu permission, stale saves, dashboards in the menu, roles)
         run: |
           ./tests/functional/v0-81-0-menu-nodes-test.sh
           ./tests/functional/v0-81-2-menu-access-test.sh
           ./tests/functional/v0-83-0-menu-dashboard-nodes-test.sh
+          ./tests/functional/v0-103-0-menu-roles-test.sh
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/civic_os_test
 
