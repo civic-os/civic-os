@@ -208,7 +208,7 @@
                           </label>
                         }
                         <button
-                          type="button" class="btn btn-sm h-auto min-h-8 whitespace-normal text-start" data-action="roles"
+                          type="button" class="btn btn-sm h-auto min-h-8 max-w-full shrink whitespace-normal text-start" data-action="roles"
                           [attr.aria-expanded]="openRoles() === row.key" [attr.aria-controls]="openRoles() === row.key ? 'menu-roles-' + row.key : null"
                           [attr.aria-label]="'a11y.admin_menu.visible_to' | translate:{ name: rowName(row.key), roles: visibleTo(i) }"
                           [disabled]="roles().length === 0" (click)="toggleRolesPanel(row.key)"
