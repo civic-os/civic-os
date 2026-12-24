@@ -397,7 +397,8 @@ DELETE FROM metadata.menu_nodes;
 SELECT pg_temp.snap('delete_all');
 INSERT INTO metadata.menu_nodes (node_key, node_kind, display_name) VALUES ('mt_h8', 'heading', 'Eight');
 SELECT pg_temp.snap('v1');
-TRUNCATE metadata.menu_nodes;
+-- CASCADE: menu_node_roles references the table since v0.103.0.
+TRUNCATE metadata.menu_nodes CASCADE;
 SELECT pg_temp.snap('truncate');
 -- a DELETE that matches no rows still runs the statement trigger; that is harmless (a refetch), not required.
 
