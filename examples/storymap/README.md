@@ -194,7 +194,8 @@ examples/storymap/
     ├── 05_mock_data.sql               # Generated mock data
     ├── 06_storymap_rbac.sql           # RBAC permissions (create/update/delete per role)
     ├── 07_storymap_menu_layout.sql    # Sidebar menu tree
-    └── 08_storymap_unlisted_chapters.sql  # Chapters 2-4 left out of the dashboard selector
+    ├── 08_storymap_unlisted_chapters.sql  # Chapters 2-4 left out of the dashboard selector
+    └── 09_dashboard_keys.sql          # Stable keys for the four chapter dashboards
 ```
 
 ## Use Cases

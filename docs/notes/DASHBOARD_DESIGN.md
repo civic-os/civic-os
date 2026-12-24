@@ -1,6 +1,6 @@
 # Custom Dashboards Feature - Design Document (v3 - Revised)
 
-**Status:** Phase 2 complete, plus calendar and chart widgets (v0.61.0), role visibility (v0.80.3), unlisted dashboards (v0.82.0) and menu placement (v0.83.0). Management UI is #254.
+**Status:** Phase 2 complete, plus calendar and chart widgets (v0.61.0), role visibility (v0.80.3), unlisted dashboards (v0.82.0), menu placement (v0.83.0) and keys (v0.104.0). Management UI is #254.
 **Created:** 2025-01-15
 **Updated:** 2025-01-15 (Phase 2 implementation)
 **Author:** Design Discussion with Claude
@@ -2404,3 +2404,16 @@ This design provides a **flexible, performant, and extensible** dashboard system
 - **The label is translatable.** `translate_widget_config()` gained a `stat_card` branch for `config.label` (source type `dashboard_widget`, like `emptyMessage`), and `get_translation_defaults()` lists it. Without a label the card shows the measure's translated `display_name`.
 - **Not built:** a link from the card to a filtered List page (a report row has no List page, and mapping a bucket and pins back to an entity's filters needs its own design), threshold colors on the value, and the chart widget's `report` key.
 - **Example:** neighborhood-hub's "NEH Lending Impact" dashboard (`50_neh_lending_report.sql`), four cards over `tool_borrowers`: borrowers this month, this fiscal year against the last, hand-tool borrowers this quarter (a pinned category), and served reservations against the same month a year earlier. mottpark's "Reservation Management" dashboard (`36_mpra_payments_report.sql`) has the money card: payments collected this month against the month before.
+
+## Amendment: Dashboard Keys (v0.104.0, issue #318)
+
+Install scripts had two ways to find a dashboard again: its id, which differs between instances, and its title, which an admin can rename. `metadata.dashboards.dashboard_key` gives scripts a name that is the same everywhere, as `status_key`, `category_key` and `role_key` do for their tables.
+
+- **Nullable.** Dashboards made before v0.104.0, and any made without a script, have no key and need none. The migration fills in nothing: a key derived from a title would differ between instances whose admins had renamed the dashboard, which is the problem the key exists to remove. Instances adopt keys in their own scripts, matching on the title once.
+- **Write-once.** A `BEFORE UPDATE OF dashboard_key` trigger lets a missing key be set and refuses every other change (`22023`), for the deployment role too. A key that could change would break the scripts that rely on it, and an upsert would add a second dashboard without an error. To change one, delete the dashboard and create it again.
+- **Format.** `^[a-z][a-z0-9_]*$`, at most 63 characters; heading keys in the menu use the same pattern. A `CHECK` constraint holds it, and a full `UNIQUE` constraint (not a partial index) lets `ON CONFLICT (dashboard_key)` work without a predicate.
+- **Ids stay the reference.** Routes (`/dashboard/:id`), `menu_nodes`, `dashboard_roles`, user preferences and translation keys keep the id. Moving them to the key would rewrite stored rows and links on every instance for no gain at run time: only scripts have the problem.
+- **Returned, not shown.** `get_dashboards()` and `get_dashboard()` return the key to callers who can already see the dashboard, and core's `Dashboard` type carries it as `string | null`. No page shows it. Setting a key moves no cache version, because nothing a browser caches depends on it.
+- **Deleted keys are not remembered.** Deleting a dashboard frees its key, so a script that upserts by key creates the dashboard again after an admin deleted it. A record of deleted keys in core was considered and rejected: whether a deletion should outlast the next release is the script author's decision, and a script that cares can keep its own record.
+- **Widgets have no key.** A script replaces all of a dashboard's widgets, which keeps the script the one description of the page. The cost is new widget ids, so translated widget titles have to be inserted again. A widget key can be added later if that cost proves real.
+- **Example:** every example has a `*_dashboard_keys.sql`. neighborhood-hub's `52_neh_dashboard_keys.sql` also repeats the Tool Lending menu placements by key.
