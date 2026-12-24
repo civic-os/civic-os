@@ -65,6 +65,7 @@ Then open your browser to `http://localhost:4200`.
 - **`08_staff_portal_schema_decisions.sql`** - Architectural Decision Records (ADRs)
 - **`21_sites_dimension.sql`** - Registers `sites` as the `site` dimension (adds `is_active` and `sort_order`, default site, schema decision)
 - **`22_staff_task_assigned_site_unfilled.sql`** - Exempts `staff_tasks.assigned_to_site_id` from the site default fill (v0.94.0), so person and role tasks are no longer sent to everyone at Site A
+- **`23_dashboard_keys.sql`** - Gives the three dashboards a stable `dashboard_key` (v0.104.0), so later scripts find them without relying on their names or ids
 
 ### Helper Files
 

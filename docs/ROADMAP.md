@@ -87,7 +87,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
 ### Dashboards
 - [x] Core infrastructure, markdown, navigation, filtered list, map, calendar and image widgets (static assets v0.38.0)
 - [x] Chart widget (v0.61.0)
-- [x] Role-based landing dashboards (v0.37.0) and visibility (v0.80.3), unlisted dashboards (v0.82.0), dashboards in the menu (v0.83.0). See `docs/notes/DASHBOARD_DESIGN.md`.
+- [x] Role-based landing dashboards (v0.37.0) and visibility (v0.80.3), unlisted dashboards (v0.82.0), dashboards in the menu (v0.83.0), stable keys for scripts (v0.104.0). See `docs/notes/DASHBOARD_DESIGN.md`.
 - [ ] **Dashboard management UI** - Create and edit dashboards and widgets without SQL (#254)
 - [ ] User dashboard preferences and a global filter bar (#278)
 - [x] Stat card widget, read from registered report views (v0.99.0, #279). Links to List pages and threshold colors are not built.

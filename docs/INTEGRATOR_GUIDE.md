@@ -637,6 +637,7 @@ Fields:
 
 Fields:
 - `id` (SERIAL PK) - Unique dashboard identifier
+- `dashboard_key` (TEXT, unique, nullable, v0.104.0) - Stable name for scripts, the same on every instance: a lowercase letter, then lowercase letters, digits and underscores, at most 63 characters. Write-once: a dashboard without a key can be given one, and a key that is set cannot be changed or cleared (`22023`). See Dashboard keys below
 - `display_name` - Dashboard name shown in selector
 - `description` - Optional description
 - `is_default` (BOOLEAN, default `false`) - System default dashboard (at most one may be true)
@@ -647,7 +648,7 @@ Fields:
 - `show_in_selector` (BOOLEAN, default `true`, v0.82.0) - `false` leaves the dashboard out of the dashboard selector while it stays reachable (see Unlisted dashboards below)
 - `created_at`, `updated_at` (TIMESTAMPTZ) - Set by triggers
 
-Every column except `description` and `created_by` is `NOT NULL` (v0.82.0); omit a column to take its default rather than writing `NULL`. The v0.82.0 migration replaced existing NULLs with what the framework already read them as: `is_public` and `is_default` became `false` (a NULL `is_public` was already private), and a NULL `sort_order` became one past the largest `sort_order` + 10, which keeps those dashboards last.
+Every column except `description`, `created_by` and `dashboard_key` is `NOT NULL` (v0.82.0); omit a column to take its default rather than writing `NULL`. The v0.82.0 migration replaced existing NULLs with what the framework already read them as: `is_public` and `is_default` became `false` (a NULL `is_public` was already private), and a NULL `sort_order` became one past the largest `sort_order` + 10, which keeps those dashboards last.
 
 **`metadata.widget_types`** - Registry of available widget types
 
@@ -702,12 +703,15 @@ Common patterns:
 
 ```sql
 -- Staff dashboard for two roles; admins still see it
-UPDATE metadata.dashboards SET is_public = FALSE WHERE id = :dashboard_id;
-SELECT public.set_dashboard_roles(:dashboard_id, ARRAY['staff', 'manager']);          -- mode 'show'
+UPDATE metadata.dashboards SET is_public = FALSE WHERE dashboard_key = 'staff_home';
+SELECT public.set_dashboard_roles(id, ARRAY['staff', 'manager'])                      -- mode 'show'
+  FROM metadata.dashboards WHERE dashboard_key = 'staff_home';
 -- Make it the landing dashboard of the staff role (priority breaks ties between roles)
-SELECT public.set_dashboard_roles(:dashboard_id, ARRAY['staff'], 'default', 90);
+SELECT public.set_dashboard_roles(id, ARRAY['staff'], 'default', 90)
+  FROM metadata.dashboards WHERE dashboard_key = 'staff_home';
 -- Clear one mode (NULL or an empty array)
-SELECT public.set_dashboard_roles(:dashboard_id, NULL, 'show');
+SELECT public.set_dashboard_roles(id, NULL, 'show')
+  FROM metadata.dashboards WHERE dashboard_key = 'staff_home';
 ```
 
 `set_dashboard_roles(dashboard_id, role_keys, mode DEFAULT 'show', priority DEFAULT 0)` is admin only and replaces the dashboard's rows of that mode. `show` replaces only this dashboard's show rows and never touches default rows. `default` writes through `metadata.dashboard_role_defaults` (upsert on `role_id`, delete to clear), whose triggers maintain `dashboard_roles`. Because a role has one default, it moves each listed role's default from any other dashboard, as the legacy upsert did; `priority` is one value per call, which is enough because it only orders defaults on different dashboards. It rejects unknown role keys, unknown dashboards and other modes. It needs a signed-in admin JWT, so init scripts (which run without one) write `show` rows into `metadata.dashboard_roles` directly. Write `default` rows through `set_dashboard_roles()` or `dashboard_role_defaults`, never by inserting into `dashboard_roles` directly, or the legacy table goes stale. `metadata.dashboard_roles` is readable and writable by admins only.
@@ -724,10 +728,11 @@ SELECT public.set_dashboard_roles(:dashboard_id, NULL, 'show');
 
 ```sql
 -- Reachable from the Operations dashboard's nav buttons, but not listed in the selector
-UPDATE metadata.dashboards SET show_in_selector = FALSE WHERE id = :drilldown_dashboard_id;
+UPDATE metadata.dashboards SET show_in_selector = FALSE WHERE dashboard_key = 'operations_drilldown';
 -- A landing-only dashboard for the staff role
-UPDATE metadata.dashboards SET show_in_selector = FALSE WHERE id = :staff_home_id;
-SELECT public.set_dashboard_roles(:staff_home_id, ARRAY['staff'], 'default', 90);
+UPDATE metadata.dashboards SET show_in_selector = FALSE WHERE dashboard_key = 'staff_home';
+SELECT public.set_dashboard_roles(id, ARRAY['staff'], 'default', 90)
+  FROM metadata.dashboards WHERE dashboard_key = 'staff_home';
 ```
 
 See `examples/storymap/init-scripts/08_storymap_unlisted_chapters.sql` for a working example.
@@ -736,15 +741,38 @@ See `examples/storymap/init-scripts/08_storymap_unlisted_chapters.sql` for a wor
 
 **`metadata.dashboard_role_defaults` (deprecated)**: the v0.37.0 table that maps a role to its default dashboard remains writable, so seeds that upsert into it keep working. Triggers copy each insert, update and delete into `dashboard_roles` as a `default` row (one way only). Existing rows were copied by the v0.80.3 migration. Use `set_dashboard_roles()` for new work. Reverting the migration rebuilds the legacy table from the `default` rows and drops `show` rows.
 
-**Creating Dashboards**:
+**Dashboard keys** (v0.104.0): dashboard ids differ between instances and admins rename dashboards, so a script finds a dashboard by its `dashboard_key`. The key is for scripts: links, menu nodes and `dashboard_roles` still store the id, and the app never shows the key. `get_dashboards()` and `get_dashboard()` return it, `NULL` for a dashboard without one.
+
+- **Re-running a script**: upsert the dashboard by key, then replace its widgets, as the example below does. The dashboard keeps its id, so links, menu placement, role grants, saved user preferences and the translations of its name and description stay. The script's values win: a name an admin changed goes back to the script's, unless you leave `display_name` out of `DO UPDATE SET`. Always leave out `is_public` and `is_default`: writing `is_public = TRUE` back would open a dashboard an admin had restricted to everyone, signed-out visitors included, and `is_default` would undo an admin's choice of landing dashboard. The replaced widgets get new ids, so translated widget titles (`dashboard.<id>.widget.<widget id>.title`) have to be inserted again after them.
+- **Adopting a dashboard that has no key**: give it one before the script that upserts it runs, or the upsert adds a second dashboard. Match on the name the dashboard has on that instance and only while no dashboard has the key, so running it again changes nothing, even after an admin made another dashboard with that name:
+
+  ```sql
+  UPDATE metadata.dashboards SET dashboard_key = 'operations'
+   WHERE display_name = 'Operations Dashboard' AND dashboard_key IS NULL
+     AND NOT EXISTS (SELECT 1 FROM metadata.dashboards WHERE dashboard_key = 'operations');
+  ```
+
+  If two dashboards share the name before either has the key, the unique constraint refuses the update; match on the id instead.
+- **Deleted dashboards**: deleting a dashboard frees its key, and Civic OS keeps no record of it. A script that upserts by key therefore creates the dashboard again after an admin deleted it. If that matters, have the script check its own record of what it installed first.
+
+Every example ships a script that gives its dashboards keys, for instance `examples/pothole/init-scripts/18_dashboard_keys.sql`.
+
+**Creating Dashboards** (safe to run again):
 ```sql
--- 1. Create dashboard (use DO block for variable assignment)
+-- 1. Create the dashboard, or update the one that has this key
 DO $$
 DECLARE v_dashboard_id INT;
 BEGIN
-  INSERT INTO metadata.dashboards (display_name, description, is_default, is_public, sort_order)
-  VALUES ('Operations Dashboard', 'Real-time system metrics', FALSE, TRUE, 10)
+  INSERT INTO metadata.dashboards (dashboard_key, display_name, description, is_default, is_public, sort_order)
+  VALUES ('operations', 'Operations Dashboard', 'Real-time system metrics', FALSE, TRUE, 10)
+  ON CONFLICT (dashboard_key) DO UPDATE SET
+    display_name = EXCLUDED.display_name,
+    description  = EXCLUDED.description,
+    sort_order   = EXCLUDED.sort_order   -- not is_public or is_default: an admin may have changed them
   RETURNING id INTO v_dashboard_id;
+
+  -- Widgets have no key: replace them all
+  DELETE FROM metadata.dashboard_widgets WHERE dashboard_id = v_dashboard_id;
 
   -- 2. Add markdown widget
   INSERT INTO metadata.dashboard_widgets (dashboard_id, widget_type, title, config, sort_order, width, height)
@@ -822,7 +850,8 @@ BEGIN
     4, 2, 2  -- Full-width, double height
   );
 
-  -- 6. Add navigation buttons widget
+  -- 6. Add navigation buttons widget; the Reports button finds its dashboard by key,
+  --    and opens the home page on an instance that has no such dashboard
   INSERT INTO metadata.dashboard_widgets (dashboard_id, widget_type, title, config, sort_order, width, height)
   VALUES (
     v_dashboard_id,
@@ -834,7 +863,8 @@ BEGIN
       'buttons', jsonb_build_array(
         jsonb_build_object('text', 'New Issue', 'url', '/create/issues', 'icon', 'add_circle', 'variant', 'primary'),
         jsonb_build_object('text', 'View All', 'url', '/view/issues', 'icon', 'list'),
-        jsonb_build_object('text', 'Reports', 'url', '/dashboard/2', 'icon', 'bar_chart', 'variant', 'ghost')
+        jsonb_build_object('text', 'Reports', 'icon', 'bar_chart', 'variant', 'ghost', 'url',
+          COALESCE('/dashboard/' || (SELECT id FROM metadata.dashboards WHERE dashboard_key = 'reports'), '/'))
       )
     ),
     5, 2, 1  -- Full-width, single height
@@ -6232,17 +6262,18 @@ A dashboard has one place in the menu: one dashboard node or one heading link (a
 
 ```sql
 -- The module heading opens the staff dashboard; the borrower dashboard sits under it
-UPDATE metadata.menu_nodes
-SET dashboard_id = (SELECT id FROM metadata.dashboards WHERE display_name = 'Lending Staff')
-WHERE node_key = 'tool_lending';
+UPDATE metadata.menu_nodes n
+SET dashboard_id = d.id
+FROM metadata.dashboards d
+WHERE d.dashboard_key = 'lending_staff' AND n.node_key = 'tool_lending';
 
 INSERT INTO metadata.menu_nodes (node_key, node_kind, dashboard_id, parent_node_key, sort_order)
 SELECT 'dashboard:' || d.id, 'dashboard', d.id, 'tool_lending', 40
-FROM metadata.dashboards d WHERE d.display_name = 'Borrower Home'
+FROM metadata.dashboards d WHERE d.dashboard_key = 'borrower_home'
 ON CONFLICT (node_key) DO UPDATE SET parent_node_key = EXCLUDED.parent_node_key, sort_order = EXCLUDED.sort_order;
 ```
 
-Dashboard ids differ between instances, so install scripts resolve them by a stable column such as `display_name`. `examples/neighborhood-hub/init-scripts/47_neh_menu_dashboards.sql` is a working example. A dashboard node's label override translates like any node label, under `menu_node` and `dashboard:<id>.display_name`.
+Dashboard ids differ between instances, so install scripts find the dashboard by its `dashboard_key` (v0.104.0; see Dashboard keys under [Dashboard System](#dashboard-system)). `examples/neighborhood-hub/init-scripts/52_neh_dashboard_keys.sql` is a working example. A dashboard node's label override translates like any node label, under `menu_node` and `dashboard:<id>.display_name`.
 
 #### Menu nodes by role (v0.103.0)
 
