@@ -372,6 +372,9 @@ jobs:
             exit 1
           fi
 
+      - name: Check that every dashboard has its key
+        run: ./tests/functional/example-dashboard-keys-test.sh "$EXAMPLE"
+
       - name: Check the PostgreSQL client
         if: ${{ !cancelled() && matrix.functional }}
         # The functional tests assert with psql.

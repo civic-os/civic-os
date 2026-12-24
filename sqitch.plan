@@ -198,3 +198,5 @@ v0-101-1-permission-cache-rows [v0-101-0-derived-roles] 2026-12-19T12:00:00Z Dan
 v0-102-0-interface-reports [v0-101-1-permission-cache-rows] 2026-12-21T12:00:00Z Daniel Kurin <dkurin@civic-os.org> # Let compare_interface() require a registered report by key, with its view, rights, measures, axes and columns
 v0-103-0-menu-roles [v0-102-0-interface-reports] 2026-12-23T12:00:00Z Daniel Kurin <dkurin@civic-os.org> # Limit sidebar menu nodes and the branches below them to roles
 v0-103-0-menu-roles-translations [v0-103-0-menu-roles] 2026-12-23T12:30:00Z Daniel Kurin <dkurin@civic-os.org> # Translate the menu admin page's role control and role preview into the six core locales
+v0-103-1-drop-upsert-property-metadata-12 [v0-103-0-menu-roles-translations] 2026-12-24T12:00:00Z Daniel Kurin <dkurin@civic-os.org> # Drop the leftover 12-parameter upsert_property_metadata(), whose overlap with the 15-parameter version made 12-argument calls ambiguous
+v0-104-0-dashboard-key [v0-103-1-drop-upsert-property-metadata-12] 2026-12-24T13:00:00Z Daniel Kurin <dkurin@civic-os.org> # Give dashboards a stable, write-once key that scripts can find them by

@@ -15,6 +15,12 @@ import type { ReportBucketKind, ReportComparison, ReportPeriodChoice } from './r
  */
 export interface Dashboard {
   id: number;
+  /**
+   * Stable, write-once key that scripts find the dashboard by, null when none was set. Routes and links use
+   * the id. Returned by get_dashboards() and get_dashboard() since v0.104.0, whose frontend requires a
+   * matching database.
+   */
+  dashboard_key: string | null;
   display_name: string;
   description: string | null;
   is_default: boolean;

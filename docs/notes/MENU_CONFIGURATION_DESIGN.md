@@ -1,6 +1,6 @@
 # Menu Configuration Design
 
-**Status**: Built (v0.81.0); per-caller reads, a menu permission and stale-save rejection added in v0.81.2 (see Amendment); dashboards in the menu added in v0.83.0 (see Amendment: dashboards); roles per node added in v0.103.0 (see Amendment: roles per node)
+**Status**: Built (v0.81.0); per-caller reads, a menu permission and stale-save rejection added in v0.81.2 (see Amendment); dashboards in the menu added in v0.83.0 (see Amendment: dashboards); roles per node added in v0.103.0 (see Amendment: roles per node); install scripts find a dashboard by `dashboard_key` since v0.104.0
 **Created**: 2026-11-05
 
 **Related docs**:
@@ -206,6 +206,8 @@ MCP is unchanged: it does not read the menu and has no dashboard tools.
 `tests/functional/v0-83-0-menu-dashboard-nodes-test.sh` covers the constraints and trigger, the rows each kind of caller gets, the version stamps, deletes and saves, and checks that `buildMenu` over each caller's rows equals `buildMenu` over the full rows with that caller's dashboard visibility applied. `v0-81-2-menu-access-test.sh` applies the same masking. Both now run in CI, with `v0-81-0-menu-nodes-test.sh`, after a package build.
 
 Reverting v0.83.0 deletes dashboard nodes, clears heading links and restores the v0.81.2 functions and view.
+
+**Finding the dashboard (v0.104.0).** Nodes still store the dashboard's id and take the key `dashboard:<id>`, so nothing here changed for clients or for the editor. Install scripts look the id up by `metadata.dashboards.dashboard_key` instead of by title, which an admin can rename. See `DASHBOARD_DESIGN.md` (Amendment: Dashboard Keys).
 
 ## Amendment: roles per node (v0.103.0)
 

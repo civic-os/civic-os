@@ -619,6 +619,7 @@ Kind: interface. Consumer: app.
 ```ts
 interface Dashboard {
   id: number;
+  dashboard_key: string | null;
   display_name: string;
   description: string | null;
   is_default: boolean;
