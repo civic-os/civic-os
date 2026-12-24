@@ -50,6 +50,7 @@ This guide helps you choose the right example for learning or as a starting poin
 | **Menu: Collapsed Headings** | ✅ | ✅ | | ✅ | ✅ | | ✅ |
 | **Menu: Node Labels** | ✅ | | | | | | |
 | **Menu: Translated Labels** | ✅ | | | | | | |
+| **Menu: Roles** | | | | ✅ | | | |
 | **Options Source RPC** | | | | | | | ✅ |
 | **Cascading Dropdowns** | | | | | | | ✅ |
 | **Filtered M:M** | | | | | | | ✅ |
@@ -58,7 +59,7 @@ This guide helps you choose the right example for learning or as a starting poin
 
 ## Menu Layouts
 
-Every example groups its sidebar with `metadata.menu_nodes` (v0.81.0+) in one init script that runs last, so each is a model for seeding a tree in SQL. See `docs/INTEGRATOR_GUIDE.md` (Menu Configuration) for the rules.
+Every example groups its sidebar with `metadata.menu_nodes` (v0.81.0+) in an init script that runs after the entities exist, so each is a model for seeding a tree in SQL. See `docs/INTEGRATOR_GUIDE.md` (Menu Configuration) for the rules.
 
 | Example | Script | What it shows |
 |---------|--------|---------------|
@@ -66,6 +67,7 @@ Every example groups its sidebar with `metadata.menu_nodes` (v0.81.0+) in one in
 | Community Center | `24_menu_layout.sql` | Two headings around a root entity (Resources, shown under Data because it follows a heading) and a collapsed Payments heading |
 | Broader Impacts | `07_menu_layout.sql` | The smallest layout: one heading, with the lookup tables left unplaced |
 | Mott Park | `32_mpra_menu_layout.sql` | Payments nested under requests, a virtual entity (Manager Events) under a collapsed Managers heading |
+| Mott Park | `37_mpra_menu_roles.sql` | Roles on a node (v0.103.0): the Managers heading shows to the manager role and to admins only, and the entries under it follow |
 | Staff Portal | `20_staff_menu_layout.sql` | Headings by audience (My Work, People, a collapsed Administration) and a nested entity |
 | StoryMap | `07_storymap_menu_layout.sql` | One heading with a nested roster, and a root entity under Data |
 | Neighborhood Hub | `46_neh_menu_layout.sql` | Five program headings beside nodes that earlier scripts hid; the layout never writes `is_hidden`, so they stay hidden |
@@ -73,7 +75,7 @@ Every example groups its sidebar with `metadata.menu_nodes` (v0.81.0+) in one in
 | Neighborhood Hub | `50_neh_lending_report.sql` | A report dashboard in the menu (v0.99.0): NEH Lending Impact, shown to admins and the NEH staff roles, sits under Tool Lending after NEH Admin |
 | Client Intake | `32_menu_layout.sql` | A heading over the entity of the same name (keyed `clients_group`, the entity labeled All Clients), nested consent records, a collapsed Reports heading over five report views, and hidden nodes from earlier scripts |
 
-The sidebar does not filter by permission: every role sees the same tree, and what each linked page shows is still decided by grants and RLS.
+The sidebar does not filter by permission. Apart from dashboards the caller cannot open and nodes limited to roles (Mott Park's Managers heading), every role sees the same tree, and what each linked page shows is still decided by grants and RLS.
 
 ## Services by Example
 

@@ -6204,6 +6204,7 @@ The sidebar lists your entities as a tree of headings and entity links, stored i
 - `is_hidden = TRUE` hides the node and everything under it. A hidden entity is not offered again as "unplaced".
 - An entity with no node still appears at the root, after every root node, ordered among the other unplaced entities by its `sort_order` and then its table name. A new table shows up at the end of the menu without any menu SQL; place it when you want it elsewhere.
 - Siblings order by `sort_order` (NULL counts as 0) and then `node_key`.
+- A node may name the roles that see it (v0.103.0). A node that names none follows its parent, and a root node that names none shows to everyone. See [Menu nodes by role](#menu-nodes-by-role-v01030).
 - A node whose target is no longer listable (the table was dropped, or it is a junction table) is dropped and its children take its place. A heading with no visible entry under it disappears.
 - Label: the node's `display_name`, else the entity's display name. `collapsed_by_default` starts a heading or parent entity closed. The branch that holds the current page is always open, and each user's open and closed choices persist in the browser (`localStorage` key `civic-os.menu.open`).
 - A root heading renders as a section title like the sidebar's About and Admin, with its entries at the root indent. Root entities that follow a heading (usually the unplaced ones), or every root entity when there is no heading, sit under a **Data** title, so they never read as part of the heading above. Root entities placed before the first heading show untitled, under Home. Data, About and Admin collapse like headings, start open, and stay open while they hold the current page.
@@ -6212,7 +6213,7 @@ The sidebar lists your entities as a tree of headings and entity links, stored i
 **Who sees what (v0.81.2).** Row-level security on `metadata.menu_nodes` filters `schema_menu_nodes` per caller, by the rules the sidebar applies, so a user never receives a hidden node, or a label or table name for a table they cannot read:
 
 - Admins, holders of `metadata.menu_nodes:update` and holders of `metadata.translations:update` read every node with its stored parent. The editor and Translation Admin need the hidden ones.
-- Everyone else, anonymous users included, gets only the nodes their sidebar shows. A hidden node and its subtree are left out, and so is an entity node whose table the caller cannot read (it is not in their `schema_entities`); its children are returned with the nearest kept ancestor as `parent_node_key`. A heading with no visible entry under it is left out.
+- Everyone else, anonymous users included, gets only the nodes their sidebar shows. A hidden node and its subtree are left out, a node limited to roles the caller does not hold counts as hidden (v0.103.0), and so is an entity node whose table the caller cannot read (it is not in their `schema_entities`); its children are returned with the nearest kept ancestor as `parent_node_key`. A heading with no visible entry under it is left out.
 - One exception keeps hidden entities hidden: an entity node inside a hidden subtree whose table the caller can read is returned as a stub (`node_key`, `node_kind`, `target_key`, `is_hidden = true`, every other column NULL). Without it the sidebar would treat the entity as unplaced and list it at the root. The stub names only a table the caller already sees in `schema_entities`.
 
 #### Dashboards in the menu (v0.83.0)
@@ -6224,7 +6225,7 @@ A dashboard can sit in the sidebar next to the entities it belongs to, in two wa
 
 A dashboard has one place in the menu: one dashboard node or one heading link (a `UNIQUE` constraint). Dashboards without a node are not in the menu at all; unlike entities, they are never listed as unplaced.
 
-**Who sees it.** A dashboard node shows, and a heading's title links, only for callers who can see the dashboard under the dashboard visibility rule (admin, the creator, `is_public`, or a `dashboard_roles` row for one of their roles; see [Dashboard System](#dashboard-system)). For everyone else the dashboard node is left out, and a linked heading stays as a plain heading when it has entries under it, or disappears when its link was all it had. `schema_menu_nodes` returns the dashboard's translated title as `dashboard_display_name`, which is NULL when the caller cannot see it, so a heading's label is the only text a caller ever gets about a dashboard they cannot open. Entity nodes still show regardless of permission.
+**Who sees it.** A dashboard node shows, and a heading's title links, only for callers who can see the dashboard under the dashboard visibility rule (admin, the creator, `is_public`, or a `dashboard_roles` row for one of their roles; see [Dashboard System](#dashboard-system)). For everyone else the dashboard node is left out, and a linked heading stays as a plain heading when it has entries under it, or disappears when its link was all it had. `schema_menu_nodes` returns the dashboard's translated title as `dashboard_display_name`, which is NULL when the caller cannot see it, so a heading's label is the only text a caller ever gets about a dashboard they cannot open. Entity nodes show regardless of permission, unless they or a node above them are [limited to roles](#menu-nodes-by-role-v01030).
 
 **Placement is not access, and not listing.** Putting a dashboard in the menu changes neither who can open it nor whether the navbar's dashboard selector lists it (`show_in_selector`, v0.82.0): a dashboard can be in the menu, the selector, both or neither. To keep a dashboard from some people, use `is_public = false` and `dashboard_roles`.
 
@@ -6243,6 +6244,32 @@ ON CONFLICT (node_key) DO UPDATE SET parent_node_key = EXCLUDED.parent_node_key,
 ```
 
 Dashboard ids differ between instances, so install scripts resolve them by a stable column such as `display_name`. `examples/neighborhood-hub/init-scripts/47_neh_menu_dashboards.sql` is a working example. A dashboard node's label override translates like any node label, under `menu_node` and `dashboard:<id>.display_name`.
+
+#### Menu nodes by role (v0.103.0)
+
+Any node, a heading, an entity or a dashboard, can name the roles that see it. Set them at `/admin/menu` (**Visible to** on the row) or in install SQL:
+
+```sql
+-- Only managers and editors see the Operations heading and everything under it
+SELECT set_menu_node_roles('operations', '{manager,editor}');
+
+-- One entry under it, for managers only
+SELECT set_menu_node_roles('work_orders', '{manager}');
+
+-- Remove the limit: the node follows its parent again, or shows to everyone at the root
+SELECT set_menu_node_roles('work_orders', NULL);
+```
+
+- **Roles pass down.** A node that names no roles takes its parent's. Set the roles once on a heading and everything under it follows, at any depth.
+- **A node's own roles only narrow.** The caller must pass every limit from the root down to the node, so a child can never show to someone its heading leaves out. A caller with several roles may pass each limit with a different one.
+- **A denied node takes its branch with it**, exactly as `is_hidden` does. Its entities are not listed again as unplaced.
+- **Admins see every node**, whatever it names. `set_menu_node_roles('operations', '{}')` names nobody and so leaves a node to admins only.
+- **Any role works**, including `anonymous`, `user` and derived roles. An unknown role key fails with `22023`, a missing node with `P0002`, and a caller without `metadata.menu_nodes:update` (or admin) with `42501`. The deployment role may call it from install scripts.
+- **Deleting a role** removes it from every node. A node that loses its last role stays limited and shows to admins only; it never opens up to everyone.
+
+**This is navigation, not access control.** A limited node leaves the sidebar; the page behind it still opens by its URL for anyone whose grants and row-level security allow it. Protect records with permissions and policies, and dashboards with `is_public` and `dashboard_roles`. Limiting a dashboard's node does not change who can open the dashboard, and naming a role on it does not let that role see a dashboard it otherwise cannot.
+
+Roles live in `metadata.menu_node_roles`, with foreign keys to the node and to `metadata.roles`. Because of the first, a script that clears the tree with a plain `TRUNCATE metadata.menu_nodes` now needs `CASCADE`; a `DELETE` needs no change. `schema_menu_nodes` returns `visible_to_roles` (the roles the node names itself, NULL when it names none) to callers who read the whole tree, and `role_visible` for the caller. `examples/mottpark/init-scripts/37_mpra_menu_roles.sql` is a working example.
 
 **Seeding the tree.** Seed the tree from migrations and init scripts, which run as a database role and are not subject to the policies. The `metadata` schema is not exposed by PostgREST, so API callers change the menu only through `save_menu_tree()`. Insert parents before children.
 
@@ -6283,9 +6310,10 @@ Menu labels translate through source type `menu_node` and key `<node_key>.displa
 - A **Not shown** badge marks an entity row the sidebar leaves out for you: a junction table, a table you cannot read (it still shows to users who can), or a table or view that no longer exists. These rows never block saving.
 - **Not in the menu** lists tables and views that have no row. They show at the root until placed; **Add to menu** places one. Removing a row from the tree returns it there.
 - **Dashboards not in the menu** (v0.83.0) lists the dashboards you can see that have no row, listed in the selector or not. **Add to menu** appends a dashboard node at the root; move or indent it from there (it cannot take children). A heading's **Opens dashboard** select links the heading to one of them; choosing None returns the dashboard to the list. A dashboard row or link to a dashboard you cannot see (a non-admin menu editor) gets the **Not shown** badge and is saved back unchanged.
+- **Visible to** (v0.103.0) opens a role list on the row: **Everyone** (or **Same as** the parent), or **Only these roles**. A limited row carries a badge naming its roles, and the list warns when a row and its parent have no role in common, since then only admins or someone holding a role from each see it. If the roles cannot be loaded, the page says so and offers a retry.
 - **Add a heading** creates a root heading whose key is a slug of its label. The key never changes after that, so renaming the label later keeps its translations.
-- A live preview shows the menu as users will see it. Structural problems (depth, a heading under an entity, duplicates) are reported before save.
-- Saving calls `save_menu_tree(p_nodes jsonb, p_expected_version timestamptz DEFAULT NULL)`, which replaces the whole tree in one transaction. It requires `is_admin()` or `metadata.menu_nodes:update` (error `42501` otherwise) and runs as the caller, so the table's write policies apply too. A stored entity node whose table or view has since been dropped (or the view unregistered) is skipped and its children move up to its parent, so a dropped table never makes the menu unsaveable; the result lists the skipped keys in `skipped`, and the editor reloads to show the stored tree. A new node with a bad target is still rejected. The result is `{nodes, skipped, menu_version}`.
+- A live preview shows the menu as users will see it. **Preview as** (v0.103.0) shows it for one role; a user holding several roles sees the entries of all of them, and the preview can list an entity the role has no database grant on, which their sidebar leaves out. Structural problems (depth, a heading under an entity, duplicates) are reported before save.
+- Saving calls `save_menu_tree(p_nodes jsonb, p_expected_version timestamptz DEFAULT NULL)`, which replaces the whole tree in one transaction. It requires `is_admin()` or `metadata.menu_nodes:update` (error `42501` otherwise) and runs as the caller, so the table's write policies apply too. A stored entity node whose table or view has since been dropped (or the view unregistered) is skipped and its children move up to its parent, so a dropped table never makes the menu unsaveable; the result lists the skipped keys in `skipped`, and the editor reloads to show the stored tree. Since v0.103.0 a node may carry `visible_to_roles`: an array of role keys limits it (`[]` means admins only), `null` removes the limit, and leaving the key out keeps the roles already stored, so a script or an app from before v0.103.0 never clears them. An unknown role fails with `22023`. A new node with a bad target is still rejected. The result is `{nodes, skipped, menu_version}`.
 - **Stale saves are rejected (v0.81.2).** The editor sends the menu version it loaded (the `menu` row of `schema_cache_versions`) as `p_expected_version`. If someone saved since, the call fails with code `PT409` (HTTP 409) and a hint naming the stored version, and the editor shows "Someone changed the menu since you opened it" with a **Reload** button beside Discard; Reload replaces the draft with the stored tree. Concurrent saves queue on a lock rather than fail. A script that passes no version (or `NULL`) is not checked and overwrites the tree, as in v0.81.0.
 
 Open browsers pick up a saved menu on their next navigation. Menu edits refresh only the menu, not the entity schema.
@@ -6303,6 +6331,8 @@ ON CONFLICT (node_key) DO UPDATE SET is_hidden = TRUE;
 ```
 
 Drop `p_show_in_sidebar` from `upsert_entity_metadata()` calls (the function now takes 16 parameters; named-argument calls just remove the argument). A script that sets `show_in_sidebar = TRUE` needs nothing: entities without a node already show. `add_guided_form_step()` hides step tables with a hidden node. Entities registered after the migration have no node until you place or hide them.
+
+**Rolling back v0.103.0** drops the roles set on menu nodes, so limited nodes show to everyone again; hide them first if that matters. The tree itself is untouched.
 
 **Rolling back v0.83.0** deletes dashboard nodes and clears heading links; the rest of the tree is untouched.
 

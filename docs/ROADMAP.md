@@ -28,8 +28,7 @@ This page lists capabilities: what Civic OS does or will do, named the way an in
 - [x] Live page updates as the schema changes
 - [x] Color PropertyType
 - [x] Configurable entity menu (v0.81.0; per-caller filtering v0.81.2, dashboard nodes v0.83.0). See `docs/notes/MENU_CONFIGURATION_DESIGN.md`.
-  - [ ] Per-role sidebar menus (#81)
-  - [ ] Hide entity nodes the caller cannot read (#128)
+  - [x] Show or hide menu entries by role (v0.103.0)
 - [x] **Dimension PropertyType** (v0.86.0) - FK into a registered dimension table renders as a tree select; dimensions and modules registries (v0.85.0). See `docs/notes/IMPACT_REPORTING_DESIGN.md`.
   - [ ] Dimension support for many-to-many properties (#139)
   - [ ] Tree-aware search modal for Dimension columns (#142)
