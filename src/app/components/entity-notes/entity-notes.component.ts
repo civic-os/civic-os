@@ -291,15 +291,17 @@ export class EntityNotesComponent {
 
   /**
    * Check if current user can edit a note.
-   * Only the note author can edit (admins cannot edit others' notes).
+   * Only the note author can edit (admins cannot edit others' notes), and nobody edits a system
+   * note: RLS matches no row for one, so the button would do nothing.
    */
   canEditNote(note: EntityNote): boolean {
-    return this.canCreate() && note.author_id === this.currentUserId();
+    return note.note_type !== 'system' && this.canCreate() && note.author_id === this.currentUserId();
   }
 
   /**
    * Check if current user can delete a note.
    * Authors can delete their own notes, admins can delete any note (moderation).
+   * A system note names the person who caused it as author, but only admins can delete it.
    */
   canDeleteNote(note: EntityNote): boolean {
     // Admins can delete any note for moderation
@@ -307,7 +309,7 @@ export class EntityNotesComponent {
       return true;
     }
     // Regular users can only delete their own notes
-    return this.canCreate() && note.author_id === this.currentUserId();
+    return note.note_type !== 'system' && this.canCreate() && note.author_id === this.currentUserId();
   }
 
   /**
