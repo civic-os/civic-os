@@ -3321,10 +3321,10 @@ Add first-class notes/comments to any entity via metadata configuration. Support
 - Opt-in per entity via `enable_notes` flag in `metadata.entities`
 - Virtual permissions pattern (`{entity}:notes`) for fine-grained access control
 - Markdown support (bold, italic, links) with sanitized rendering
-- System notes with "Auto" badge for trigger-generated content
+- System notes with "Auto" badge, written only by triggers and actions you install (v0.104.1)
 - User display with full name and avatar
 - Excel export with optional "Notes" worksheet
-- RLS-enforced edit/delete (own notes only)
+- RLS-enforced edit/delete (own notes only; nobody edits a system note, and only admins delete one)
 
 **Requirements**:
 - Civic OS v0.16.0+ (notes schema + migrations)
@@ -3355,13 +3355,13 @@ Notes use virtual permissions with restricted operations:
 | `{entity}:notes:read` | View all notes for entity records |
 | `{entity}:notes:create` | Add new notes, edit/delete own notes |
 
-**Note**: `update` and `delete` are not separate permissions. Users with `create` permission can edit/delete only their own notes (enforced by RLS).
+**Note**: `update` and `delete` are not separate permissions. Users with `create` permission can edit/delete only their own notes (enforced by RLS). An edit can change a note's text and its `is_internal` flag, never its type, record or author. A note is always written under the name of the person who creates it, admins included (v0.104.1).
 
 The Permissions admin page (`/permissions`) automatically shows only Read/Create checkboxes for `:notes` permissions.
 
 #### System Notes (Audit Trail)
 
-Create automatic notes when entity state changes using PostgreSQL triggers:
+Create automatic notes when entity state changes using PostgreSQL triggers. Write them by calling `create_entity_note()` with `p_note_type := 'system'`, never by inserting into `metadata.entity_notes`:
 
 ```sql
 -- Generic status change note function (reusable)
@@ -3397,7 +3397,51 @@ CREATE TRIGGER reservations_status_change_note
     EXECUTE FUNCTION add_status_change_note();
 ```
 
-System notes display with an "Auto" badge and distinct styling to differentiate from human notes.
+System notes display with an "Auto" badge and distinct styling to differentiate from human notes. No notes permission is needed to cause one: the user only needs to be allowed to make the change that fires the trigger.
+
+**Who can write a system note** (v0.104.1). A system note is a record of what happened, so only code you install writes one:
+
+| Caller of `create_entity_note(..., 'system')` | Result |
+|---|---|
+| A trigger, `SECURITY DEFINER` or not | Written |
+| An entity action or other RPC that is `SECURITY DEFINER` | Written |
+| An entity action or other RPC that is not `SECURITY DEFINER` | Refused with `42501`, and the action's other changes roll back |
+| A migration, a worker or a scheduled job | Written |
+| A direct API call (`POST /rpc/create_entity_note`), admins included | Refused with `42501` |
+
+A `SECURITY DEFINER` action skips RLS, so it must check its caller before it writes anything; see [Securing RPC Functions](#securing-rpc-functions-v0765). A trigger that is not `SECURITY DEFINER` can write a system note only under the current user's name, unless that user is an admin.
+
+**Editing and deleting**: nobody edits a system note over the API, not even the user it names, and only admins delete one. The Notes section shows Edit and Delete accordingly.
+
+**Before upgrading to v0.104.1**, list the functions on your instance that write notes with the caller's rights:
+
+```sql
+WITH f AS (
+    SELECT p.oid::regprocedure AS function,
+           p.prorettype = 'trigger'::regtype AS is_trigger,
+           COALESCE(pg_get_function_sqlbody(p.oid), p.prosrc) AS body
+    FROM pg_proc p
+    WHERE NOT p.prosecdef
+      AND p.prokind IN ('f', 'p')
+      AND p.proname <> 'create_entity_note'
+)
+SELECT function,
+       is_trigger,
+       body ~* 'insert\s+into\s+((metadata|public)\.)?entity_notes\M' AS inserts_directly,
+       body ~ '''system''' AS mentions_system
+FROM f
+WHERE body ~* 'insert\s+into\s+((metadata|public)\.)?entity_notes\M'
+   OR body ~* '\mcreate_entity_note\s*\('
+ORDER BY 1;
+```
+
+Read each function listed. It needs a change in these cases:
+
+- **It inserts into `entity_notes` itself** (`inserts_directly`): call `create_entity_note()` instead, in a trigger too.
+- **It writes a system note and users call it** (`mentions_system`, not `is_trigger`): make it `SECURITY DEFINER` with a permission check. A function that only a trigger, a job or a definer function calls needs no change.
+- **It writes an ordinary note under another person's name** (it passes a `p_author_id` other than `current_user_id()`), in a trigger too: v0.104.0 allowed this when an admin was signed in, and v0.104.1 refuses it with `Permission denied`, which rolls back the admin's save. Leave `p_author_id` out, so the note carries the name of the person who made the change, or make the function `SECURITY DEFINER`, with a permission check if users can call it.
+
+The migration prints the first two cases as `check function ...` notices and never fails because of them. It does not look for the third, so run the query for that one. It also names a `SECURITY DEFINER` function whose owner may not write notes, which happens when a role other than the one that runs migrations owns it. Both are text searches: they miss a function that builds its SQL at run time.
 
 #### Excel Export with Notes
 

@@ -198,6 +198,12 @@ A VIEW runs with its owner's rights by default, and Civic OS views are owned by 
 
 **Exception:** a definer view is acceptable only as a deliberate gate over data the base policy already shows to everyone (e.g. `statuses`, `categories`, `static_text`). List it in the guard's allowlist with the reason. Per-caller `CASE` masking inside a definer view is not a substitute for RLS.
 
+### Don't let a parameter decide whether a check applies
+
+A `SECURITY DEFINER` function that skips its permission check for one value of a parameter has no check, because the caller chooses the value. `create_entity_note()` skipped the notes permission for `p_note_type = 'system'` until v0.104.1, on the assumption that only triggers send it, and any signed-in user could send it too (issue #322).
+
+Decide from something the caller cannot choose. That function now runs `SECURITY INVOKER` and reads `current_user`: `authenticated` for a direct call, the owner inside a `SECURITY DEFINER` function, a migration or a worker. Where code that runs with the caller's rights must be let through, `pg_trigger_depth() > 0` proves that a trigger is running, which an API caller cannot create. See `docs/development/ENTITY_NOTES.md` (Who may write which note).
+
 ### Don't confuse sidebar visibility with RBAC permissions
 
 Sidebar visibility is controlled by the menu tree in `metadata.menu_nodes` (`is_hidden`; entities without a node show at the root). RBAC permissions control data access, not navigation. The one link between them (v0.81.2): RLS on `metadata.menu_nodes` returns each caller only the nodes their sidebar shows, so an entity node whose table the caller cannot read in `schema_entities` is withheld along with its label; holders of `metadata.menu_nodes:update` or `metadata.translations:update` and admins read the whole tree. A table can be visible in the sidebar without granting any RBAC permissions (users would see only their own records via ownership RLS).

@@ -157,6 +157,10 @@ REVOKE EXECUTE ON FUNCTION <action_name>(<PRIMARY_KEY_TYPE>) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION <action_name>(<PRIMARY_KEY_TYPE>) TO authenticated;
 ```
 
+### Writing a System Note from an Action
+
+An action can record what it did with `create_entity_note(..., p_note_type := 'system')`. The action must be `SECURITY DEFINER`, as in the standard signature above, and check its caller first. An action that runs with the caller's rights looks the same to the database as a direct API call, so since v0.104.1 its system note is refused with `42501` and everything else the action did rolls back. A trigger may write a system note either way. See `docs/INTEGRATOR_GUIDE.md` (System Notes).
+
 ### Return Value Schema
 
 **Success Response**:
