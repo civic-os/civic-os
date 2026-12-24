@@ -1,5 +1,5 @@
 /**
- * Copyright (C) 2023-2025 Civic OS, L3C
+ * Copyright (C) 2023-2026 Civic OS, L3C
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as published
@@ -17,6 +17,7 @@
 
 import { Component, inject, input, output, ChangeDetectionStrategy } from '@angular/core';
 import { AuthService } from '../../services/auth.service';
+import { TranslatePipe } from '../../pipes/translate.pipe';
 
 /**
  * EmptyStateComponent displays contextual messages when pages have no data.
@@ -30,7 +31,7 @@ import { AuthService } from '../../services/auth.service';
 @Component({
   selector: 'app-empty-state',
   standalone: true,
-  imports: [],
+  imports: [TranslatePipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div role="alert" class="alert justify-start" [class]="'alert-' + alertType()">
@@ -40,14 +41,14 @@ import { AuthService } from '../../services/auth.service';
         <p class="text-sm">{{ message() }}</p>
       </div>
       @if (showLoginButton() && !auth.authenticated()) {
-        <button type="button" class="btn btn-primary btn-sm" (click)="onLogin()">
+        <button type="button" class="btn btn-primary btn-sm" data-testid="empty-state-sign-in" (click)="onLogin()">
           <span class="material-symbols-outlined text-lg" aria-hidden="true">login</span>
-          Log In
+          {{ 'action.login' | translate }}
         </button>
       }
       @if (showClearFiltersButton()) {
         <button type="button" class="btn btn-outline btn-sm" (click)="clearFilters.emit()">
-          Clear Filters
+          {{ 'list.clear_filters' | translate }}
         </button>
       }
     </div>
