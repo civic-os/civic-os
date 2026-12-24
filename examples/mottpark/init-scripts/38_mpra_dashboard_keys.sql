@@ -13,7 +13,7 @@
 -- not given out again, and a dashboard that does not exist is skipped. If two
 -- dashboards share a name before either has the key, the unique key refuses both.
 --
--- Requires: 02, 03 (dashboards)
+-- Requires: 02, 03 (dashboards); 37_mottfest_dashboards_menu.sql for the Mott Fest ones
 -- ============================================================================
 
 BEGIN;
@@ -23,7 +23,10 @@ SET dashboard_key = v.dashboard_key
 FROM (VALUES
   ('clubhouse_reservations', 'Mott Park Clubhouse Reservations'),
   ('reservation_management', 'Reservation Management'),
-  ('welcome',                'Welcome')
+  ('welcome',                'Welcome'),
+  ('mottfest',               'Mott Fest'),
+  ('mottfest_management',    'Mott Fest Management'),
+  ('mottfest_thanks',        'Thanks for your feedback')
 ) AS v(dashboard_key, display_name)
 WHERE d.display_name = v.display_name
   AND d.dashboard_key IS NULL

@@ -24,7 +24,7 @@ case "$EXAMPLE" in
   broader-impacts)  EXPECTED="broader_impacts" ;;
   client-intake)    EXPECTED="ecs_intake ecs_welcome my_services" ;;
   community-center) EXPECTED="welcome"; OPTIONAL="community_center_overview calendar_widget_tests" ;;
-  mottpark)         EXPECTED="clubhouse_reservations reservation_management welcome" ;;
+  mottpark)         EXPECTED="clubhouse_reservations reservation_management welcome mottfest mottfest_management mottfest_thanks" ;;
   neighborhood-hub) EXPECTED="neighborhood_hub neh_borrower neh_staff neh_admin neh_lending_impact" ;;
   pothole)          EXPECTED="editor_workqueue welcome" ;;
   staff-portal)     EXPECTED="staff_portal admin_overview welcome" ;;
